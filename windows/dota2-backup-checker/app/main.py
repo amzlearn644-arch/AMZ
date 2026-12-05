@@ -22,8 +22,8 @@ class DotaBackupChecker:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Dota 2 Backup Checker")
-        self.root.geometry("940x760")
-        self.root.minsize(780, 620)
+        self.root.geometry("940x820")
+        self.root.minsize(780, 680)
         self.root.configure(bg=BG)
         self.selected = tk.StringVar()
         self.fast = tk.BooleanVar(value=False)
@@ -47,7 +47,7 @@ class DotaBackupChecker:
                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
         tk.Label(header, text="Backup Integrity Checker", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 22)).pack(anchor="w", pady=(2, 0))
-        tk.Label(header, text="Check Steam CSM / CSD backup files before you need to restore them.",
+        tk.Label(header, text="Find exactly which backup files Steam still needs.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(3, 0))
 
         picker = tk.Frame(self.root, bg=PANEL, padx=15, pady=12)
@@ -99,7 +99,7 @@ class DotaBackupChecker:
         tk.Label(results_frame, text="BACKUP DISKS / RESULTS", bg=BG, fg=MUTED,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 6))
         columns = ("disk", "game", "status", "details")
-        self.table = ttk.Treeview(results_frame, columns=columns, show="headings", height=5)
+        self.table = ttk.Treeview(results_frame, columns=columns, show="headings", height=4)
         for key, label in (("disk", "BACKUP FOLDER"), ("game", "GAME"),
                            ("status", "RESULT"), ("details", "FIRST PROBLEM")):
             self.table.heading(key, text=label)
@@ -113,12 +113,31 @@ class DotaBackupChecker:
         self.table.tag_configure("bad", foreground=RED)
         self.table.tag_configure("other", foreground=AMBER)
 
+        download_head = tk.Frame(results_frame, bg=BG)
+        download_head.pack(fill="x", pady=(12, 5))
+        tk.Label(download_head, text="FILES TO DOWNLOAD / REPLACE", bg=BG, fg=AMBER,
+                 font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.copy_btn = tk.Button(
+            download_head, text="Copy file list", command=self.copy_download_list,
+            state="disabled", bg=PANEL_2, fg=TEXT, activebackground="#315d82",
+            relief="flat", font=("Segoe UI", 8, "bold"), padx=12, pady=5, cursor="hand2"
+        )
+        self.copy_btn.pack(side="right")
+        download_box = tk.Frame(results_frame, bg=PANEL)
+        download_box.pack(fill="x", expand=False)
+        self.downloads = tk.Text(download_box, height=4, bg=PANEL, fg=AMBER,
+                                 insertbackground=TEXT, relief="flat", wrap="word",
+                                 font=("Consolas", 9), padx=10, pady=8)
+        self.downloads.insert("1.0", "Run a check to get the exact filenames you need.")
+        self.downloads.configure(state="disabled")
+        self.downloads.pack(fill="x", expand=True)
+
         detail_head = tk.Frame(results_frame, bg=BG)
         detail_head.pack(fill="x", pady=(10, 5))
-        tk.Label(detail_head, text="MISSING / DAMAGED FILE DETAILS", bg=BG, fg=MUTED,
+        tk.Label(detail_head, text="VERIFICATION DETAILS", bg=BG, fg=MUTED,
                  font=("Segoe UI", 9, "bold")).pack(side="left")
         self.save_btn = tk.Button(
-            detail_head, text="Save report", command=self.save_report, state="disabled",
+            detail_head, text="Save full report", command=self.save_report, state="disabled",
             bg=PANEL_2, fg=TEXT, activebackground="#315d82", relief="flat",
             font=("Segoe UI", 8, "bold"), padx=12, pady=5, cursor="hand2"
         )
@@ -126,7 +145,7 @@ class DotaBackupChecker:
 
         detail_box = tk.Frame(results_frame, bg=PANEL)
         detail_box.pack(fill="both", expand=True)
-        self.details = tk.Text(detail_box, height=10, bg=PANEL, fg=TEXT,
+        self.details = tk.Text(detail_box, height=7, bg=PANEL, fg=TEXT,
                                insertbackground=TEXT, relief="flat", wrap="word",
                                font=("Consolas", 9), padx=10, pady=8)
         detail_scroll = ttk.Scrollbar(detail_box, command=self.details.yview)
@@ -136,7 +155,7 @@ class DotaBackupChecker:
 
         tk.Label(
             self.root,
-            text="Full check verifies chunk data. Fast check checks backup structure and file sizes only.",
+            text="Download missing/replacement files from the same original backup set. Random files with matching names may not work.",
             bg=BG, fg="#71859f", font=("Segoe UI", 8)
         ).pack(anchor="w", padx=27, pady=(5, 12))
 
@@ -163,10 +182,8 @@ class DotaBackupChecker:
         self.progress.start(12)
         self.status_label.configure(text="CHECKING BACKUP…", fg=ACCENT)
         self.summary_label.configure(text="Reading sku.sis and verifying each backup disk. Large backups can take time.")
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        self.details.insert("1.0", "Verification is running…")
-        self.details.configure(state="disabled")
+        self._set_text(self.details, "Verification is running…")
+        self._set_text(self.downloads, "Checking which exact files are missing or damaged…")
         for item in self.table.get_children():
             self.table.delete(item)
         threading.Thread(target=self._worker, args=(folder, self.fast.get()), daemon=True).start()
@@ -179,6 +196,24 @@ class DotaBackupChecker:
         except Exception as exc:
             self.root.after(0, lambda error=str(exc): self._show_results([], error))
 
+    @staticmethod
+    def _set_text(widget: tk.Text, value: str):
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", value)
+        widget.configure(state="disabled")
+
+    @staticmethod
+    def _download_items(result) -> list[str]:
+        items = []
+        for error in result.errors:
+            if error.startswith("Missing file: "):
+                items.append(f"DOWNLOAD: {error.removeprefix('Missing file: ')}")
+            elif error.startswith("Wrong size: "):
+                filename = error.removeprefix("Wrong size: ").split(" — ", 1)[0]
+                items.append(f"REPLACE (wrong size): {filename}")
+        return items
+
     def _show_results(self, results, error):
         self.progress.stop()
         self.busy = False
@@ -187,6 +222,7 @@ class DotaBackupChecker:
         if error:
             self.status_label.configure(text="CHECK COULD NOT START", fg=RED)
             self.summary_label.configure(text=error)
+            self._set_text(self.downloads, "No download list is available.")
             messagebox.showerror("Checker error", error)
             return
 
@@ -209,13 +245,13 @@ class DotaBackupChecker:
         if complete > 0 and incomplete == 0 and other == 0:
             self.status_label.configure(text="BACKUP CHECK PASSED", fg=GREEN)
             self.summary_label.configure(
-                text=f"{complete} backup disk(s) checked. All CSM/CSD data matches the SKU index."
+                text=f"{complete} backup disk(s) checked. All required CSM/CSD files match the SKU index."
             )
         elif incomplete > 0:
-            self.status_label.configure(text="INCOMPLETE BACKUP DETECTED", fg=RED)
+            self.status_label.configure(text="INCOMPLETE BACKUP — FILE LIST READY", fg=RED)
             self.summary_label.configure(
                 text=f"{incomplete} incomplete disk(s), {complete} complete disk(s), {other} non-Dota backup(s). "
-                     "Select each row to see all reported missing or damaged components."
+                     "Select a disk row to see exactly what must be downloaded or replaced."
             )
         else:
             self.status_label.configure(text="NO DOTA 2 BACKUP FOUND", fg=AMBER)
@@ -231,10 +267,14 @@ class DotaBackupChecker:
             report_parts.append("")
         self.last_report = "\n".join(report_parts)
         self.save_btn.configure(state="normal")
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        self.details.insert("1.0", self.last_report or "No additional details.")
-        self.details.configure(state="disabled")
+        self.copy_btn.configure(state="normal")
+        if results:
+            first = self.table.get_children()
+            if first:
+                self.table.selection_set(first[0])
+                self.show_selected_details()
+        else:
+            self._set_text(self.downloads, "No backup disks were found.")
 
     def show_selected_details(self, _event=None):
         selection = self.table.selection()
@@ -253,10 +293,36 @@ class DotaBackupChecker:
         lines.extend(f"WARNING: {item}" for item in result.warnings)
         if result.output:
             lines.extend(["", "VERIFIER OUTPUT:", result.output])
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        self.details.insert("1.0", "\n".join(lines))
-        self.details.configure(state="disabled")
+        self._set_text(self.details, "\n".join(lines))
+
+        items = self._download_items(result)
+        if items:
+            text = "\n".join(items) + (
+                "\n\nPut each file in the same backup disk folder as its matching sku.sis."
+            )
+        elif result.status == "COMPLETE":
+            text = "No missing or wrong-sized CSM/CSD files found for this disk."
+        elif result.status == "NOT_DOTA2":
+            text = "This disk is not identified as a Dota 2 backup; no download list can be generated."
+        else:
+            text = (
+                "No exact CSM/CSD filename could be extracted. Check the verification details below. "
+                "If sku.sis itself is missing, recover the original sku.sis from this same backup set."
+            )
+        self._set_text(self.downloads, text)
+
+    def copy_download_list(self):
+        selection = self.table.selection()
+        if not selection:
+            return
+        result = self.results[self.table.index(selection[0])]
+        items = self._download_items(result)
+        if not items:
+            messagebox.showinfo("No files to copy", "This disk has no identified missing or wrong-sized CSM/CSD files.")
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append("\n".join(item.split(": ", 1)[-1] for item in items))
+        messagebox.showinfo("Copied", "The exact missing/replacement filenames were copied.")
 
     def save_report(self):
         if not self.last_report:
