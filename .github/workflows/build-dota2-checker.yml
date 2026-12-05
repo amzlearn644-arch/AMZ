@@ -29,11 +29,17 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Steam backup verifier
+      - name: Build Steam backup verifier and its runtime
         shell: pwsh
         run: |
+          $appDir = "$pwd/windows/dota2-backup-checker/app"
+          New-Item -ItemType Directory -Force $appDir | Out-Null
+          $env:DOKAN_DLL_OUTPUT_PATH = $appDir
           cargo install tev --locked --root vendor
-          Copy-Item "vendor/bin/tev.exe" "windows/dota2-backup-checker/app/tev.exe"
+          Copy-Item "vendor/bin/tev.exe" "$appDir/tev.exe"
+          if (!(Test-Path "$appDir/dokan2.dll")) {
+            throw "Dokan runtime DLL was not produced by the tev build."
+          }
 
       - name: Run unit tests
         working-directory: windows/dota2-backup-checker/app
@@ -48,6 +54,7 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed
           --name Dota2BackupChecker
           --add-binary "tev.exe;."
+          --add-binary "dokan2.dll;."
           main.py
 
       - name: Upload Windows executable
