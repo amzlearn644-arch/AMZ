@@ -229,7 +229,7 @@ class DotaBackupChecker:
             if result.output:
                 report_parts.extend(["VERIFIER OUTPUT:", result.output])
             report_parts.append("")
-        self.last_report = "\\n".join(report_parts)
+        self.last_report = "\n".join(report_parts)
         self.save_btn.configure(state="normal")
         self.details.configure(state="normal")
         self.details.delete("1.0", "end")
@@ -255,7 +255,7 @@ class DotaBackupChecker:
             lines.extend(["", "VERIFIER OUTPUT:", result.output])
         self.details.configure(state="normal")
         self.details.delete("1.0", "end")
-        self.details.insert("1.0", "\\n".join(lines))
+        self.details.insert("1.0", "\n".join(lines))
         self.details.configure(state="disabled")
 
     def save_report(self):
