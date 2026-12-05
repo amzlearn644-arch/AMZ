@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
 
 DOTA2_APP_ID = "570"
 SUCCESS_MARKER = "Depot files match SKU!"
+TOKEN_RE = re.compile(r'"([^"]*)"|([{}])')
 
 
 @dataclass
@@ -32,6 +31,75 @@ def find_sku_files(root: Path) -> list[Path]:
         (p for p in root.rglob("*") if p.is_file() and p.name.lower() == "sku.sis"),
         key=lambda p: str(p).lower(),
     )
+
+
+def parse_sku_chunkstores(text: str) -> dict[str, dict[str, str]]:
+    """Read the nested chunkstores map from Steam's text-based sku.sis file."""
+    tokens = [
+        match.group(1) if match.group(1) is not None else match.group(2)
+        for match in TOKEN_RE.finditer(text)
+    ]
+
+    def parse_block(position: int) -> tuple[dict, int]:
+        result = {}
+        while position < len(tokens) and tokens[position] != "}":
+            key = tokens[position]
+            position += 1
+            if position >= len(tokens):
+                break
+            if tokens[position] == "{":
+                value, position = parse_block(position + 1)
+                if position < len(tokens) and tokens[position] == "}":
+                    position += 1
+            else:
+                value = tokens[position]
+                position += 1
+            result[key] = value
+        return result, position
+
+    start = 2 if len(tokens) > 1 and tokens[0].upper() == "SKU" and tokens[1] == "{" else 0
+    parsed, _ = parse_block(start)
+    stores = parsed.get("chunkstores", parsed.get("ChunkStores", {}))
+    if not isinstance(stores, dict):
+        return {}
+    return {
+        str(depot): {str(index): str(length) for index, length in entries.items()}
+        for depot, entries in stores.items()
+        if isinstance(entries, dict)
+    }
+
+
+def inspect_expected_chunkstore_files(sku_file: Path) -> list[str]:
+    """List exact CSM/CSD filenames required by this disk's SKU index."""
+    try:
+        text = sku_file.read_text(encoding="utf-8-sig")
+        stores = parse_sku_chunkstores(text)
+    except (OSError, UnicodeError) as exc:
+        return [f"Could not read {sku_file.name}: {exc}"]
+
+    if not stores:
+        return ["The chunkstores section is missing or could not be read from sku.sis."]
+
+    errors: list[str] = []
+    for depot, entries in stores.items():
+        for index, length_text in entries.items():
+            stem = f"{depot}_depotcache_{index}"
+            csm_path = sku_file.parent / f"{stem}.csm"
+            csd_path = sku_file.parent / f"{stem}.csd"
+            if not csm_path.is_file():
+                errors.append(f"Missing file: {csm_path.name}")
+            if not csd_path.is_file():
+                errors.append(f"Missing file: {csd_path.name}")
+            elif length_text.lstrip("-").isdigit():
+                expected_length = int(length_text)
+                if expected_length >= 0:
+                    actual_length = csd_path.stat().st_size
+                    if actual_length != expected_length:
+                        errors.append(
+                            f"Wrong size: {csd_path.name} — expected {expected_length:,} bytes, "
+                            f"found {actual_length:,} bytes"
+                        )
+    return errors
 
 
 def parse_inspect_output(output: str) -> tuple[str, list[str]]:
@@ -78,10 +146,9 @@ def parse_verify_output(output: str, return_code: int = 0) -> tuple[list[str], l
     return errors, warnings, success_marker and not errors and return_code == 0
 
 
-def run_command(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def run_command(command: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         command,
-        cwd=str(cwd) if cwd else None,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -112,6 +179,7 @@ def verify_one_backup(sku_file: Path, tev_path: Path, fast: bool = False) -> Bac
         result.output = inspect_text
         return result
 
+    preflight_errors = inspect_expected_chunkstore_files(sku_file)
     command = [str(tev_path), "backup", "verify"]
     if fast:
         command.append("--fast")
@@ -119,10 +187,13 @@ def verify_one_backup(sku_file: Path, tev_path: Path, fast: bool = False) -> Bac
     checked = run_command(command)
     output = (checked.stdout or "") + (checked.stderr or "")
     errors, warnings, is_valid = parse_verify_output(output, checked.returncode)
-    result.errors.extend(errors)
+
+    for error in preflight_errors + errors:
+        if error not in result.errors:
+            result.errors.append(error)
     result.warnings.extend(warnings)
     result.output = inspect_text + "\n" + output
-    result.status = "COMPLETE" if is_valid else "INCOMPLETE"
+    result.status = "COMPLETE" if is_valid and not preflight_errors else "INCOMPLETE"
     return result
 
 
