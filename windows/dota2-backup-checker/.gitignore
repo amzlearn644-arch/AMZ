@@ -1,0 +1,7 @@
+# Generated verifier and Windows package
+windows/dota2-backup-checker/app/tev.exe
+windows/dota2-backup-checker/app/dokan2.dll
+windows/dota2-backup-checker/app/build/
+windows/dota2-backup-checker/app/dist/
+windows/dota2-backup-checker/app/*.spec
+windows/dota2-backup-checker/**/__pycache__/
