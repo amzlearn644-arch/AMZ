@@ -28,6 +28,8 @@ class DotaBackupChecker:
         self.selected = tk.StringVar()
         self.fast = tk.BooleanVar(value=False)
         self.busy = False
+        self.results = []
+        self.last_report = ""
         self._build()
 
     def _build(self):
@@ -114,7 +116,12 @@ class DotaBackupChecker:
         self.table.column("status", width=110, anchor="center")
         self.table.column("details", width=350)
         self.table.pack(fill="both", expand=True)
-        self.table.tag_configure("good", foreground=GREEN)
+        self.table.bind("<<TreeviewSelect>>", self.show_selected_details)
+        detail_head = tk.Frame(results_frame, bg=BG)
+        detail_head.pack(fill="x", pady=(9, 4))
+        tk.Label(detail_head, text="MISSING / DAMAGED FILE DETAILS", bg=BG, fg=MUTED,\n                 font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.save_btn = tk.Button(\n            detail_head, text="Save report", command=self.save_report, state="disabled",\n            bg=PANEL_2, fg=TEXT, activebackground="#315d82", relief="flat",\n            font=("Segoe UI", 8, "bold"), padx=12, pady=5, cursor="hand2"\n        )\n        self.save_btn.pack(side="right")
+        detail_box = tk.Frame(results_frame, bg=PANEL)\n        detail_box.pack(fill="both", expand=True, pady=(0, 5))\n        self.details = tk.Text(\n            detail_box, height=6, bg=PANEL, fg=TEXT, insertbackground=TEXT,\n            relief="flat", wrap="word", font=("Consolas", 9), padx=10, pady=8\n        )\n        detail_scroll = ttk.Scrollbar(detail_box, command=self.details.yview)\n        self.details.configure(yscrollcommand=detail_scroll.set, state="disabled")\n        self.details.pack(side="left", fill="both", expand=True)\n        detail_scroll.pack(side="right", fill="y")\n        self.table.tag_configure("good", foreground=GREEN)
         self.table.tag_configure("bad", foreground=RED)
         self.table.tag_configure("other", foreground=AMBER)
 
@@ -170,7 +177,7 @@ class DotaBackupChecker:
             messagebox.showerror("Checker error", error)
             return
 
-        complete = sum(r.status == "COMPLETE" for r in results)
+        self.results = results\n        complete = sum(r.status == "COMPLETE" for r in results)
         incomplete = sum(r.status == "INCOMPLETE" for r in results)
         other = sum(r.status == "NOT_DOTA2" for r in results)
         for result in results:
