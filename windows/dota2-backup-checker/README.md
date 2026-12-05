@@ -12,6 +12,16 @@ A Windows desktop utility for checking Steam's CSM/CSD backup format for Dota 2 
 - Detects unreadable chunks, damaged chunk data, wrong sizes, and chunk-count inconsistencies.
 - Full verification checks individual chunk SHA-1 digests. Fast mode skips those digest checks.
 
+## Missing-file download checklist
+For each selected backup disk, the GUI shows a dedicated **Files to download / replace** list:
+- `DOWNLOAD` means the exact CSM/CSD filename expected by that disk's `sku.sis` is absent.
+- `REPLACE` means a CSD file exists but its byte size does not match the value recorded in `sku.sis`.
+- The filename list can be copied to the clipboard.
+
+Recover these files from the same original Steam backup set (for example, another backup copy or the corresponding original backup disk). A filename alone is not enough to safely download a matching file from an unrelated source. Put recovered files in the same disk folder as the matching `sku.sis`.
+
+If `sku.sis` itself is missing, the program cannot know the exact expected CSM/CSD filenames for that disk. Recover the original `sku.sis` from the same backup set first.
+
 ## Important
 The app validates the internal consistency of the backup represented by its `sku.sis` index. It does not compare the backup with the latest live Dota 2 installation, and it cannot prove that optional user configuration or Workshop content is included. A backup may be internally complete but outdated.
 
