@@ -7,6 +7,10 @@ on:
       - "windows/dota2-backup-checker/**"
       - ".github/workflows/build-dota2-checker.yml"
 
+concurrency:
+  group: dota2-backup-checker-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
