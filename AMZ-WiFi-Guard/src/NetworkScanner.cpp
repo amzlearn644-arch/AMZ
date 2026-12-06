@@ -37,13 +37,13 @@ QString macToString(const UCHAR* bytes, ULONG length) {
 
 QString neighborState(NL_NEIGHBOR_STATE state) {
     switch (state) {
-    case NlnReachable: return QStringLiteral("فعال");
-    case NlnStale: return QStringLiteral("اخیراً دیده‌شده");
-    case NlnDelay: return QStringLiteral("در انتظار");
-    case NlnProbe: return QStringLiteral("در حال بررسی");
-    case NlnIncomplete: return QStringLiteral("ناقص");
-    case NlnPermanent: return QStringLiteral("ثابت");
-    case NlnUnreachable: return QStringLiteral("غیرقابل‌دسترسی");
+    case NlnsReachable: return QStringLiteral("فعال");
+    case NlnsStale: return QStringLiteral("اخیراً دیده‌شده");
+    case NlnsDelay: return QStringLiteral("در انتظار");
+    case NlnsProbe: return QStringLiteral("در حال بررسی");
+    case NlnsIncomplete: return QStringLiteral("ناقص");
+    case NlnsPermanent: return QStringLiteral("ثابت");
+    case NlnsUnreachable: return QStringLiteral("غیرقابل‌دسترسی");
     default: return QStringLiteral("نامشخص");
     }
 }
