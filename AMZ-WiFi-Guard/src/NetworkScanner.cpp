@@ -2,15 +2,19 @@
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #include <iphlpapi.h>
+#include <icmpapi.h>
 #include <netioapi.h>
-#include <ipifcons.h>
 
 #include <QSet>
-#include <QHostAddress>
 #include <QStringList>
 
+#include <algorithm>
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 namespace {
 QString ipv4ToString(ULONG address) {
@@ -38,14 +42,97 @@ QString neighborState(NL_NEIGHBOR_STATE state) {
     case NlnProbe: return QStringLiteral("در حال بررسی");
     case NlnIncomplete: return QStringLiteral("ناقص");
     case NlnPermanent: return QStringLiteral("ثابت");
-    case NlnUnreachable: return QStringLiteral("غیرفعال");
+    case NlnUnreachable: return QStringLiteral("غیرقابل‌دسترسی");
     default: return QStringLiteral("نامشخص");
     }
+}
+
+struct SubnetInfo {
+    quint32 network = 0;
+    quint32 broadcast = 0;
+    ULONG prefix = 0;
+    bool valid = false;
+};
+
+SubnetInfo subnetFrom(const IN_ADDR& address, ULONG prefix) {
+    SubnetInfo result;
+    if (prefix < 1 || prefix > 30 || prefix < 22) return result;
+    const quint32 host = ntohl(address.S_un.S_addr);
+    const quint32 mask = 0xFFFFFFFFu << (32 - prefix);
+    result.network = host & mask;
+    result.broadcast = result.network | ~mask;
+    result.prefix = prefix;
+    result.valid = true;
+    return result;
+}
+
+void activeIcmpSweep(const SubnetInfo& subnet, const QSet<QString>& known,
+                     QVector<NetworkDevice>& discovered) {
+    if (!subnet.valid) return;
+    const quint32 total = subnet.broadcast - subnet.network - 1;
+    if (total == 0 || total > 1022) return;
+
+    std::vector<quint32> targets;
+    targets.reserve(total);
+    for (quint32 host = subnet.network + 1; host < subnet.broadcast; ++host) {
+        const QString ip = QStringLiteral("%1.%2.%3.%4")
+            .arg((host >> 24) & 255).arg((host >> 16) & 255)
+            .arg((host >> 8) & 255).arg(host & 255);
+        if (!known.contains(ip)) targets.push_back(host);
+    }
+    if (targets.empty()) return;
+
+    std::atomic_size_t next{0};
+    std::mutex resultMutex;
+    const unsigned int workers = std::min<unsigned int>(
+        32, std::max<unsigned int>(4, std::thread::hardware_concurrency()));
+    std::vector<NetworkDevice> hits;
+    std::vector<std::thread> pool;
+    pool.reserve(workers);
+
+    for (unsigned int worker = 0; worker < workers; ++worker) {
+        pool.emplace_back([&]() {
+            HANDLE icmp = IcmpCreateFile();
+            if (icmp == INVALID_HANDLE_VALUE) return;
+
+            while (true) {
+                const size_t index = next.fetch_add(1);
+                if (index >= targets.size()) break;
+
+                IN_ADDR destination{};
+                destination.S_un.S_addr = htonl(targets[index]);
+                char payload[16] = "AMZ-WiFi-Guard";
+                char replyBuffer[sizeof(ICMP_ECHO_REPLY) + sizeof(payload) + 16]{};
+                const DWORD count = IcmpSendEcho(
+                    icmp, destination.S_un.S_addr, payload,
+                    static_cast<WORD>(sizeof(payload)), nullptr,
+                    replyBuffer, sizeof(replyBuffer), 350);
+
+                if (count > 0) {
+                    auto* reply = reinterpret_cast<PICMP_ECHO_REPLY>(replyBuffer);
+                    if (reply->Status == IP_SUCCESS) {
+                        NetworkDevice device;
+                        device.ip = ipv4ToString(reply->Address);
+                        device.mac = QStringLiteral("در دسترس نیست");
+                        device.state = QStringLiteral("پاسخ‌گو به Ping");
+                        device.interfaceName = QStringLiteral("اسکن فعال IPv4");
+                        device.discoveredByPing = true;
+                        std::lock_guard<std::mutex> lock(resultMutex);
+                        hits.push_back(device);
+                    }
+                }
+            }
+            IcmpCloseHandle(icmp);
+        });
+    }
+    for (auto& thread : pool) thread.join();
+    discovered = QVector<NetworkDevice>(hits.begin(), hits.end());
 }
 }
 
 NetworkSnapshot NetworkScanner::scan() {
     NetworkSnapshot result;
+    SubnetInfo activeSubnet;
 
     ULONG adapterSize = 16 * 1024;
     auto adapterBuffer = std::make_unique<BYTE[]>(adapterSize);
@@ -70,64 +157,72 @@ NetworkSnapshot NetworkScanner::scan() {
     if (adapterStatus == NO_ERROR) {
         for (auto* adapter = adapters; adapter; adapter = adapter->Next) {
             if (adapter->OperStatus != IfOperStatusUp) continue;
-            const QString adapterName = QString::fromWCharArray(adapter->FriendlyName ? adapter->FriendlyName : L"");
             for (auto* unicast = adapter->FirstUnicastAddress; unicast; unicast = unicast->Next) {
                 if (!unicast->Address.lpSockaddr || unicast->Address.lpSockaddr->sa_family != AF_INET) continue;
                 auto* address = reinterpret_cast<sockaddr_in*>(unicast->Address.lpSockaddr);
-                const QString ip = QString::fromLatin1(inet_ntoa(address->sin_addr));
+                const QString ip = ipv4ToString(address->sin_addr.s_addr);
                 if (!ip.isEmpty() && !ip.startsWith(QStringLiteral("169.254."))) {
                     localAddresses.insert(ip);
-                    if (result.localAddress.isEmpty()) result.localAddress = ip;
-                    if (result.subnet.isEmpty()) {
-                        const ULONG mask = unicast->OnLinkPrefixLength >= 1 && unicast->OnLinkPrefixLength <= 30
-                            ? (0xFFFFFFFFu << (32 - unicast->OnLinkPrefixLength)) : 0xFFFFFF00u;
-                        const quint32 host = ntohl(address->sin_addr.s_addr);
-                        const quint32 network = host & mask;
-                        result.subnet = QStringLiteral("%1.%2.%3.%4/%5")
-                            .arg((network >> 24) & 255).arg((network >> 16) & 255)
-                            .arg((network >> 8) & 255).arg(network & 255)
-                            .arg(unicast->OnLinkPrefixLength);
+                    if (result.localAddress.isEmpty()) {
+                        result.localAddress = ip;
+                        activeSubnet = subnetFrom(address->sin_addr, unicast->OnLinkPrefixLength);
+                        if (activeSubnet.valid) {
+                            result.subnet = QStringLiteral("%1.%2.%3.%4/%5")
+                                .arg((activeSubnet.network >> 24) & 255)
+                                .arg((activeSubnet.network >> 16) & 255)
+                                .arg((activeSubnet.network >> 8) & 255)
+                                .arg(activeSubnet.network & 255)
+                                .arg(activeSubnet.prefix);
+                        }
                     }
                 }
             }
             for (auto* gateway = adapter->FirstGatewayAddress; gateway; gateway = gateway->Next) {
                 if (!gateway->Address.lpSockaddr || gateway->Address.lpSockaddr->sa_family != AF_INET) continue;
                 auto* address = reinterpret_cast<sockaddr_in*>(gateway->Address.lpSockaddr);
-                const QString ip = QString::fromLatin1(inet_ntoa(address->sin_addr));
+                const QString ip = ipv4ToString(address->sin_addr.s_addr);
                 if (!ip.isEmpty()) {
                     gateways.insert(ip);
                     if (result.gateway.isEmpty()) result.gateway = ip;
                 }
             }
-            Q_UNUSED(adapterName);
         }
     }
 
     PMIB_IPNET_TABLE2 table = nullptr;
     const NETIO_STATUS status = GetIpNetTable2(AF_INET, &table);
-    if (status != NO_ERROR || !table) {
-        result.error = QStringLiteral("خواندن جدول همسایه‌های شبکه ویندوز ناموفق بود (کد %1).").arg(status);
-        return result;
+    if (status == NO_ERROR && table) {
+        for (ULONG i = 0; i < table->NumEntries; ++i) {
+            const MIB_IPNET_ROW2& row = table->Table[i];
+            if (row.Address.si_family != AF_INET) continue;
+            const QString ip = ipv4ToString(row.Address.Ipv4.sin_addr.S_un.S_addr);
+            if (ip.isEmpty() || ip == QStringLiteral("0.0.0.0") || ip.startsWith(QStringLiteral("224."))) continue;
+
+            NetworkDevice device;
+            device.ip = ip;
+            device.mac = macToString(row.PhysicalAddress, row.PhysicalAddressLength);
+            device.state = neighborState(row.State);
+            device.isGateway = gateways.contains(ip);
+            device.isLocal = localAddresses.contains(ip);
+            device.interfaceName = QStringLiteral("Interface %1").arg(row.InterfaceIndex);
+            result.devices.push_back(device);
+        }
+        FreeMibTable(table);
+    } else {
+        result.error = QStringLiteral("خواندن جدول Neighbor ویندوز ناموفق بود (کد %1).").arg(status);
     }
 
-    for (ULONG i = 0; i < table->NumEntries; ++i) {
-        const MIB_IPNET_ROW2& row = table->Table[i];
-        if (row.Address.si_family != AF_INET) continue;
-        const QString ip = ipv4ToString(row.Address.Ipv4.sin_addr.S_un.S_addr);
-        if (ip.isEmpty() || ip == QStringLiteral("0.0.0.0") || ip.startsWith(QStringLiteral("224."))) continue;
+    QSet<QString> known;
+    for (const auto& device : result.devices) known.insert(device.ip);
+    for (const auto& ip : localAddresses) known.insert(ip);
+    for (const auto& ip : gateways) known.insert(ip);
 
-        NetworkDevice device;
-        device.ip = ip;
-        device.mac = macToString(row.PhysicalAddress, row.PhysicalAddressLength);
-        device.state = neighborState(row.State);
-        device.isGateway = gateways.contains(ip);
-        device.isLocal = localAddresses.contains(ip);
-        device.interfaceName = QStringLiteral("Interface %1").arg(row.InterfaceIndex);
-        result.devices.push_back(device);
-    }
-    FreeMibTable(table);
+    QVector<NetworkDevice> pingDevices;
+    activeIcmpSweep(activeSubnet, known, pingDevices);
+    result.pingResponders = pingDevices.size();
+    for (auto& device : pingDevices) result.devices.push_back(device);
 
-    if (result.gateway.isEmpty())
+    if (result.gateway.isEmpty() && result.error.isEmpty())
         result.error = QStringLiteral("دروازه پیش‌فرض پیدا نشد؛ اتصال شبکه را بررسی کنید.");
     return result;
 }
