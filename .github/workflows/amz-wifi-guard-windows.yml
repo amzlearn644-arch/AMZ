@@ -1,0 +1,53 @@
+name: AMZ WiFi Guard - Windows Build
+
+on:
+  push:
+    branches: [ "feature/amz-wifi-guard" ]
+    paths:
+      - "AMZ-WiFi-Guard/**"
+      - ".github/workflows/amz-wifi-guard-windows.yml"
+  pull_request:
+    paths:
+      - "AMZ-WiFi-Guard/**"
+      - ".github/workflows/amz-wifi-guard-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtnetworkauth
+
+      - name: Configure
+        run: cmake -S AMZ-WiFi-Guard -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Deploy Qt libraries
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Filter "AMZ WiFi Guard.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "Executable not found" }
+          & windeployqt --release --no-translations $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item -Path (Join-Path $exe.DirectoryName "*") -Destination package -Recurse -Force
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMZ-WiFi-Guard-Windows-x64
+          path: package/**
+          if-no-files-found: error
+          retention-days: 14
