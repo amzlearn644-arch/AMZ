@@ -33,6 +33,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
+          modules: qtnetworkauth
 
       - name: Configure
         run: cmake -S AMZ-WiFi-Guard -B build -A x64
