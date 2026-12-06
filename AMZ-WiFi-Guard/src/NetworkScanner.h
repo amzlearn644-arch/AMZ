@@ -10,6 +10,7 @@ struct NetworkDevice {
     QString interfaceName;
     bool isGateway = false;
     bool isLocal = false;
+    bool discoveredByPing = false;
 };
 
 struct NetworkSnapshot {
@@ -18,9 +19,12 @@ struct NetworkSnapshot {
     QString localAddress;
     QString subnet;
     QString error;
+    int pingResponders = 0;
 };
 
 class NetworkScanner {
 public:
+    // Reads the Windows neighbor table and performs a bounded ICMP sweep
+    // of the first active IPv4 subnet (up to /22).
     static NetworkSnapshot scan();
 };
