@@ -12,6 +12,13 @@ on:
       - ".github/workflows/amz-wifi-guard-windows.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: amz-wifi-guard-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-2022
@@ -26,7 +33,6 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtnetworkauth
 
       - name: Configure
         run: cmake -S AMZ-WiFi-Guard -B build -A x64
@@ -34,7 +40,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
-      - name: Deploy Qt libraries
+      - name: Deploy Qt libraries and package
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Path build -Filter "AMZ WiFi Guard.exe" -Recurse | Select-Object -First 1
@@ -43,11 +49,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item -Path (Join-Path $exe.DirectoryName "*") -Destination package -Recurse -Force
+          Compress-Archive -Path package/* -DestinationPath AMZ-WiFi-Guard-Windows-x64.zip -Force
 
-      - name: Upload Windows package
+      - name: Upload Windows package artifact
         uses: actions/upload-artifact@v4
         with:
           name: AMZ-WiFi-Guard-Windows-x64
-          path: package/**
+          path: AMZ-WiFi-Guard-Windows-x64.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish downloadable EXE package
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: amz-wifi-guard-build-${{ github.run_number }}
+          name: AMZ WiFi Guard Windows Build ${{ github.run_number }}
+          body: |
+            Automated Windows x64 build of AMZ WiFi Guard.
+            Download the ZIP, extract it, and run AMZ WiFi Guard.exe.
+          files: AMZ-WiFi-Guard-Windows-x64.zip
+          draft: false
+          prerelease: true
