@@ -114,7 +114,15 @@ void activeIcmpSweep(const SubnetInfo& subnet, const QSet<QString>& known,
                     if (reply->Status == IP_SUCCESS) {
                         NetworkDevice device;
                         device.ip = ipv4ToString(reply->Address);
-                        device.mac = QStringLiteral("در دسترس نیست");
+                        UCHAR physicalAddress[8]{};
+                        ULONG physicalAddressLength = 6;
+                        if (SendARP(destination.S_un.S_addr, 0,
+                                    reinterpret_cast<PULONG>(physicalAddress),
+                                    &physicalAddressLength) == NO_ERROR) {
+                            device.mac = macToString(physicalAddress, physicalAddressLength);
+                        } else {
+                            device.mac = QStringLiteral("در دسترس نیست");
+                        }
                         device.state = QStringLiteral("پاسخ‌گو به Ping");
                         device.interfaceName = QStringLiteral("اسکن فعال IPv4");
                         device.discoveredByPing = true;
