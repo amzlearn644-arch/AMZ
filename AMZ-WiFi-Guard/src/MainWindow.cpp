@@ -1,5 +1,4 @@
 #include "MainWindow.h"
-#include "NetworkScanner.h"
 #include "RouterClient.h"
 
 #include <QHeaderView>
@@ -9,9 +8,9 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFrame>
-#include <QMessageBox>
 #include <QDateTime>
 #include <QApplication>
+#include <QtConcurrent/QtConcurrentRun>
 
 namespace {
 QFrame* makeCard(const QString& title, QLabel*& value) {
@@ -42,7 +41,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* titleBox = new QVBoxLayout;
     auto* title = new QLabel(QStringLiteral("AMZ WiFi Guard"));
     title->setObjectName(QStringLiteral("appTitle"));
-    auto* subtitle = new QLabel(QStringLiteral("نمایش و بررسی دستگاه‌های شبکه محلی"));
+    auto* subtitle = new QLabel(QStringLiteral("مدیریت و پایش دستگاه‌های شبکه محلی"));
     subtitle->setObjectName(QStringLiteral("muted"));
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
@@ -57,16 +56,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* cards = new QHBoxLayout;
     cards->setSpacing(14);
     cards->addWidget(makeCard(QStringLiteral("دروازه مودم"), gatewayValue_));
-    cards->addWidget(makeCard(QStringLiteral("دستگاه‌های دیده‌شده"), countValue_));
-    auto* routerValue = new QLabel(QStringLiteral("در انتظار بررسی"));
-    routerValue->setObjectName(QStringLiteral("cardValue"));
+    cards->addWidget(makeCard(QStringLiteral("دستگاه‌های شناسایی‌شده"), countValue_));
     auto* routerCard = new QFrame;
     routerCard->setObjectName(QStringLiteral("infoCard"));
     auto* routerLayout = new QVBoxLayout(routerCard);
     auto* routerHeading = new QLabel(QStringLiteral("وضعیت مدیریت مودم"));
     routerHeading->setObjectName(QStringLiteral("cardHeading"));
+    routerValue_ = new QLabel(QStringLiteral("در انتظار بررسی"));
+    routerValue_->setObjectName(QStringLiteral("cardValue"));
     routerLayout->addWidget(routerHeading);
-    routerLayout->addWidget(routerValue);
+    routerLayout->addWidget(routerValue_);
     cards->addWidget(routerCard);
     root->addLayout(cards);
 
@@ -77,7 +76,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     table_ = new QTableWidget(0, 5);
     table_->setHorizontalHeaderLabels({
         QStringLiteral("آدرس IP"), QStringLiteral("آدرس MAC"),
-        QStringLiteral("وضعیت"), QStringLiteral("رابط شبکه"), QStringLiteral("نوع")
+        QStringLiteral("وضعیت"), QStringLiteral("منبع شناسایی"), QStringLiteral("نوع")
     });
     table_->setObjectName(QStringLiteral("deviceTable"));
     table_->setAlternatingRowColors(true);
@@ -94,14 +93,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* unblockButton = new QPushButton(QStringLiteral("آزادسازی از فهرست سیاه"));
     for (auto* button : {kickButton, blockButton, unblockButton}) {
         button->setEnabled(false);
-        button->setToolTip(QStringLiteral("پس از تأیید رابط مدیریتی مودم فعال می‌شود."));
+        button->setToolTip(QStringLiteral("نیازمند اتصال تأییدشده به API مدیریتی مودم است."));
         button->setMinimumHeight(40);
         actions->addWidget(button);
     }
     root->addLayout(actions);
 
-    noteLabel_ = new QLabel(QStringLiteral(
-        "توجه: این فهرست از جدول ARP/Neighbor ویندوز تهیه می‌شود و ممکن است همه دستگاه‌های متصل به Wi‑Fi را نشان ندهد."));
+    noteLabel_ = new QLabel;
     noteLabel_->setObjectName(QStringLiteral("warningText"));
     noteLabel_->setWordWrap(true);
     root->addWidget(noteLabel_);
@@ -117,7 +115,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         #muted, #cardHeading { color: #9aa8bd; }
         #sectionTitle { font-size: 14pt; font-weight: 650; margin-top: 6px; }
         #infoCard { background: #1a2230; border: 1px solid #29364a; border-radius: 12px; min-height: 92px; }
-        #cardValue { font-size: 16pt; font-weight: 650; color: #75b8ff; }
+        #cardValue { font-size: 15pt; font-weight: 650; color: #75b8ff; }
         #primaryButton { background: #2678db; border: 0; border-radius: 8px; padding: 8px 18px; font-weight: 650; }
         #primaryButton:hover { background: #398ce9; }
         QPushButton:disabled { background: #252e3c; color: #657187; border: 1px solid #303b4d; }
@@ -130,7 +128,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         #statusBarText { color: #8998ad; }
     )");
 
+    watcher_ = new QFutureWatcher<NetworkSnapshot>(this);
     connect(refreshButton_, &QPushButton::clicked, this, &MainWindow::refreshNetwork);
+    connect(watcher_, &QFutureWatcher<NetworkSnapshot>::finished, this, [this]() {
+        renderSnapshot(watcher_->result());
+        refreshButton_->setEnabled(true);
+        refreshButton_->setText(QStringLiteral("⟳  اسکن مجدد"));
+    });
     refreshNetwork();
 }
 
@@ -140,18 +144,23 @@ void MainWindow::setStatus(const QString& text, bool good) {
 }
 
 void MainWindow::refreshNetwork() {
+    if (watcher_->isRunning()) return;
     refreshButton_->setEnabled(false);
-    refreshButton_->setText(QStringLiteral("در حال اسکن…"));
-    qApp->processEvents();
+    refreshButton_->setText(QStringLiteral("در حال اسکن شبکه…"));
+    setStatus(QStringLiteral("در حال خواندن جدول شبکه و بررسی میزبان‌های پاسخ‌گو…"), true);
+    watcher_->setFuture(QtConcurrent::run(&NetworkScanner::scan));
+}
 
-    const NetworkSnapshot snapshot = NetworkScanner::scan();
+void MainWindow::renderSnapshot(const NetworkSnapshot& snapshot) {
     table_->setRowCount(0);
     for (const auto& device : snapshot.devices) {
         const int row = table_->rowCount();
         table_->insertRow(row);
         const QString type = device.isGateway ? QStringLiteral("مودم / Gateway")
             : device.isLocal ? QStringLiteral("این رایانه") : QStringLiteral("دستگاه شبکه");
-        const QStringList values{device.ip, device.mac, device.state, device.interfaceName, type};
+        const QString source = device.discoveredByPing
+            ? QStringLiteral("اسکن فعال ICMP") : QStringLiteral("جدول Neighbor ویندوز");
+        const QStringList values{device.ip, device.mac, device.state, source, type};
         for (int col = 0; col < values.size(); ++col)
             table_->setItem(row, col, new QTableWidgetItem(values.at(col)));
     }
@@ -159,13 +168,17 @@ void MainWindow::refreshNetwork() {
     gatewayValue_->setText(snapshot.gateway.isEmpty() ? QStringLiteral("پیدا نشد") : snapshot.gateway);
     countValue_->setText(QString::number(snapshot.devices.size()));
     const auto router = RouterClient::inspect(snapshot.gateway);
+    routerValue_->setText(snapshot.gateway.isEmpty()
+        ? QStringLiteral("شناسایی نشد") : QStringLiteral("Gateway شناسایی شد"));
+    QString note = router.detail;
+    note += QStringLiteral("\nزیرشبکه: %1 | پاسخ‌های Ping: %2")
+        .arg(snapshot.subnet.isEmpty() ? QStringLiteral("نامشخص") : snapshot.subnet)
+        .arg(snapshot.pingResponders);
+    note += QStringLiteral("\nمحدودیت: بعضی دستگاه‌ها به Ping پاسخ نمی‌دهند یا MAC تصادفی دارند؛ این روش فهرست قطعی همه کلاینت‌های Wi‑Fi نیست.");
+    noteLabel_->setText(note);
+
     if (snapshot.error.isEmpty())
-        setStatus(QStringLiteral("آخرین اسکن: %1").arg(QDateTime::currentDateTime().toString("HH:mm:ss")), true);
+        setStatus(QStringLiteral("اسکن تمام شد · %1").arg(QDateTime::currentDateTime().toString("HH:mm:ss")), true);
     else
         setStatus(snapshot.error, false);
-
-    noteLabel_->setText(router.detail + QStringLiteral(
-        "\n\nفهرست دستگاه‌ها فقط همسایه‌هایی را نشان می‌دهد که ویندوز در جدول شبکه خود می‌شناسد؛ برای فهرست کامل Wi‑Fi باید منبع معتبر خود مودم یا اسکن فعال شبکه در نسخه بعد اضافه شود."));
-    refreshButton_->setEnabled(true);
-    refreshButton_->setText(QStringLiteral("⟳  اسکن مجدد"));
 }
