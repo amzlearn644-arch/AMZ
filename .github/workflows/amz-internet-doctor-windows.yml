@@ -1,0 +1,73 @@
+name: AMZ Internet Doctor - Windows Build
+
+on:
+  push:
+    branches: [ "amz-internet-doctor" ]
+    paths:
+      - "AMZ-Internet-Doctor/**"
+      - ".github/workflows/amz-internet-doctor-windows.yml"
+  pull_request:
+    paths:
+      - "AMZ-Internet-Doctor/**"
+      - ".github/workflows/amz-internet-doctor-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: amz-internet-doctor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+
+      - name: Configure
+        run: cmake -S AMZ-Internet-Doctor -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Deploy Qt libraries and package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Filter "AMZInternetDoctor.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "Executable not found" }
+          & windeployqt --release --no-translations $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item -Path (Join-Path $exe.DirectoryName "*") -Destination package -Recurse -Force
+          Compress-Archive -Path package/* -DestinationPath AMZ-Internet-Doctor-Windows-x64.zip -Force
+
+      - name: Upload Windows package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMZ-Internet-Doctor-Windows-x64
+          path: AMZ-Internet-Doctor-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish downloadable EXE package
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: amz-internet-doctor-build-${{ github.run_number }}
+          name: AMZ Internet Doctor Windows Build ${{ github.run_number }}
+          body: |
+            Automated Windows x64 build of AMZ Internet Doctor.
+            Download the ZIP, extract it, and run AMZInternetDoctor.exe.
+          files: AMZ-Internet-Doctor-Windows-x64.zip
+          draft: false
+          prerelease: true
