@@ -9,6 +9,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -64,6 +66,7 @@ fun MessengerChatScreen(
     repository: ChatRepository,
     auth: AuthRepository,
     allConversations: List<ConversationItem>,
+    initialMessageId: String? = null,
     onBack: () -> Unit,
     onError: (String) -> Unit,
     onChanged: () -> Unit
@@ -97,6 +100,7 @@ fun MessengerChatScreen(
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    var showConversationSettings by remember(item.conversation.id) { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -131,6 +135,15 @@ fun MessengerChatScreen(
         if (autoScrollToLatest && messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
             autoScrollToLatest = false
+        }
+    }
+
+    var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
+    LaunchedEffect(initialMessageId, messages) {
+        val targetIndex = initialMessageId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
+        if (!didJumpToSearchResult && targetIndex >= 0) {
+            listState.animateScrollToItem(targetIndex)
+            didJumpToSearchResult = true
         }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -325,6 +338,25 @@ fun MessengerChatScreen(
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
 
+    if (showConversationSettings) {
+        ConversationSettingsDialog(
+            item = item,
+            canEdit = item.myRole == "owner" || item.myRole == "admin",
+            onDismiss = { showConversationSettings = false },
+            onSave = { title, description, slowMode ->
+                scope.launch {
+                    runCatching {
+                        repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                    }.onSuccess {
+                        showConversationSettings = false
+                        onChanged()
+                        onError("تنظیمات گفتگو ذخیره شد.")
+                    }.onFailure { onError(it.message ?: "ذخیره تنظیمات گفتگو ناموفق بود.") }
+                }
+            }
+        )
+    }
+
     if (showPinned) {
         val pinned = messages.filter { it.isPinned }
         AlertDialog(
@@ -447,6 +479,16 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
+                            if (item.conversation.conversationType != "direct") {
+                                DropdownMenuItem(
+                                    text = { Text("اطلاعات و تنظیمات گفتگو") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    onClick = {
+                                        menu = false
+                                        showConversationSettings = true
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
                                 leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
@@ -605,6 +647,73 @@ fun MessengerChatScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ConversationSettingsDialog(
+    item: ConversationItem,
+    canEdit: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Int) -> Unit
+) {
+    var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
+    var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
+    var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
+    val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (item.conversation.conversationType == "channel") "اطلاعات کانال" else "اطلاعات گروه") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نام گفتگو") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(9.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات") },
+                    minLines = 3,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("حالت آهسته", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "فاصلهٔ مجاز بین دو پیام متوالی هر عضو، بر حسب ثانیه. صفر یعنی غیرفعال.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = slowMode,
+                    onValueChange = { slowMode = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ثانیه (۰ تا ۳۶۰۰)") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                if (!canEdit) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) TextButton(
+                enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
+                onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+            ) { Text("ذخیره") }
+            else TextButton(onClick = onDismiss) { Text("تمام") }
+        },
+        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
 }
 
 private fun startVoiceRecording(
