@@ -9,9 +9,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -74,8 +74,8 @@ fun MessengerChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val draftPreferences = remember(context) { context.getSharedPreferences("amz_chat_drafts", android.content.Context.MODE_PRIVATE) }
-    val draftKey = "draft_${item.conversation.id}"
+    val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
+    val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -120,7 +120,7 @@ fun MessengerChatScreen(
     suspend fun refresh() {
         val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
-        val shouldFollow = lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0)
+        val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
         messages = latest
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
@@ -132,8 +132,11 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(messages.size, autoScrollToLatest) {
-        if (autoScrollToLatest && messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+        if (autoScrollToLatest && messages.isNotEmpty() && initialMessageId == null) {
+            val dateSeparators = messages.indices.count { index ->
+                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(messages.lastIndex + dateSeparators)
             autoScrollToLatest = false
         }
     }
@@ -142,7 +145,10 @@ fun MessengerChatScreen(
     LaunchedEffect(initialMessageId, messages) {
         val targetIndex = initialMessageId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
         if (!didJumpToSearchResult && targetIndex >= 0) {
-            listState.animateScrollToItem(targetIndex)
+            val separatorCount = (0..targetIndex).count { index ->
+                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(targetIndex + separatorCount)
             didJumpToSearchResult = true
         }
     }
@@ -649,73 +655,6 @@ fun MessengerChatScreen(
     }
 }
 
-@Composable
-private fun ConversationSettingsDialog(
-    item: ConversationItem,
-    canEdit: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, Int) -> Unit
-) {
-    var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
-    var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
-    var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
-    val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
-    val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (item.conversation.conversationType == "channel") "اطلاعات کانال" else "اطلاعات گروه") },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it.take(60) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("نام گفتگو") },
-                    singleLine = true,
-                    readOnly = !canEdit
-                )
-                Spacer(Modifier.height(9.dp))
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it.take(500) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("توضیحات") },
-                    minLines = 3,
-                    readOnly = !canEdit
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("حالت آهسته", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(
-                    "فاصلهٔ مجاز بین دو پیام متوالی هر عضو، بر حسب ثانیه. صفر یعنی غیرفعال.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = slowMode,
-                    onValueChange = { slowMode = it.filter(Char::isDigit).take(4) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("ثانیه (۰ تا ۳۶۰۰)") },
-                    singleLine = true,
-                    readOnly = !canEdit
-                )
-                if (!canEdit) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        },
-        confirmButton = {
-            if (canEdit) TextButton(
-                enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
-                onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
-            ) { Text("ذخیره") }
-            else TextButton(onClick = onDismiss) { Text("تمام") }
-        },
-        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
-    )
-}
-
 private fun startVoiceRecording(
     context: android.content.Context,
     onError: (String) -> Unit,
@@ -1062,6 +1001,84 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+    )
+}
+
+@Composable
+private fun ConversationSettingsDialog(
+    item: ConversationItem,
+    canEdit: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Int) -> Unit
+) {
+    var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
+    var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
+    var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
+    val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (item.conversation.conversationType == "channel") "اطلاعات کانال" else "اطلاعات گروه") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نام گفتگو") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(9.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات") },
+                    minLines = 3,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("حالت آهسته", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "فاصلهٔ مجاز بین دو پیام متوالی هر عضو، بر حسب ثانیه. صفر یعنی غیرفعال.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = slowMode,
+                    onValueChange = { slowMode = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ثانیه (۰ تا ۳۶۰۰)") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                if (!canEdit) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) {
+                TextButton(
+                    enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+                ) { Text("ذخیره") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("تمام") }
+            }
+        },
+        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
     )
 }
 
