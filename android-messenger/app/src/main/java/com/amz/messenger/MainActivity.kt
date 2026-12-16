@@ -25,10 +25,10 @@ import com.amz.messenger.data.Profile
 import com.amz.messenger.data.ChatPresence
 import com.amz.messenger.data.SupabaseProvider
 import io.github.jan.supabase.realtime.channel
-import io.github.jan.supabase.realtime.presenceChangeFlow
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CoroutineStart
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -88,12 +88,40 @@ private fun MessengerRoot() {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
     val scope = rememberCoroutineScope()
-    var userId by remember { mutableStateOf(auth.currentUserId()) }
+    var userId by remember { mutableStateOf<String?>(null) }
+    var sessionReady by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Wait until Supabase has restored the persisted session before deciding
+    // whether to show the login screen. Reading currentUserOrNull() too early
+    // can return null while auth is still loading from local storage.
+    LaunchedEffect(auth) {
+        auth.sessionStatus.collect { status ->
+            when (status) {
+                is SessionStatus.Authenticated -> {
+                    userId = auth.currentUserId()
+                    sessionReady = true
+                }
+                SessionStatus.LoadingFromStorage -> {
+                    sessionReady = false
+                }
+                SessionStatus.NotAuthenticated -> {
+                    userId = null
+                    sessionReady = true
+                }
+                SessionStatus.NetworkError -> {
+                    // Keep a locally restored session usable during a transient
+                    // network error; Supabase will refresh it when connectivity returns.
+                    userId = auth.currentUserId()
+                    sessionReady = true
+                }
+            }
+        }
+    }
 
     LaunchedEffect(userId) {
         val currentUserId = userId
@@ -143,7 +171,14 @@ private fun MessengerRoot() {
         }
     }
 
-    if (userId == null) {
+    if (!sessionReady) {
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (userId == null) {
         LoginScreen(
             busy = busy,
             error = error,
