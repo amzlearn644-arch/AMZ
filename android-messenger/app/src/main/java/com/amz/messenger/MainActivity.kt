@@ -264,9 +264,11 @@ private fun MainShell(
                 }
             }
             when (tab) {
-                MainTab.CHATS -> if (conversations.isEmpty()) EmptyState("هنوز گفتگویی نداری", "با علامت جستجو یک نفر را پیدا کن.")
-                else -> LazyColumn {
-                    items(conversations, key = { it.conversation.id }) { item -> ConversationRow(item) { selected = item } }
+                MainTab.CHATS -> {
+                    if (conversations.isEmpty()) EmptyState("هنوز گفتگویی نداری", "با علامت جستجو یک نفر را پیدا کن.")
+                    else LazyColumn {
+                        items(conversations, key = { it.conversation.id }) { item -> ConversationRow(item) { selected = item } }
+                    }
                 }
                 MainTab.CONTACTS -> ContactsScreen(chats, onOpen = { peer ->
                     scope.launch {
