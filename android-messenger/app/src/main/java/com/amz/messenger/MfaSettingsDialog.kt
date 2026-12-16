@@ -24,7 +24,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     var enabled by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { enabled = runCatching { SupabaseProvider.client.auth.mfa.isMfaEnabled }.getOrDefault(false) }
+    LaunchedEffect(Unit) { enabled = runCatching { AuthRepository().hasVerifiedMfaFactor() }.getOrDefault(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -64,7 +64,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                     loading = true
                     scope.launch {
                         runCatching {
-                            val challenge = SupabaseProvider.client.gotrue.mfa.createChallenge(factorId = factorId)
+                            val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factorId)
                             SupabaseProvider.client.gotrue.mfa.verifyChallenge(factorId = factorId, challengeId = challenge.id, code = code)
                             enabled = true
                             qrSvg = ""
