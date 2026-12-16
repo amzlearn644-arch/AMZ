@@ -22,7 +22,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         text = {
             Column {
                 Text(if (enabled) "قفل برنامه فعال است. می‌توانی رمز را تغییر بدهی یا قفل را برداری." else "برای محافظت از پیام‌ها یک رمز ۶ تا ۱۲ رقمی انتخاب کن. در دستگاه‌های سازگار، اثر انگشت نیز برای بازکردن قفل در دسترس است.")
-                if (!enabled || first.isNotBlank()) {
+                run {
                     OutlinedTextField(first, { first = it.filter(Char::isDigit).take(12) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("رمز جدید") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                     OutlinedTextField(second, { second = it.filter(Char::isDigit).take(12) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("تکرار رمز") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                 }
