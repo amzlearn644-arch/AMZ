@@ -138,6 +138,7 @@ private fun MessengerRoot() {
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
                 channel.unsubscribe()
+                GlobalPresenceStore.clear()
             }
         }
     }
