@@ -742,7 +742,9 @@ class ChatRepository {
         }.decodeList()
     }
 
-    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
+    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null, clientMessageId: String = UUID.randomUUID().toString()): ChatMessage {
+        val existing = runCatching { db["messages"].select { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
+        if (existing != null) return existing
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
         val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
         val bytes = withContext(Dispatchers.IO) {
@@ -757,9 +759,10 @@ class ChatRepository {
             else -> "file"
         }
         val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
-        val path = "$conversationId/$userId/${UUID.randomUUID()}.$ext"
-        client.storage.from("amz-chat-files").upload(path, bytes)
+        val path = "$conversationId/$userId/$clientMessageId.$ext"
+        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true)
         return db["messages"].insert(NewMessage(
+            id = clientMessageId,
             conversationId = conversationId, senderId = userId,
             body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
