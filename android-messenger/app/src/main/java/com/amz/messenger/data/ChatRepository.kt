@@ -192,6 +192,14 @@ class ChatRepository {
         }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
     }
 
+    suspend fun getMessagesByIds(messageIds: List<String>): Map<String, ChatMessage> {
+        if (messageIds.isEmpty()) return emptyMap()
+        return db["messages"].select {
+            filter { isIn("id", messageIds) }
+            limit(200)
+        }.decodeList<ChatMessage>().associateBy { it.id }
+    }
+
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
         db["messages"].select {
             filter { eq("conversation_id", conversationId); eq("is_pinned", true) }
