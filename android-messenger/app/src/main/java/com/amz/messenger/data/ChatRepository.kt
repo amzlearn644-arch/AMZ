@@ -607,14 +607,25 @@ class ChatRepository {
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
         }.decodeList<Story>()
+        if (stories.isEmpty()) return emptyList()
+
+        val userIds = stories.map { it.userId }.distinct()
+        val profiles = db["profiles"].select {
+            filter { isIn("id", userIds) }
+            limit(userIds.size.toLong())
+        }.decodeList<Profile>().associateBy { it.id }
+
         val viewed = runCatching {
             db["story_views"].select {
                 filter { eq("viewer_id", currentUserId) }; limit(500)
             }.decodeList<StoryViewRow>().map { it.storyId }.toSet()
         }.getOrDefault(emptySet())
+
         return stories.mapNotNull { story ->
-            val owner = runCatching { getProfile(story.userId) }.getOrNull() ?: return@mapNotNull null
-            val mediaUrl = story.mediaPath?.let { getStoryMediaUrl(it) }
+            val owner = profiles[story.userId] ?: return@mapNotNull null
+            val mediaUrl = story.mediaPath?.let { path ->
+                runCatching { getStoryMediaUrl(path) }.getOrNull()
+            }
             StoryFeedItem(story, owner, mediaUrl, story.id in viewed)
         }
     }
