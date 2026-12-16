@@ -342,13 +342,14 @@ class ChatRepository {
         })
     }
 
-    suspend fun sendSticker(conversationId: String, senderId: String, sticker: String) {
+    suspend fun sendSticker(conversationId: String, senderId: String, sticker: String, topicId: String? = null) {
         require(sticker.length in 1..16)
         db["messages"].insert(NewMessage(
             conversationId = conversationId,
             senderId = senderId,
             body = sticker,
-            messageType = "sticker"
+            messageType = "sticker",
+            topicId = topicId
         ))
     }
 
@@ -360,7 +361,8 @@ class ChatRepository {
         forwardedFrom: String? = null,
         ttlSeconds: Long? = null,
         clientMessageId: String = UUID.randomUUID().toString(),
-        silent: Boolean = false
+        silent: Boolean = false,
+        topicId: String? = null
     ) {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
@@ -368,7 +370,7 @@ class ChatRepository {
         var inserted = false
         runCatching {
             db["messages"].insert(
-                NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt, isSilent = silent)
+                NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt, isSilent = silent, topicId = topicId)
             )
             inserted = true
         }.onFailure { insertError ->
