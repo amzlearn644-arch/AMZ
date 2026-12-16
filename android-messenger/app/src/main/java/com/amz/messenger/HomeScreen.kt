@@ -541,7 +541,7 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onTheme: ()
             Icon(Icons.Filled.ChevronLeft, null)
         }
         Spacer(Modifier.height(12.dp))
-        MessengerSettingRow(Icons.Filled.DarkMode, "ظاهر برنامه", if (ThemeState.dark) "تیره" else "روشن", onTheme)
+        MessengerSettingRow(Icons.Filled.DarkMode, "ظاهر برنامه", if (AMZThemeState.dark) "تیره" else "روشن", onTheme)
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید و تنظیمات حساب")
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
