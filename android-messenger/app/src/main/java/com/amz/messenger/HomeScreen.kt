@@ -843,7 +843,7 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!story.mediaUrl.isNullOrBlank()) {
                     if (story.story.mediaMime?.startsWith("image/") == true) {
-                        AsyncImage(story.mediaUrl, "استوری", modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp).clip(RoundedCornerShape(14.dp)))
+                        AMZAnimatedImage(story.mediaUrl, "استوری", modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp).clip(RoundedCornerShape(14.dp)))
                     } else Button(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(story.mediaUrl))) }
                             .onFailure { onError("بازکردن ویدئو ناموفق بود.") }
