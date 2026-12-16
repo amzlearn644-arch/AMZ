@@ -20,7 +20,7 @@ class ChatRepository {
     private val db get() = client.postgrest
 
     suspend fun getProfile(userId: String): Profile =
-        db["profile_directory"].select { filter { eq("id", userId) } }.decodeSingle()
+        db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
 
     suspend fun updateLastSeen(userId: String) {
         db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
@@ -83,7 +83,7 @@ class ChatRepository {
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.isBlank()) return emptyList()
-        return db["profile_directory"].select {
+        return db["profiles"].select {
             filter { ilike("username", "%$clean%") }
             limit(pageSize.coerceIn(1, 50).toLong())
         }.decodeList()
