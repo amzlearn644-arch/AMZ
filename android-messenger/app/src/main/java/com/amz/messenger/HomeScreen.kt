@@ -204,7 +204,7 @@ fun MessengerHome(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp
                                 )
-                                if (tab == MessengerTab.CHATS) {
+                                {
                                     Text(
                                         connectionStatus,
                                         fontSize = 10.sp,
