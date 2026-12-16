@@ -80,7 +80,8 @@ data class ChatMessage(
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
     @SerialName("is_pinned") val isPinned: Boolean = false,
-    @SerialName("is_silent") val isSilent: Boolean = false
+    @SerialName("is_silent") val isSilent: Boolean = false,
+    @SerialName("topic_id") val topicId: String? = null
 )
 
 @Serializable
@@ -97,7 +98,8 @@ data class NewMessage(
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null,
-    @SerialName("is_silent") val isSilent: Boolean = false
+    @SerialName("is_silent") val isSilent: Boolean = false,
+    @SerialName("topic_id") val topicId: String? = null
 )
 
 @Serializable
