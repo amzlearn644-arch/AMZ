@@ -292,6 +292,13 @@ class ChatRepository {
         }) { filter { eq("id", messageId) } }
     }
 
+    suspend fun getMessageEditHistory(messageId: String): List<MessageEditHistory> =
+        db["message_edit_history"].select {
+            filter { eq("message_id", messageId) }
+            order("edited_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(30)
+        }.decodeList()
+
     suspend fun deleteMessageForEveryone(messageId: String) {
         db["messages"].update({
             set("body", "این پیام حذف شد")
