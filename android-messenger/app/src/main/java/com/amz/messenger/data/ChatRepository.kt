@@ -340,6 +340,24 @@ class ChatRepository {
 
     }
 
+    suspend fun cleanupExpiredMedia() {
+        val token = client.auth.currentSessionOrNull()?.accessToken ?: return
+        withContext(Dispatchers.IO) {
+            val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/cleanup-expired-media").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                connection.responseCode
+            } finally { connection.disconnect() }
+        }
+    }
+
     private suspend fun dispatchPushNotification(messageId: String) {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: return
         withContext(Dispatchers.IO) {
