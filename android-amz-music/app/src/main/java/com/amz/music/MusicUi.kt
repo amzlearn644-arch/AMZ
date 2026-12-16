@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -351,13 +353,24 @@ fun AMZMusicApp(
                             onFavorite = { id -> favorites = store.toggleFavorite(id) },
                             onAddQueue = { track ->
                                 controller?.let { player ->
-                                    player.addMediaItem(player.mediaItemCount, mediaItem(track))
+                                    if (player.mediaItemCount == 0) {
+                                        player.setMediaItem(mediaItem(track))
+                                        player.prepare()
+                                    } else {
+                                        player.addMediaItem(player.mediaItemCount, mediaItem(track))
+                                    }
                                 }
                             },
                             onPlayNext = { track ->
                                 controller?.let { player ->
-                                    val insertAt = (player.currentMediaItemIndex + 1).coerceAtLeast(0)
-                                    player.addMediaItem(insertAt, mediaItem(track))
+                                    if (player.mediaItemCount == 0) {
+                                        player.setMediaItem(mediaItem(track))
+                                        player.prepare()
+                                        player.play()
+                                    } else {
+                                        val insertAt = (player.currentMediaItemIndex + 1).coerceAtLeast(0)
+                                        player.addMediaItem(insertAt, mediaItem(track))
+                                    }
                                 }
                             },
                             onAddToPlaylist = { pendingPlaylistTrack = it; showAddToPlaylist = true },
@@ -478,16 +491,19 @@ fun AMZMusicApp(
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            playlists = store.createPlaylist(playlistName)
-                            val selectedTrack = pendingPlaylistTrack
-                            val newestPlaylist = playlists.lastOrNull()
-                            if (selectedTrack != null && newestPlaylist != null) {
-                                playlists = store.addToPlaylist(newestPlaylist.id, selectedTrack.id)
+                            if (playlistName.isNotBlank()) {
+                                val existingIds = playlists.map { it.id }.toSet()
+                                val selectedTrack = pendingPlaylistTrack
+                                playlists = store.createPlaylist(playlistName)
+                                val newPlaylist = playlists.firstOrNull { it.id !in existingIds }
+                                if (selectedTrack != null && newPlaylist != null) {
+                                    playlists = store.addToPlaylist(newPlaylist.id, selectedTrack.id)
+                                }
+                                pendingPlaylistTrack = null
+                                showAddToPlaylist = false
+                                showCreatePlaylist = false
+                                playlistName = ""
                             }
-                            pendingPlaylistTrack = null
-                            showAddToPlaylist = false
-                            showCreatePlaylist = false
-                            playlistName = ""
                         }) { Text(tr("Create", "ساختن", persian)) }
                     },
                     dismissButton = {
@@ -607,7 +623,7 @@ fun AMZMusicApp(
                             if (eqPresetNames.isEmpty()) {
                                 Text(tr("Equalizer is not supported by this device or audio session.", "اکولایزر در این دستگاه یا نشست صوتی پشتیبانی نمی‌شود.", persian))
                             }
-                            var bassOn by remember { mutableStateOf(false) }
+                            var bassOn by remember { mutableStateOf(PlaybackService.instance?.isBassBoostEnabled() == true) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("Bass boost", "تقویت بیس", persian), modifier = Modifier.weight(1f))
                                 Switch(checked = bassOn, onCheckedChange = {
@@ -1200,7 +1216,12 @@ private fun QueueScreen(
                         onClick = { if (entry.index > 0) onMove(entry.index, entry.index - 1) },
                         enabled = entry.index > 0,
                         modifier = Modifier.size(30.dp)
-                    ) { Icon(Icons.Filled.Sort, contentDescription = "Move up", tint = muted, modifier = Modifier.size(16.dp)) }
+                    ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up", tint = muted, modifier = Modifier.size(18.dp)) }
+                    IconButton(
+                        onClick = { if (entry.index < queue.lastIndex) onMove(entry.index, entry.index + 1) },
+                        enabled = entry.index < queue.lastIndex,
+                        modifier = Modifier.size(30.dp)
+                    ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down", tint = muted, modifier = Modifier.size(18.dp)) }
                     IconButton(onClick = { onRemove(entry.index) }, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Remove", tint = muted, modifier = Modifier.size(16.dp))
                     }

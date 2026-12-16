@@ -40,6 +40,8 @@ class AudioEffectsController {
         runCatching { equalizer?.enabled = enabled }
     }
 
+    fun isBassBoostEnabled(): Boolean = runCatching { bassBoost?.enabled == true }.getOrDefault(false)
+
     fun setBassBoostEnabled(enabled: Boolean) {
         runCatching {
             bassBoost?.enabled = enabled

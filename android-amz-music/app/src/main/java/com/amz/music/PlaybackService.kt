@@ -49,6 +49,8 @@ class PlaybackService : MediaSessionService() {
 
     fun setBassBoostEnabled(enabled: Boolean) = audioEffects.setBassBoostEnabled(enabled)
 
+    fun isBassBoostEnabled(): Boolean = audioEffects.isBassBoostEnabled()
+
     fun setSleepTimer(minutes: Int) {
         sleepTimer?.let(handler::removeCallbacks)
         sleepTimer = Runnable {
