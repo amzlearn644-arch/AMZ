@@ -583,8 +583,8 @@ class ChatRepository {
         db["scheduled_messages"].select {
             filter {
                 eq("conversation_id", conversationId)
-                isNull("sent_at")
-                isNull("cancelled_at")
+                eq("sent_at", null)
+                eq("cancelled_at", null)
                 gt("send_at", Instant.now().toString())
             }
             order("send_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
@@ -837,7 +837,7 @@ class ChatRepository {
         }
         val ext = if (mime.startsWith("image/") && mime != "image/gif") "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
-        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true, contentType = uploadMime)
+        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true)
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
