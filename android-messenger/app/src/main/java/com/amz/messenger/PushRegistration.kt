@@ -10,10 +10,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonNull
 import java.util.UUID
 
 object PushRegistration {
     fun initialize(context: Context) {
+        register(context, null)
         val app = runCatching {
             FirebaseApp.getApps(context).firstOrNull() ?: run {
                 val apiKey = BuildConfig.FIREBASE_API_KEY
@@ -37,7 +39,7 @@ object PushRegistration {
                 SupabaseProvider.client.postgrest.rpc("register_device", buildJsonObject {
                     put("p_device_id", deviceId)
                     put("p_device_name", deviceName)
-                    put("p_push_token", token)
+                    if (token == null) put("p_push_token", JsonNull) else put("p_push_token", token)
                     put("p_app_version", BuildConfig.VERSION_NAME)
                 })
             }
