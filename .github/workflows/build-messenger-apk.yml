@@ -35,6 +35,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - name: Run unit tests
+        working-directory: android-messenger
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         working-directory: android-messenger
         run: gradle assembleDebug --no-daemon --stacktrace
