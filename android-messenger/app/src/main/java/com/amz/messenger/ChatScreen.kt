@@ -110,6 +110,7 @@ fun MessengerChatScreen(
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
+    var silentNextMessage by remember(item.conversation.id) { mutableStateOf(false) }
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
     }
@@ -792,6 +793,9 @@ fun MessengerChatScreen(
                         shape = RoundedCornerShape(24.dp)
                     )
                     if (messageText.isNotBlank()) {
+                        IconButton(onClick = { silentNextMessage = !silentNextMessage }, enabled = !busy) {
+                            Icon(Icons.Filled.NotificationsOff, "ارسال بی‌صدا", tint = if (silentNextMessage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         IconButton(onClick = { showScheduleDialog = true }, enabled = !busy) {
                             Icon(Icons.Filled.Schedule, "زمان‌بندی ارسال", tint = MaterialTheme.colorScheme.primary)
                         }
@@ -805,9 +809,11 @@ fun MessengerChatScreen(
                                     senderId = userId,
                                     body = text,
                                     replyTo = replyTo?.id,
-                                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
+                                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                                    silent = silentNextMessage
                                 )
                                 messageText = ""
+                                silentNextMessage = false
                                 busy = true
                                 scope.launch {
                                     val sent = runCatching {
@@ -817,7 +823,8 @@ fun MessengerChatScreen(
                                             pending.body,
                                             pending.replyTo,
                                             ttlSeconds = pending.ttlSeconds,
-                                            clientMessageId = pending.clientMessageId
+                                            clientMessageId = pending.clientMessageId,
+                                            silent = pending.silent
                                         )
                                     }
                                     if (sent.isFailure) {
