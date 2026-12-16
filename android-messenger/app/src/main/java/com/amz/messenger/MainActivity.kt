@@ -1,7 +1,7 @@
 package com.amz.messenger
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -48,10 +48,10 @@ object AMZThemeState {
     var setDark: (Boolean) -> Unit = {}
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AMZMessengerTheme { MessengerRoot() } }
+        setContent { AMZMessengerTheme { AppLockGate { MessengerRoot() } } }
     }
 }
 
