@@ -320,16 +320,24 @@ class ChatRepository {
     }
 
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
-        val rows = client.postgrest.rpc(
-            "get_message_poll_state",
-            buildJsonObject { put("p_message_id", messageId) }
-        ).decodeList<MessagePollStateRow>()
-        val first = rows.firstOrNull() ?: return null
+        val poll = db["message_polls"].select {
+            filter { eq("message_id", messageId) }
+            limit(1)
+        }.decodeList<MessagePollRow>().firstOrNull() ?: return null
+        val options = db["message_poll_options"].select {
+            filter { eq("message_id", messageId) }
+            order("position")
+            limit(10)
+        }.decodeList<MessagePollOptionRow>()
+        val myVotes = db["message_poll_votes"].select {
+            filter { eq("message_id", messageId); eq("user_id", userId) }
+            limit(10)
+        }.decodeList<MessagePollVoteRow>()
         return PollUiState(
-            allowMultiple = first.allowMultiple,
-            isClosed = first.isClosed,
-            options = rows.map { PollOptionSummary(it.optionId, it.optionText, it.voteCount.toInt()) },
-            myOptionIds = rows.filter { it.myVote }.map { it.optionId }.toSet()
+            allowMultiple = poll.allowMultiple,
+            isClosed = poll.isClosed,
+            options = options.map { PollOptionSummary(it.id, it.optionText, it.voteCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
+            myOptionIds = myVotes.map { it.optionId }.toSet()
         )
     }
 
