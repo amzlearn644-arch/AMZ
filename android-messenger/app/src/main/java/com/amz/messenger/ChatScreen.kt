@@ -429,11 +429,11 @@ fun MessengerChatScreen(
     if (showCreatePollDialog) {
         CreatePollDialog(
             onDismiss = { showCreatePollDialog = false },
-            onCreate = { question, options, allowMultiple ->
+            onCreate = { question, options, allowMultiple, quiz, correctPosition, explanation ->
                 scope.launch {
                     busy = true
                     runCatching {
-                        repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
+                        if (quiz) repository.createMessageQuiz(item.conversation.id, question, options, correctPosition, explanation) else repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
                     }.onSuccess {
                         showCreatePollDialog = false
                         refresh()
@@ -1457,8 +1457,12 @@ private fun MessengerPollCard(
     onVote: (String) -> Unit
 ) {
     val denominator = state.totalVotes.coerceAtLeast(1)
+    val showResults = !state.hideResultsUntilVote || state.myOptionIds.isNotEmpty()
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (state.pollType == "quiz") AssistChip(onClick = {}, label = { Text("آزمون") })
+        }
         Spacer(Modifier.height(7.dp))
         state.options.forEach { option ->
             val selected = option.id in state.myOptionIds
@@ -1474,17 +1478,18 @@ private fun MessengerPollCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(option.text, modifier = Modifier.weight(1f), fontSize = 12.sp)
                     if (selected) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                    Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showResults) Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.pollType == "quiz" && state.myOptionIds.isNotEmpty() && option.id == state.correctOptionId) Text("درست", color = Color(0xFF4CAF83), fontSize = 10.sp)
+                    else if (state.pollType == "quiz" && option.id in state.myOptionIds && state.correctOptionId != null) Text("نادرست", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
                 }
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { fraction.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp)
-                )
+                if (showResults) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp))
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.totalVotes} رأی", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (showResults) "${state.totalVotes} رأی" else "نتایج پس از پاسخ نمایش داده می‌شود", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (state.isClosed) Text("بسته شده", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
             else Text(if (state.allowMultiple) "امکان انتخاب چند گزینه" else "یک گزینه", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
