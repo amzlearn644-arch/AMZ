@@ -12,7 +12,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonNull
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.decodeAs
 import io.github.jan.supabase.postgrest.rpc
 import java.util.UUID
 
@@ -50,7 +49,7 @@ object PushRegistration {
         }.getOrDefault(false)
     }
 
-    fun register(context: Context, token: String) {
+    fun register(context: Context, token: String?) {
         val deviceId = currentDeviceId(context)
         val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(100)
         CoroutineScope(Dispatchers.IO).launch {
