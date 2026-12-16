@@ -763,7 +763,7 @@ class ChatRepository {
             mime.startsWith("audio/") -> "voice"
             else -> "file"
         }
-        val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+        val ext = if (mime.startsWith("image/")) "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
         client.storage.from("amz-chat-files").upload(path, bytes, upsert = true, contentType = uploadMime)
         return db["messages"].insert(NewMessage(
