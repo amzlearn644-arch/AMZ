@@ -448,6 +448,19 @@ class ChatRepository {
         }.sortedByDescending { it.count }
     }
 
+    suspend fun getReactionsForMessages(messageIds: List<String>, userId: String): Map<String, List<ReactionSummary>> {
+        if (messageIds.isEmpty()) return emptyMap()
+        val rows = db["message_reactions"].select {
+            filter { isIn("message_id", messageIds) }
+            limit(2000)
+        }.decodeList<MessageReactionRow>()
+        return rows.groupBy { it.messageId }.mapValues { (_, messageRows) ->
+            messageRows.groupBy { it.emoji }.map { (emoji, reactions) ->
+                ReactionSummary(emoji, reactions.size, reactions.any { it.userId == userId })
+            }.sortedByDescending { it.count }
+        }
+    }
+
     suspend fun markRead(conversationId: String, userId: String) {
         val now = Instant.now().toString()
         db["conversation_members"].update({ set("last_read_at", now) }) {
