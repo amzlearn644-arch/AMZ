@@ -97,6 +97,16 @@ data class NewMessage(
 )
 
 @Serializable
+data class NotificationPreferences(
+    @SerialName("user_id") val userId: String,
+    @SerialName("messages_enabled") val messagesEnabled: Boolean = true,
+    @SerialName("groups_enabled") val groupsEnabled: Boolean = true,
+    @SerialName("channels_enabled") val channelsEnabled: Boolean = true,
+    @SerialName("stories_enabled") val storiesEnabled: Boolean = false,
+    @SerialName("preview_enabled") val previewEnabled: Boolean = true
+)
+
+@Serializable
 data class DeviceRegistration(
     val id: String,
     @SerialName("device_id") val deviceId: String,
