@@ -12,6 +12,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
     private val handler = Handler(Looper.getMainLooper())
+    private val audioEffects = AudioEffectsController()
+    private var audioEffectSessionId = 0
     private var sleepTimer: Runnable? = null
 
     override fun onCreate() {
@@ -34,6 +36,19 @@ class PlaybackService : MediaSessionService() {
 
     fun audioSessionId(): Int = if (this::player.isInitialized) player.audioSessionId else 0
 
+    fun audioEffectPresets(): List<Pair<Short, String>> {
+        val sessionId = audioSessionId()
+        if (sessionId > 0 && sessionId != audioEffectSessionId) {
+            audioEffects.attach(sessionId)
+            audioEffectSessionId = sessionId
+        }
+        return audioEffects.presetNames()
+    }
+
+    fun useAudioEffectPreset(preset: Short): Boolean = audioEffects.usePreset(preset)
+
+    fun setBassBoostEnabled(enabled: Boolean) = audioEffects.setBassBoostEnabled(enabled)
+
     fun setSleepTimer(minutes: Int) {
         sleepTimer?.let(handler::removeCallbacks)
         sleepTimer = Runnable {
@@ -54,6 +69,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         instance = null
         cancelSleepTimer()
+        audioEffects.release()
         mediaSession.release()
         player.release()
         super.onDestroy()
