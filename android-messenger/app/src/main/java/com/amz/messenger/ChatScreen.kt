@@ -41,7 +41,9 @@ import com.amz.messenger.media.VoiceRecorder
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
-import io.github.jan.supabase.realtime.presenceChangeFlow
+import io.github.jan.supabase.realtime.decodeJoinsAs
+import io.github.jan.supabase.realtime.decodeLeavesAs
+import io.github.jan.supabase.realtime.track
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
@@ -93,14 +95,6 @@ fun MessengerChatScreen(
     var recording by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
-                .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
-                .onSuccess { refresh(); onChanged() }
-        }
-    }
-
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) startVoiceRecording(context, onError, { voiceRecorder = it; recording = true })
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
@@ -119,6 +113,15 @@ fun MessengerChatScreen(
         readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
         if (shouldFollow && latest.isNotEmpty()) runCatching { listState.animateScrollToItem(latest.lastIndex) }
     }
+
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
+                .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
+                .onSuccess { refresh(); onChanged() }
+        }
+    }
+
 
     LaunchedEffect(directPeerId) {
         if (directPeerId != null) {
