@@ -101,6 +101,7 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     // Wait for Supabase Auth to finish loading the saved session from device storage.
     // This prevents the login screen from flashing on every cold app launch.
@@ -111,7 +112,7 @@ private fun MessengerRoot() {
     }
 
     LaunchedEffect(userId) {
-        if (userId != null) PushRegistration.initialize(androidx.compose.ui.platform.LocalContext.current.applicationContext)
+        if (userId != null) PushRegistration.initialize(appContext)
         val currentUserId = userId
         if (currentUserId != null) {
             runCatching { profile = repository.getProfile(currentUserId) }
