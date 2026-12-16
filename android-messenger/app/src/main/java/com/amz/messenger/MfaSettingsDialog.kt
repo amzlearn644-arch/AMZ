@@ -51,7 +51,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                     loading = true
                     scope.launch {
                         runCatching {
-                            val response = SupabaseProvider.client.gotrue.mfa.enroll(factorType = FactorType.TOTP)
+                            val response = SupabaseProvider.client.auth.mfa.enroll(factorType = FactorType.TOTP)
                             val (id, _, qr) = response.data
                             factorId = id
                             qrSvg = qr
