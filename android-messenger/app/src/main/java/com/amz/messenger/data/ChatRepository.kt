@@ -380,8 +380,8 @@ class ChatRepository {
         db["scheduled_messages"].select {
             filter {
                 eq("conversation_id", conversationId)
-                eq("sent_at", null)
-                eq("cancelled_at", null)
+                isNull("sent_at")
+                isNull("cancelled_at")
                 gt("send_at", Instant.now().toString())
             }
             order("send_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
