@@ -68,6 +68,7 @@ data class ChatMessage(
     val body: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("message_type") val messageType: String = "text",
     @SerialName("attachment_path") val attachmentPath: String? = null,
@@ -90,7 +91,8 @@ data class NewMessage(
     @SerialName("attachment_mime") val attachmentMime: String? = null,
     @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
-    @SerialName("forwarded_from") val forwardedFrom: String? = null
+    @SerialName("forwarded_from") val forwardedFrom: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null
 )
 
 @Serializable
@@ -113,6 +115,44 @@ data class ReactionSummary(
     val count: Int,
     val mine: Boolean
 )
+
+@Serializable
+data class MessagePollRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("allow_multiple") val allowMultiple: Boolean = false,
+    @SerialName("is_closed") val isClosed: Boolean = false
+)
+
+@Serializable
+data class MessagePollOptionRow(
+    val id: String,
+    @SerialName("message_id") val messageId: String,
+    @SerialName("option_text") val optionText: String,
+    val position: Int,
+    @SerialName("vote_count") val voteCount: Long = 0L
+)
+
+@Serializable
+data class MessagePollVoteRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("option_id") val optionId: String,
+    @SerialName("user_id") val userId: String
+)
+
+data class PollOptionSummary(
+    val id: String,
+    val text: String,
+    val votes: Int
+)
+
+data class PollUiState(
+    val allowMultiple: Boolean,
+    val isClosed: Boolean,
+    val options: List<PollOptionSummary>,
+    val myOptionIds: Set<String>
+) {
+    val totalVotes: Int get() = options.sumOf { it.votes }
+}
 
 @Serializable
 data class MessageDeletionRow(

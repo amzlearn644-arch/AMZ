@@ -7,7 +7,9 @@ import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
@@ -279,10 +281,84 @@ class ChatRepository {
         })
     }
 
-    suspend fun sendText(conversationId: String, senderId: String, body: String, replyTo: String? = null, forwardedFrom: String? = null) {
+    suspend fun sendText(
+        conversationId: String,
+        senderId: String,
+        body: String,
+        replyTo: String? = null,
+        forwardedFrom: String? = null,
+        ttlSeconds: Long? = null
+    ) {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
-        db["messages"].insert(NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom))
+        val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
+        db["messages"].insert(
+            NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
+        )
+    }
+
+    suspend fun createMessagePoll(
+        conversationId: String,
+        question: String,
+        options: List<String>,
+        allowMultiple: Boolean
+    ): String {
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
+        require(question.trim().length in 3..300) { "پرسش نظرسنجی باید بین ۳ تا ۳۰۰ نویسه باشد." }
+        require(cleanOptions.size in 2..10) { "نظرسنجی باید بین ۲ تا ۱۰ گزینه داشته باشد." }
+        require(cleanOptions.map { it.lowercase() }.distinct().size == cleanOptions.size) { "گزینه‌های تکراری مجاز نیستند." }
+        require(cleanOptions.all { it.length <= 100 }) { "هر گزینه حداکثر ۱۰۰ نویسه می‌تواند باشد." }
+        return client.postgrest.rpc(
+            "create_message_poll",
+            buildJsonObject {
+                put("p_conversation_id", conversationId)
+                put("p_question", question.trim())
+                put("p_allow_multiple", allowMultiple)
+                put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
+            }
+        ).decodeAs<String>()
+    }
+
+    suspend fun getPollState(messageId: String, userId: String): PollUiState? {
+        val poll = db["message_polls"].select {
+            filter { eq("message_id", messageId) }
+            limit(1)
+        }.decodeList<MessagePollRow>().firstOrNull() ?: return null
+        val options = db["message_poll_options"].select {
+            filter { eq("message_id", messageId) }
+            order("position", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(10)
+        }.decodeList<MessagePollOptionRow>()
+        val myVotes = db["message_poll_votes"].select {
+            filter { eq("message_id", messageId); eq("user_id", userId) }
+            limit(10)
+        }.decodeList<MessagePollVoteRow>()
+        return PollUiState(
+            allowMultiple = poll.allowMultiple,
+            isClosed = poll.isClosed,
+            options = options.map { PollOptionSummary(it.id, it.optionText, it.voteCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
+            myOptionIds = myVotes.map { it.optionId }.toSet()
+        )
+    }
+
+    suspend fun voteInPoll(messageId: String, optionId: String, userId: String) {
+        val state = getPollState(messageId, userId) ?: error("نظرسنجی پیدا نشد.")
+        require(!state.isClosed) { "این نظرسنجی بسته شده است." }
+        val alreadySelected = optionId in state.myOptionIds
+
+        if (state.allowMultiple && alreadySelected) {
+            db["message_poll_votes"].delete {
+                filter { eq("message_id", messageId); eq("option_id", optionId); eq("user_id", userId) }
+            }
+        } else if (!alreadySelected) {
+            db["message_poll_votes"].insert(
+                buildJsonObject {
+                    put("message_id", messageId)
+                    put("option_id", optionId)
+                    put("user_id", userId)
+                }
+            )
+        }
     }
 
     suspend fun editMessage(messageId: String, body: String) {
@@ -416,7 +492,7 @@ class ChatRepository {
         }.decodeList()
     }
 
-    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String): ChatMessage {
+    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
         val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
         val bytes = withContext(Dispatchers.IO) {
@@ -437,11 +513,12 @@ class ChatRepository {
             conversationId = conversationId, senderId = userId,
             body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
-            attachmentMime = mime, attachmentSize = bytes.size.toLong()
+            attachmentMime = mime, attachmentSize = bytes.size.toLong(),
+            expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
         )).decodeSingle()
     }
 
-    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String): ChatMessage {
+    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
         require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
         val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
@@ -455,7 +532,8 @@ class ChatRepository {
                 attachmentPath = path,
                 attachmentName = "voice.m4a",
                 attachmentMime = "audio/mp4",
-                attachmentSize = bytes.size.toLong()
+                attachmentSize = bytes.size.toLong(),
+                expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
             )
         ).decodeSingle()
     }

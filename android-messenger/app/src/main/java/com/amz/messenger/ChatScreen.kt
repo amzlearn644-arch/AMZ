@@ -92,6 +92,10 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
+    var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
+    var ttlMenuExpanded by remember { mutableStateOf(false) }
+    var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
     }
@@ -126,6 +130,11 @@ fun MessengerChatScreen(
 
     suspend fun refresh() {
         val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
+        val refreshedPolls = mutableMapOf<String, PollUiState>()
+        latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
+            runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
+        }
+        pollStates = refreshedPolls
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
         messages = latest
@@ -161,7 +170,7 @@ fun MessengerChatScreen(
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
-            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
+            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
                 .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
                 .onSuccess { refresh(); onChanged() }
         }
@@ -301,6 +310,25 @@ fun MessengerChatScreen(
                 scope.launch { runCatching { repository.reportUser(userId, it.senderId, it.id, "گزارش پیام") } }
                 selectedMessage = null
                 onError("گزارش پیام ثبت شد.")
+            }
+        )
+    }
+
+    if (showCreatePollDialog) {
+        CreatePollDialog(
+            onDismiss = { showCreatePollDialog = false },
+            onCreate = { question, options, allowMultiple ->
+                scope.launch {
+                    busy = true
+                    runCatching {
+                        repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
+                    }.onSuccess {
+                        showCreatePollDialog = false
+                        refresh()
+                        onChanged()
+                    }.onFailure { onError(it.message ?: "ساخت نظرسنجی ناموفق بود.") }
+                    busy = false
+                }
             }
         )
     }
@@ -564,6 +592,54 @@ fun MessengerChatScreen(
                     }
                     Spacer(Modifier.height(5.dp))
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showCreatePollDialog = true }, enabled = !busy) {
+                        Icon(Icons.Filled.Poll, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("نظرسنجی")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { ttlMenuExpanded = true }) {
+                            Icon(
+                                Icons.Filled.Timer,
+                                "زمان حذف خودکار",
+                                tint = if (messageTtlSeconds > 0L) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(expanded = ttlMenuExpanded, onDismissRequest = { ttlMenuExpanded = false }) {
+                            listOf(
+                                0L to "بدون زمان",
+                                60L to "۱ دقیقه",
+                                3600L to "۱ ساعت",
+                                86400L to "۱ روز",
+                                604800L to "۷ روز"
+                            ).forEach { (seconds, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        messageTtlSeconds = seconds
+                                        ttlMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (messageTtlSeconds > 0L) {
+                    Text(
+                        "حذف خودکار پیام‌های جدید: " + when (messageTtlSeconds) {
+                            60L -> "۱ دقیقه"
+                            3600L -> "۱ ساعت"
+                            86400L -> "۱ روز"
+                            604800L -> "۷ روز"
+                            else -> "$messageTtlSeconds ثانیه"
+                        },
+                        modifier = Modifier.padding(start = 9.dp, bottom = 4.dp),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
                     IconButton(onClick = { attachmentPicker.launch("*/*") }) { Icon(Icons.Filled.AttachFile, "پیوست") }
@@ -584,7 +660,15 @@ fun MessengerChatScreen(
                                 messageText = ""
                                 busy = true
                                 scope.launch {
-                                    val sent = runCatching { repository.sendText(item.conversation.id, userId, text, replyTo?.id) }
+                                    val sent = runCatching {
+                                        repository.sendText(
+                                            item.conversation.id,
+                                            userId,
+                                            text,
+                                            replyTo?.id,
+                                            ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
+                                        )
+                                    }
                                     sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
                                     if (sent.isSuccess) {
                                         replyTo = null
@@ -609,7 +693,7 @@ fun MessengerChatScreen(
                                 voiceRecorder = null
                                 recording = false
                                 if (file != null) scope.launch {
-                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId) }
+                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
                                         .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                         .onSuccess { refresh(); onChanged() }
                                     file.delete()
@@ -643,11 +727,21 @@ fun MessengerChatScreen(
                     repository = repository,
                     reactions = reactions,
                     read = message.id in readIds,
+                    pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
                     onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
                     onLongClick = {
                         if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
                         else selectedMessage = message
+                    },
+                    onPollVote = { optionId ->
+                        scope.launch {
+                            runCatching { repository.voteInPoll(message.id, optionId, userId) }
+                                .onFailure { onError(it.message ?: "ثبت رأی ناموفق بود.") }
+                            repository.getPollState(message.id, userId)?.let { updated ->
+                                pollStates = pollStates + (message.id to updated)
+                            }
+                        }
                     },
                     onReaction = { emoji ->
                         scope.launch {
@@ -894,6 +988,8 @@ private fun MessengerMessageBubble(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    pollState: PollUiState?,
+    onPollVote: (String) -> Unit,
     onReaction: (String) -> Unit
 ) {
     val mine = message.senderId == userId
@@ -920,6 +1016,17 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
+                    "poll" -> {
+                        if (pollState == null) {
+                            Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
+                        } else {
+                            MessengerPollCard(
+                                question = message.body,
+                                state = pollState,
+                                onVote = onPollVote
+                            )
+                        }
+                    }
                     "image" -> {
                         if (url != null) AsyncImage(
                             model = url, contentDescription = "تصویر پیام",
@@ -976,6 +1083,7 @@ private fun MessengerMessageBubble(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (message.editedAt != null) Text("ویرایش‌شده ", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (message.expiresAt != null) Text("زمان‌دار ", fontSize = 9.sp, color = MaterialTheme.colorScheme.primary)
                     Text(messengerTime(message.createdAt), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (mine) {
                         Spacer(Modifier.width(3.dp))
@@ -1150,6 +1258,115 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+    )
+}
+
+@Composable
+private fun MessengerPollCard(
+    question: String,
+    state: PollUiState,
+    onVote: (String) -> Unit
+) {
+    val denominator = state.totalVotes.coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.height(7.dp))
+        state.options.forEach { option ->
+            val selected = option.id in state.myOptionIds
+            val fraction = option.votes.toFloat() / denominator.toFloat()
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+                    .clickable(enabled = !state.isClosed) { onVote(option.id) }
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(option.text, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    if (selected) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                    Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(4.dp)
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${state.totalVotes} رأی", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            if (state.isClosed) Text("بسته شده", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+            else Text(if (state.allowMultiple) "امکان انتخاب چند گزینه" else "یک گزینه", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CreatePollDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, List<String>, Boolean) -> Unit
+) {
+    var question by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(listOf("", "")) }
+    var allowMultiple by remember { mutableStateOf(false) }
+    val cleaned = options.map { it.trim() }.filter { it.isNotEmpty() }
+    val valid = question.trim().length in 3..300 &&
+        cleaned.size in 2..10 &&
+        cleaned.map { it.lowercase() }.distinct().size == cleaned.size &&
+        cleaned.all { it.length <= 100 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ساخت نظرسنجی") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it.take(300) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("پرسش") },
+                    minLines = 2
+                )
+                options.forEachIndexed { index, option ->
+                    OutlinedTextField(
+                        value = option,
+                        onValueChange = { text ->
+                            options = options.toMutableList().also { it[index] = text.take(100) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("گزینه ${index + 1}") },
+                        trailingIcon = {
+                            if (options.size > 2) {
+                                IconButton(onClick = {
+                                    options = options.toMutableList().also { it.removeAt(index) }
+                                }) { Icon(Icons.Filled.Close, "حذف گزینه") }
+                            }
+                        }
+                    )
+                }
+                if (options.size < 10) {
+                    TextButton(onClick = { options = options + "" }) {
+                        Icon(Icons.Filled.Add, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("افزودن گزینه")
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
+                    Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple) }) { Text("ارسال نظرسنجی") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
     )
 }
 
