@@ -16,6 +16,7 @@ data class AttachmentTransfer(
     val userId: String,
     val uri: String,
     val fileName: String,
+    val ttlSeconds: Long = 0L,
     val status: String = "queued",
     val progress: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
@@ -41,7 +42,7 @@ class AttachmentTransferStore(context: Context) {
 
     fun enqueue(uri: Uri, conversationId: String, userId: String, fileName: String, ttlSeconds: Long?): String {
         val id = UUID.randomUUID().toString()
-        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName)
+        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName, ttlSeconds ?: 0L)
         save(record)
         val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
             .setInputData(workDataOf(
@@ -70,7 +71,7 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.URI to record.uri,
                 AttachmentUploadWorker.CONVERSATION to record.conversationId,
                 AttachmentUploadWorker.USER to record.userId,
-                AttachmentUploadWorker.TTL to 0L
+                AttachmentUploadWorker.TTL to record.ttlSeconds
             )).addTag("amz-attachment-upload").build()
         save(record.copy(status = "queued", progress = 0, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
