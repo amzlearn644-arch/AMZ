@@ -74,7 +74,7 @@ fun MessengerHome(
         scope.launch {
             loading = true
             runCatching {
-                conversations = repository.getConversations(userId, includeArchived = folder == MessengerFolder.ARCHIVED)
+                conversations = repository.getConversations(userId, includeArchived = true)
                 stories = repository.getStoriesFeed(userId)
             }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
             loading = false
@@ -259,7 +259,7 @@ fun MessengerHome(
         }
     }
 
-    if (showNewChat) MessengerNewChat(repository, { showNewChat = false }, { id ->
+    if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
         showNewChat = false
         scope.launch {
             repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
@@ -297,7 +297,7 @@ fun MessengerHome(
         onSaved = { onProfileChanged(it); showPrivacySettings = false },
         onError = onError
     )
-    if (showSearch) MessengerSearchDialog(repository, { showSearch = false }) { person ->
+    if (showSearch) MessengerSearchDialog(repository, conversations, { showSearch = false }) { person ->
         showSearch = false
         scope.launch {
             runCatching {
@@ -456,6 +456,7 @@ private fun MessengerContacts(repository: ChatRepository, conversations: List<Co
 @Composable
 private fun MessengerNewChat(
     repository: ChatRepository,
+    conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
     onGroup: (String, List<Profile>) -> Unit
@@ -486,7 +487,7 @@ private fun MessengerNewChat(
                             if (group) selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
                             else scope.launch { runCatching { onOpen(repository.createDirect(person.id)) } }
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(if (person.profilePhotoVisibility == "everyone") person.avatarUrl else null, person.displayName, 36)
+                            MessengerAvatar(if (person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" })) person.avatarUrl else null, person.displayName, 36)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName, fontSize = 13.sp)
@@ -778,7 +779,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
 }
 
 @Composable
-private fun MessengerSearchDialog(repo: ChatRepository, onDismiss: () -> Unit, onUser: (Profile) -> Unit) {
+private fun MessengerSearchDialog(repo: ChatRepository, conversations: List<ConversationItem>, onDismiss: () -> Unit, onUser: (Profile) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -793,7 +794,7 @@ private fun MessengerSearchDialog(repo: ChatRepository, onDismiss: () -> Unit, o
                 LazyColumn(Modifier.heightIn(max = 270.dp)) {
                     items(results, key = { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().clickable { onUser(p) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(p.avatarUrl, p.displayName, 34)
+                            MessengerAvatar(if (p.profilePhotoVisibility == "everyone" || (p.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == p.id && it.conversation.conversationType == "direct" })) p.avatarUrl else null, p.displayName, 34)
                             Spacer(Modifier.width(8.dp))
                             Column { Text(p.displayName); Text("@".plus(p.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
