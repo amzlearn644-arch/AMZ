@@ -77,6 +77,7 @@ fun MessengerHome(
     var showMfaSettings by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showCloseFriends by remember { mutableStateOf(false) }
+    var showContactsSync by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -298,7 +299,7 @@ fun MessengerHome(
                     MessengerTab.SAVED -> MessengerSaved(userId, repository) { message ->
                         conversations.firstOrNull { it.conversation.id == message.conversationId }?.let { selected = it }
                     }
-                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, { showDeviceManagement = true }, { showAppLockSettings = true }, { showMfaSettings = true }, { showNotificationSettings = true }, { showCloseFriends = true }, onThemeToggle, onSignOut)
+                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, { showDeviceManagement = true }, { showAppLockSettings = true }, { showMfaSettings = true }, { showNotificationSettings = true }, { showCloseFriends = true }, { showContactsSync = true }, onThemeToggle, onSignOut)
                 }
             }
         }
@@ -338,6 +339,7 @@ fun MessengerHome(
 
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
+    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
     if (showMfaSettings) MfaSettingsDialog({ showMfaSettings = false }, onError)
@@ -645,7 +647,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
 }
 
 @Composable
-private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onDevices: () -> Unit, onAppLock: () -> Unit, onMfa: () -> Unit, onNotifications: () -> Unit, onCloseFriends: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
+private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onDevices: () -> Unit, onAppLock: () -> Unit, onMfa: () -> Unit, onNotifications: () -> Unit, onCloseFriends: () -> Unit, onContacts: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onEdit).padding(14.dp),
@@ -668,6 +670,7 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: 
         MessengerSettingRow(Icons.Filled.Security, "تأیید دومرحله‌ای", "کد یک‌بارمصرف با برنامه احراز هویت", onMfa)
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications)
         MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends)
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts)
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
         MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۱")
         Spacer(Modifier.weight(1f))
