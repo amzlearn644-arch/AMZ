@@ -158,6 +158,14 @@ private fun MessengerRoot() {
                 GlobalRealtimeStatus.connected = true
                 if (mayShareGlobally) channel.track(presence)
                 while (isActive) {
+                    val deviceAllowed = runCatching {
+                        repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
+                    }.getOrDefault(true)
+                    if (!deviceAllowed) {
+                        runCatching { auth.signOut() }
+                        userId = null
+                        break
+                    }
                     runCatching { repository.updateLastSeen(currentUserId) }
                     delay(45_000)
                 }
