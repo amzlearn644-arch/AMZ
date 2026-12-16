@@ -12,6 +12,9 @@ data class Profile(
     val bio: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts",
+    @SerialName("profile_photo_visibility") val profilePhotoVisibility: String = "everyone",
+    @SerialName("typing_visibility") val typingVisibility: String = "contacts",
+    @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true,
     @SerialName("public_key") val publicKey: String? = null
 )
 
@@ -186,7 +189,10 @@ data class ProfileUpdate(
     @SerialName("display_name") val displayName: String,
     val bio: String,
     @SerialName("avatar_url") val avatarUrl: String? = null,
-    @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts"
+    @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts",
+    @SerialName("profile_photo_visibility") val profilePhotoVisibility: String = "everyone",
+    @SerialName("typing_visibility") val typingVisibility: String = "contacts",
+    @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true
 )
 
 
@@ -195,4 +201,12 @@ data class MessageReadReceiptRow(
     @SerialName("message_id") val messageId: String,
     @SerialName("user_id") val userId: String,
     @SerialName("read_at") val readAt: String = ""
+)
+
+
+@Serializable
+data class ChatPresence(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String,
+    val typing: Boolean = false
 )
