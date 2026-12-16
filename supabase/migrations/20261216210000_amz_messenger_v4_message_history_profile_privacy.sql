@@ -71,17 +71,11 @@ AFTER UPDATE OF body ON public.messages
 FOR EACH ROW
 EXECUTE FUNCTION private.capture_message_edit_history();
 
--- Remove broad profile-table reads from the Data API.
-DROP POLICY IF EXISTS "Profiles are visible to signed-in users" ON public.profiles;
-DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
-CREATE POLICY "Users can view own profile"
-    ON public.profiles
-    FOR SELECT
-    TO authenticated
-    USING ((SELECT auth.uid()) = id);
-
--- The view intentionally runs with its owner privileges so it can return a
--- privacy-filtered directory while the underlying profiles table remains private.
+-- A privacy-filtered profile directory is used by v0.4+ clients.
+-- Keep the legacy profiles SELECT policy temporarily for v0.3 clients; removing
+-- it before forced-upgrade support exists would break older installed APKs.
+-- Once a minimum-client-version gate is deployed, the legacy policy can be
+-- removed and all clients can be required to use this view.
 CREATE OR REPLACE VIEW public.profile_directory
 WITH (security_barrier = true)
 AS
