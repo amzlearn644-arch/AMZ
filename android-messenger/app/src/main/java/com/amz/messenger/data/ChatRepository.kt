@@ -374,6 +374,25 @@ class ChatRepository {
         )).decodeSingle()
     }
 
+    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String): ChatMessage {
+        require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
+        client.storage.from("amz-chat-files").upload(path, bytes)
+        return db["messages"].insert(
+            NewMessage(
+                conversationId = conversationId,
+                senderId = userId,
+                body = "پیام صوتی",
+                messageType = "voice",
+                attachmentPath = path,
+                attachmentName = "voice.m4a",
+                attachmentMime = "audio/mp4",
+                attachmentSize = bytes.size.toLong()
+            )
+        ).decodeSingle()
+    }
+
     suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String): Story {
         var path: String? = null
         var mime: String? = null
