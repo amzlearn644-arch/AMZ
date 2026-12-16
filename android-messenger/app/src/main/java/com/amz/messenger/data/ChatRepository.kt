@@ -346,7 +346,8 @@ class ChatRepository {
         replyTo: String? = null,
         forwardedFrom: String? = null,
         ttlSeconds: Long? = null,
-        clientMessageId: String = UUID.randomUUID().toString()
+        clientMessageId: String = UUID.randomUUID().toString(),
+        silent: Boolean = false
     ) {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
@@ -354,7 +355,7 @@ class ChatRepository {
         var inserted = false
         runCatching {
             db["messages"].insert(
-                NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
+                NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt, isSilent = silent)
             )
             inserted = true
         }.onFailure { insertError ->
@@ -489,6 +490,15 @@ class ChatRepository {
             put("p_closed", closed)
         })
     }
+
+    suspend fun scheduleWhenOnline(conversationId: String, body: String, replyTo: String? = null, expiresInSeconds: Long? = null, scheduledId: String = UUID.randomUUID().toString()): String =
+        client.postgrest.rpc("schedule_message_when_online", buildJsonObject {
+            put("p_id", scheduledId)
+            put("p_conversation_id", conversationId)
+            put("p_body", body.trim())
+            if (replyTo == null) put("p_reply_to", kotlinx.serialization.json.JsonNull) else put("p_reply_to", replyTo)
+            if (expiresInSeconds == null) put("p_expires_in_seconds", kotlinx.serialization.json.JsonNull) else put("p_expires_in_seconds", expiresInSeconds)
+        }).decodeAs<String>()
 
     suspend fun getScheduledMessages(conversationId: String): List<ScheduledMessage> =
         db["scheduled_messages"].select {
