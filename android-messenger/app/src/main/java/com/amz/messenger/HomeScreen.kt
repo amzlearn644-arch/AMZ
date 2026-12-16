@@ -204,17 +204,15 @@ fun MessengerHome(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp
                                 )
-                                {
-                                    Text(
-                                        connectionStatus,
-                                        fontSize = 10.sp,
-                                        color = when (connectionStatus) {
-                                            "AMZ" -> Color(0xFF4CAF83)
-                                            "فاقد اینترنت" -> MaterialTheme.colorScheme.error
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
+                                Text(
+                                    connectionStatus,
+                                    fontSize = 10.sp,
+                                    color = when (connectionStatus) {
+                                        "AMZ" -> Color(0xFF4CAF83)
+                                        "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
                         }
                     },
