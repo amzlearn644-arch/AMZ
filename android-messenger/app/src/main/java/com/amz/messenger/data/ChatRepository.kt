@@ -831,6 +831,22 @@ class ChatRepository {
         }
     }
 
+    suspend fun getStoryCloseFriends(ownerId: String): List<Profile> {
+        val rows = db["story_close_friends"].select { filter { eq("owner_id", ownerId) }; limit(500) }
+            .decodeList<kotlinx.serialization.json.JsonObject>()
+        val ids = rows.mapNotNull { it["friend_id"]?.toString()?.trim('"') }
+        return getProfilesByIds(ids)
+    }
+
+    suspend fun addStoryCloseFriend(ownerId: String, friendId: String) {
+        require(ownerId != friendId)
+        db["story_close_friends"].insert(buildJsonObject { put("owner_id", ownerId); put("friend_id", friendId) })
+    }
+
+    suspend fun removeStoryCloseFriend(ownerId: String, friendId: String) {
+        db["story_close_friends"].delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
+    }
+
     suspend fun replyToStory(storyId: String, userId: String, body: String) {
         require(body.trim().length in 1..1000)
         db["story_replies"].insert(buildJsonObject {
