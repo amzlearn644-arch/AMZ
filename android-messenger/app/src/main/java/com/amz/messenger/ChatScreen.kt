@@ -112,6 +112,7 @@ fun MessengerChatScreen(
     var activeTopicName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
+    var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
     var silentNextMessage by remember(item.conversation.id) { mutableStateOf(false) }
@@ -533,6 +534,7 @@ fun MessengerChatScreen(
     }
     if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, onError)
     if (showAttachmentTransfers) AttachmentTransfersDialog({ showAttachmentTransfers = false }, onError)
+    if (showChannelAnalytics) ChannelAnalyticsDialog(repository, item.conversation.id, { showChannelAnalytics = false }, onError)
 
     if (showScheduledList) {
         ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, onError)
@@ -699,6 +701,7 @@ fun MessengerChatScreen(
                             if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null) }, onClick = { menu = false; showTopicsDialog = true })
                             if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null) }, onClick = { menu = false; showJoinRequests = true })
                             DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
+                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null) }, onClick = { menu = false; showChannelAnalytics = true })
                             DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null) }, onClick = { menu = false; showAttachmentTransfers = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
