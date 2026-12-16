@@ -378,6 +378,28 @@ class ChatRepository {
         }).decodeAs<String>()
     }
 
+    suspend fun getCustomFolders(userId: String): List<CustomChatFolder> =
+        db["user_chat_folders"].select {
+            filter { eq("user_id", userId) }
+            order("sort_order", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(30)
+        }.decodeList()
+
+    suspend fun createCustomFolder(userId: String, name: String, types: List<String>, includeMuted: Boolean) {
+        require(name.trim().length in 1..32)
+        require(types.isNotEmpty() && types.all { it in setOf("direct", "group", "channel") })
+        db["user_chat_folders"].insert(buildJsonObject {
+            put("user_id", userId)
+            put("name", name.trim())
+            putJsonArray("conversation_types") { types.distinct().forEach { add(JsonPrimitive(it)) } }
+            put("include_muted", includeMuted)
+        })
+    }
+
+    suspend fun deleteCustomFolder(userId: String, folderId: String) {
+        db["user_chat_folders"].delete { filter { eq("user_id", userId); eq("id", folderId) } }
+    }
+
     suspend fun getNotificationPreferences(userId: String): NotificationPreferences =
         db["push_notification_preferences"].select { filter { eq("user_id", userId) } }
             .decodeList<NotificationPreferences>().firstOrNull() ?: NotificationPreferences(userId)
