@@ -40,11 +40,14 @@ jobs:
         working-directory: android-amz-music
         run: gradle assembleDebug --no-daemon
 
+      - name: Rename APK
+        run: cp android-amz-music/app/build/outputs/apk/debug/app-debug.apk "AMZ Music.apk"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AMZ-Music-debug
-          path: android-amz-music/app/build/outputs/apk/debug/app-debug.apk
+          name: AMZ-Music
+          path: "AMZ Music.apk"
           if-no-files-found: error
           retention-days: 30
 
@@ -59,6 +62,6 @@ jobs:
             Updated classic launcher icon. Android music player with Persian/English interface, background playback, playlists, favorites, queue controls, equalizer support, and light/dark themes.
 
             Download the APK below and install it on Android 7.0 or newer.
-          files: android-amz-music/app/build/outputs/apk/debug/app-debug.apk
+          files: "AMZ Music.apk"
           fail_on_unmatched_files: true
           make_latest: true
