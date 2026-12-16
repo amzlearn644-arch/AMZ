@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -517,7 +516,7 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
 
 @Composable
 fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
-    if (!url.isNullOrBlank()) AsyncImage(url, name, modifier = Modifier.size(size.dp).clip(CircleShape))
+    if (!url.isNullOrBlank()) AMZAnimatedImage(url, name, modifier = Modifier.size(size.dp).clip(CircleShape))
     else Box(
         Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF336D91), Color(0xFF25485F)))),
         contentAlignment = Alignment.Center
