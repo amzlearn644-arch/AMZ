@@ -319,9 +319,19 @@ class ChatRepository {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
         val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
-        db["messages"].insert(
-            NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
-        )
+        runCatching {
+            db["messages"].insert(
+                NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
+            )
+        }.onFailure { insertError ->
+            // A timeout may happen after the server committed the row. Treat a retry
+            // with the same client ID as success instead of creating a second message.
+            val alreadyStored = runCatching {
+                db["messages"].select { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
+                    .decodeList<ChatMessage>().isNotEmpty()
+            }.getOrDefault(false)
+            if (!alreadyStored) throw insertError
+        }
     }
 
     suspend fun createMessagePoll(
