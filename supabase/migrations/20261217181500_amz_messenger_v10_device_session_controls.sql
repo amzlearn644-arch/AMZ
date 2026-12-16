@@ -1,4 +1,5 @@
-CREATE OR REPLACE FUNCTION public.list_my_devices()
+DROP FUNCTION IF EXISTS public.list_my_devices();
+CREATE FUNCTION public.list_my_devices()
 RETURNS TABLE(id uuid,device_id text,device_name text,platform text,app_version text,last_active_at timestamptz,created_at timestamptz,is_current boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path=''
 AS $$
