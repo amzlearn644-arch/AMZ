@@ -242,7 +242,7 @@ fun MessengerHome(
                             items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row) { selected = row } }
                         }
                     }
-                    MessengerTab.CONTACTS -> MessengerContacts(repository) { person ->
+                    MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
                         scope.launch {
                             runCatching {
                                 val id = repository.createDirect(person.id)
@@ -424,7 +424,7 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 }
 
 @Composable
-private fun MessengerContacts(repository: ChatRepository, onOpen: (Profile) -> Unit) {
+private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -438,7 +438,9 @@ private fun MessengerContacts(repository: ChatRepository, onOpen: (Profile) -> U
         else LazyColumn {
             items(people, key = { it.id }) { person ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(person) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MessengerAvatar(person.avatarUrl, person.displayName, 45)
+                    val isContact = conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" }
+                    val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && isContact)
+                    MessengerAvatar(if (canShowPhoto) person.avatarUrl else null, person.displayName, 45)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(person.displayName, fontWeight = FontWeight.SemiBold)
@@ -484,7 +486,7 @@ private fun MessengerNewChat(
                             if (group) selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
                             else scope.launch { runCatching { onOpen(repository.createDirect(person.id)) } }
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(person.avatarUrl, person.displayName, 36)
+                            MessengerAvatar(if (person.profilePhotoVisibility == "everyone") person.avatarUrl else null, person.displayName, 36)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName, fontSize = 13.sp)
