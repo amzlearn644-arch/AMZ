@@ -186,7 +186,6 @@ fun AMZMusicApp(
     var lyricLines by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var currentSpeed by remember { mutableFloatStateOf(1f) }
     var eqPresetNames by remember { mutableStateOf<List<Pair<Short, String>>>(emptyList()) }
-    val effects = remember { AudioEffectsController() }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasAudioPermission = granted
@@ -430,9 +429,7 @@ fun AMZMusicApp(
                             },
                             onQueue = { mainTab = "Queue" },
                             onEqualizer = {
-                                val session = PlaybackService.instance?.audioSessionId() ?: 0
-                                effects.attach(session)
-                                eqPresetNames = effects.presetNames()
+                                eqPresetNames = PlaybackService.instance?.audioEffectPresets().orEmpty()
                                 showEqualizer = true
                             },
                             onSleep = { showSleepDialog = true },
@@ -451,7 +448,8 @@ fun AMZMusicApp(
                             onBack = { mainTab = "Player" },
                             onSelect = { index -> controller?.seekTo(index, 0L); controller?.play() },
                             onRemove = { index -> controller?.removeMediaItem(index) },
-                            onClear = { controller?.clearMediaItems(); mainTab = "Library" }
+                            onClear = { controller?.clearMediaItems(); mainTab = "Library" },
+                            onMove = { from, to -> controller?.moveMediaItem(from, to) }
                         )
                         "Lyrics" -> LyricsScreen(
                             lines = lyricLines,
@@ -598,13 +596,13 @@ fun AMZMusicApp(
 
             if (showEqualizer) {
                 AlertDialog(
-                    onDismissRequest = { showEqualizer = false; effects.release() },
+                    onDismissRequest = { showEqualizer = false },
                     title = { Text(tr("Equalizer", "اکولایزر", persian)) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(tr("Choose an audio preset", "حالت صدای دلخواه را انتخاب کن", persian), color = muted)
                             eqPresetNames.forEach { (id, name) ->
-                                TextButton(onClick = { effects.usePreset(id) }) { Text(name) }
+                                TextButton(onClick = { PlaybackService.instance?.useAudioEffectPreset(id) }) { Text(name) }
                             }
                             if (eqPresetNames.isEmpty()) {
                                 Text(tr("Equalizer is not supported by this device or audio session.", "اکولایزر در این دستگاه یا نشست صوتی پشتیبانی نمی‌شود.", persian))
@@ -614,13 +612,13 @@ fun AMZMusicApp(
                                 Text(tr("Bass boost", "تقویت بیس", persian), modifier = Modifier.weight(1f))
                                 Switch(checked = bassOn, onCheckedChange = {
                                     bassOn = it
-                                    effects.setBassBoostEnabled(it)
+                                    PlaybackService.instance?.setBassBoostEnabled(it)
                                 })
                             }
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { showEqualizer = false; effects.release() }) {
+                        TextButton(onClick = { showEqualizer = false }) {
                             Text(tr("Close", "بستن", persian))
                         }
                     }
@@ -1049,8 +1047,12 @@ private fun FullPlayerScreen(
     val fg = if (dark) TextLight else TextDark
     val muted = if (dark) TextMuted else TextDarkMuted
     val panel = if (dark) InkSoft else PaperCard
-    var seekValue by remember(position, duration) {
-        mutableFloatStateOf(if (duration > 0L) position.toFloat() / duration.toFloat() else 0f)
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekValue by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(position, duration, isSeeking) {
+        if (!isSeeking) {
+            seekValue = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
+        }
     }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -1072,8 +1074,11 @@ private fun FullPlayerScreen(
         Spacer(Modifier.height(20.dp))
         Slider(
             value = seekValue.coerceIn(0f, 1f),
-            onValueChange = { seekValue = it },
-            onValueChangeFinished = { if (duration > 0L) onSeek((seekValue * duration).toLong()) },
+            onValueChange = { seekValue = it; isSeeking = true },
+            onValueChangeFinished = {
+                if (duration > 0L) onSeek((seekValue * duration).toLong())
+                isSeeking = false
+            },
             colors = androidx.compose.material3.SliderDefaults.colors(
                 thumbColor = Gold,
                 activeTrackColor = Gold,
@@ -1147,7 +1152,8 @@ private fun QueueScreen(
     onBack: () -> Unit,
     onSelect: (Int) -> Unit,
     onRemove: (Int) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onMove: (Int, Int) -> Unit
 ) {
     val fg = if (dark) TextLight else TextDark
     val muted = if (dark) TextMuted else TextDarkMuted
@@ -1178,7 +1184,7 @@ private fun QueueScreen(
                 TextButton(onClick = onClear) { Text(tr("Clear", "پاک کردن", persian), color = Color(0xFFE17C7C)) }
             }
         }
-        items(queue, key = { it.id }) { entry ->
+        items(queue, key = { "${it.id}_${it.index}" }) { entry ->
             Row(
                 Modifier.fillMaxWidth().background(panel, RoundedCornerShape(13.dp)).padding(9.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1189,7 +1195,16 @@ private fun QueueScreen(
                     Text(entry.title, color = if (entry.isCurrent) Gold else fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(entry.artist, color = muted, fontSize = 10.sp)
                 }
-                IconButton(onClick = { onRemove(entry.index) }) { Icon(Icons.Filled.Close, contentDescription = "Remove", tint = muted) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = { if (entry.index > 0) onMove(entry.index, entry.index - 1) },
+                        enabled = entry.index > 0,
+                        modifier = Modifier.size(30.dp)
+                    ) { Icon(Icons.Filled.Sort, contentDescription = "Move up", tint = muted, modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = { onRemove(entry.index) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Remove", tint = muted, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
     }
