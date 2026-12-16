@@ -30,7 +30,7 @@ object PushRegistration {
                     .setGcmSenderId(senderId).build())
             }
         }.getOrNull() ?: return
-        FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token -> register(context, token) }
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> register(context, token) }
     }
 
     suspend fun registerCurrentDevice(context: Context): Boolean {
