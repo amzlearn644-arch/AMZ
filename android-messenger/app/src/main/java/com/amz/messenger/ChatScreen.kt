@@ -1250,6 +1250,7 @@ private fun MessengerMessageBubble(
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                             }
                         ) else CircularProgressIndicator(Modifier.size(22.dp))
+                        if (url != null) TextButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "image.jpg") }) { Icon(Icons.Filled.Download, null); Text("دانلود تصویر") }
                         if (message.body != "تصویر") Text(message.body, Modifier.padding(top = 5.dp))
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
@@ -1263,21 +1264,27 @@ private fun MessengerMessageBubble(
                                 ) {
                                     Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
                                 }
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
                                     Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو") }
                             }
                         }
                     }
                     "voice" -> {
                         if (url != null) {
-                            MessengerInlineAudioPlayer(
-                                url = url!!,
-                                sizeLabel = message.attachmentSize?.let {
-                                    (it / 1024).coerceAtLeast(1).toString().plus(" KB")
-                                } ?: "صوت"
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    MessengerInlineAudioPlayer(
+                                        url = url!!,
+                                        sizeLabel = message.attachmentSize?.let {
+                                            (it / 1024).coerceAtLeast(1).toString().plus(" KB")
+                                        } ?: "صوت"
+                                    )
+                                }
+                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت") }
+                            }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(20.dp))
