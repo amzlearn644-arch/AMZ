@@ -117,7 +117,11 @@ data class ConversationTopic(
     @SerialName("icon_emoji") val iconEmoji: String = "💬",
     @SerialName("created_by") val createdBy: String,
     @SerialName("created_at") val createdAt: String,
-    @SerialName("is_closed") val isClosed: Boolean = false
+    @SerialName("is_closed") val isClosed: Boolean = false,
+    @SerialName("poll_type") val pollType: String = "regular",
+    @SerialName("correct_option_id") val correctOptionId: String? = null,
+    val explanation: String = "",
+    @SerialName("hide_results_until_vote") val hideResultsUntilVote: Boolean = false
 )
 
 @Serializable
@@ -184,7 +188,11 @@ data class PollUiState(
     val allowMultiple: Boolean,
     val isClosed: Boolean,
     val options: List<PollOptionSummary>,
-    val myOptionIds: Set<String>
+    val myOptionIds: Set<String>,
+    val pollType: String = "regular",
+    val correctOptionId: String? = null,
+    val explanation: String = "",
+    val hideResultsUntilVote: Boolean = false
 ) {
     val totalVotes: Int get() = options.sumOf { it.votes }
 }
