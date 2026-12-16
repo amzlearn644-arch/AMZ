@@ -61,6 +61,8 @@ class AuthRepository {
         signIn(username, password)
     }
 
+    suspend fun awaitSessionInitialization() = auth.awaitInitialization()
+
     suspend fun signOut() = auth.signOut()
 
     fun currentUserId(): String? = auth.currentUserOrNull()?.id
