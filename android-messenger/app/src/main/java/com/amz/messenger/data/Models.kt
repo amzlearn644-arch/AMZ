@@ -213,7 +213,10 @@ data class Story(
     @SerialName("media_path") val mediaPath: String? = null,
     @SerialName("media_mime") val mediaMime: String? = null,
     @SerialName("created_at") val createdAt: String,
-    @SerialName("expires_at") val expiresAt: String
+    @SerialName("expires_at") val expiresAt: String,
+    val audience: String = "everyone",
+    @SerialName("allowed_user_ids") val allowedUserIds: List<String> = emptyList(),
+    @SerialName("replies_enabled") val repliesEnabled: Boolean = true
 )
 
 data class StoryFeedItem(
@@ -221,6 +224,15 @@ data class StoryFeedItem(
     val owner: Profile,
     val mediaUrl: String? = null,
     val viewed: Boolean = false
+)
+
+@Serializable
+data class StoryReply(
+    val id: String,
+    @SerialName("story_id") val storyId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String
 )
 
 @Serializable
@@ -235,7 +247,10 @@ data class NewStory(
     @SerialName("user_id") val userId: String,
     val body: String = "",
     @SerialName("media_path") val mediaPath: String? = null,
-    @SerialName("media_mime") val mediaMime: String? = null
+    @SerialName("media_mime") val mediaMime: String? = null,
+    val audience: String = "everyone",
+    @SerialName("allowed_user_ids") val allowedUserIds: List<String> = emptyList(),
+    @SerialName("replies_enabled") val repliesEnabled: Boolean = true
 )
 
 @Serializable
