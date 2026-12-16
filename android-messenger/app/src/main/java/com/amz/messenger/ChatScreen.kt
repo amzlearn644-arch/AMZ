@@ -1116,6 +1116,19 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
     }
 }
 
+private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
+    runCatching {
+        val request = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription("دانلود پیوست از AMZ")
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_DOWNLOADS, fileName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        manager.enqueue(request)
+    }
+}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerMessageBubble(
@@ -1234,7 +1247,7 @@ private fun MessengerMessageBubble(
                             Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) { Icon(Icons.Filled.Download, "بازکردن فایل") }
+                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
                     }
                     else -> Text(if (message.deletedAt != null) "این پیام حذف شد" else message.body, fontSize = 14.sp)
                 }
