@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +37,8 @@ fun rememberAmzConnectionStatus(): String {
     val checking = remember { AtomicBoolean(false) }
     var hadWorkingBackend by remember { mutableStateOf(false) }
     var recoveringConnection by remember { mutableStateOf(false) }
+    var backendReachable by remember { mutableStateOf(false) }
+    val realtimeConnected = GlobalRealtimeStatus.connected
 
     fun hasValidatedInternet(): Boolean {
         val network = connectivity.activeNetwork ?: return false
@@ -71,7 +72,8 @@ fun rememberAmzConnectionStatus(): String {
                     }
                 }.getOrDefault(false)
             }
-            status = if (reachable) "AMZ" else "Connecting…"
+            backendReachable = reachable
+            status = if (reachable && GlobalRealtimeStatus.connected) "AMZ" else "Connecting…"
             hadWorkingBackend = reachable
             recoveringConnection = false
             checking.set(false)
@@ -93,6 +95,7 @@ fun rememberAmzConnectionStatus(): String {
                     if (!hasValidatedInternet()) {
                         status = "فاقد اینترنت"
                         hadWorkingBackend = false
+                        recoveringConnection = true
                     } else checkBackend()
                 }
             }
@@ -103,6 +106,15 @@ fun rememberAmzConnectionStatus(): String {
         checkBackend()
         onDispose {
             runCatching { connectivity.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    LaunchedEffect(realtimeConnected, backendReachable) {
+        status = when {
+            !hasValidatedInternet() -> "فاقد اینترنت"
+            backendReachable && realtimeConnected -> "AMZ"
+            recoveringConnection -> "Updating…"
+            else -> "Connecting…"
         }
     }
 
