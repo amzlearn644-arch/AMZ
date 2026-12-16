@@ -540,7 +540,9 @@ private fun MessengerMessageBubble(
                     Spacer(Modifier.width(4.dp))
                     Text("فوروارد شده", color = Color(0xFF6ABBEF), fontSize = 10.sp)
                 }
-                when (message.messageType) {
+                if (message.deletedAt != null) {
+                    Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else when (message.messageType) {
                     "image" -> {
                         if (url != null) AsyncImage(
                             model = url, contentDescription = "تصویر پیام",
