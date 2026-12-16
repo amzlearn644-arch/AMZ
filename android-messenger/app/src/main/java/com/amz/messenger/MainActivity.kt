@@ -534,7 +534,7 @@ private fun ChatScreen(
             channel.updateAuth(token)
             val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                 table = "messages"
-                filter = "conversation_id=eq.${item.conversation.id}"
+                filter("conversation_id", FilterOperator.EQ, item.conversation.id)
             }
             channel.subscribe()
             try { changes.collect { refresh() } }
