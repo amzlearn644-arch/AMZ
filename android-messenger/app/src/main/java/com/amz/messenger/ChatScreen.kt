@@ -73,6 +73,7 @@ fun MessengerChatScreen(
     item: ConversationItem,
     userId: String,
     profile: Profile?,
+    connectionStatus: String,
     repository: ChatRepository,
     auth: AuthRepository,
     allConversations: List<ConversationItem>,
@@ -496,6 +497,15 @@ fun MessengerChatScreen(
                                     directPeerId != null -> "آخرین بازدید مخفی است"
                                     else -> item.subtitle
                                 }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    connectionStatus,
+                                    fontSize = 9.sp,
+                                    color = when (connectionStatus) {
+                                        "AMZ" -> Color(0xFF4CAF83)
+                                        "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
                         }
                     }
