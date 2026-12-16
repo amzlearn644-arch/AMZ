@@ -96,7 +96,7 @@ fun MessengerChatScreen(
         if (uri != null) scope.launch {
             runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
                 .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
-                .onSuccess { refreshChat(repository, item.conversation.id, userId, { messages = it }, { readIds = it }) }
+                .onSuccess { refresh(); onChanged() }
         }
     }
 
@@ -234,6 +234,18 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showPeerProfile) {
+        if (peerProfile != null) {
+            val person = peerProfile!!
+            val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && directPeerId != null)
+            val canShowLastSeen = person.lastSeenVisibility == "everyone" || (person.lastSeenVisibility == "contacts" && directPeerId != null)
+            MessengerPeerProfileDialog(profile = person, showPhoto = canShowPhoto, lastSeen = if (canShowLastSeen) messengerLastSeen(person.lastSeenAt) else "مخفی‌شده",
+                onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); onError("شناسهٔ کاربر کپی شد.") },
+                onDismiss = { showPeerProfile = false })
+        } else AlertDialog(onDismissRequest = { showPeerProfile = false }, title = { Text("پروفایل مخاطب") },
+            text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("در حال دریافت پروفایل...") } },
+            confirmButton = { TextButton(onClick = { showPeerProfile = false }) { Text("بستن") } })
+    }
     if (showMembers) {
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
@@ -289,16 +301,23 @@ fun MessengerChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MessengerAvatar(item.avatarUrl, item.title, 38)
+                    val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: true
+                    val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
+                    val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
+                    val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
+                    Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
+                        MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-                            Text(
-                                if (item.conversation.conversationType == "channel") "کانال عمومی" else item.subtitle,
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(when {
+                                item.conversation.conversationType == "channel" -> "کانال عمومی"
+                                peerTyping -> "در حال نوشتن..."
+                                peerOnline && canShowPeerLastSeen -> "آنلاین"
+                                canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
+                                directPeerId != null -> "آخرین بازدید مخفی است"
+                                else -> item.subtitle
+                            }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
@@ -404,10 +423,9 @@ fun MessengerChatScreen(
                                 messageText = ""
                                 busy = true
                                 scope.launch {
-                                    runCatching { repository.sendText(item.conversation.id, userId, text, replyTo?.id) }
-                                        .onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
-                                    replyTo = null
-                                    refresh()
+                                    val sent = runCatching { repository.sendText(item.conversation.id, userId, text, replyTo?.id) }
+                                    sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
+                                    if (sent.isSuccess) { replyTo = null; refresh(); onChanged() }
                                     busy = false
                                 }
                             }
@@ -427,7 +445,7 @@ fun MessengerChatScreen(
                                 if (file != null) scope.launch {
                                     runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId) }
                                         .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                        .onSuccess { refresh() }
+                                        .onSuccess { refresh(); onChanged() }
                                     file.delete()
                                 }
                             }
@@ -444,7 +462,7 @@ fun MessengerChatScreen(
         }
     ) { padding ->
         if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
-        else LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
+        else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
             items(messages, key = { it.id }) { message ->
                 MessengerMessageBubble(
                     message, userId, repository, reactions, message.id in readIds,
@@ -572,8 +590,9 @@ private fun MessengerMessageBubble(
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Surface(
-            modifier = Modifier.padding(vertical = 3.dp).combinedClickable(onClick = {}, onLongClick = onLongClick),
-            shape = RoundedCornerShape(17.dp),
+            modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLongClick),
+            shape = if (mine) RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 17.dp, bottomStart = 4.dp)
+                else RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 4.dp, bottomStart = 17.dp),
             color = if (mine) Color(0xFF2B5278) else MaterialTheme.colorScheme.surfaceVariant,
             shadowElevation = 1.dp
         ) {
@@ -758,15 +777,65 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
             }
-            emojis.chunked(8).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                    row.forEach { emoji -> TextButton(onClick = { onSelect(emoji) }) { Text(emoji, fontSize = 21.sp) } }
+            emojis.chunked(7).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    row.forEach { emoji ->
+                        Box(Modifier.weight(1f).clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = 23.sp)
+                        }
+                    }
+                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
+@Composable
+private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("پروفایل مخاطب") },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 86)
+                Spacer(Modifier.height(10.dp))
+                Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("@" + profile.username, color = Color(0xFF6ABBEF), fontSize = 13.sp)
+                    IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+                }
+                if (!profile.bio.isNullOrBlank()) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Start))
+                    Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(7.dp))
+                    Text("آخرین بازدید", fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(lastSeen, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+    )
+}
 
+private fun messengerLastSeen(value: String?): String {
+    if (value.isNullOrBlank()) return "آخرین بازدید نامشخص"
+    return runCatching {
+        val time = Instant.parse(value).atZone(ZoneId.systemDefault())
+        val today = LocalDate.now(ZoneId.systemDefault())
+        val clock = time.format(DateTimeFormatter.ofPattern("HH:mm"))
+        when (time.toLocalDate()) {
+            today -> "امروز ساعت " + clock
+            today.minusDays(1) -> "دیروز ساعت " + clock
+            else -> time.format(DateTimeFormatter.ofPattern("yyyy/MM/dd، HH:mm"))
+        }
+    }.getOrDefault("آخرین بازدید نامشخص")
+}
 @Composable
 fun MessengerEmpty(title: String, subtitle: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
