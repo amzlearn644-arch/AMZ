@@ -257,5 +257,6 @@ data class MessageReadReceiptRow(
 data class ChatPresence(
     @SerialName("user_id") val userId: String,
     @SerialName("display_name") val displayName: String,
-    val typing: Boolean = false
+    val typing: Boolean = false,
+    @SerialName("device_id") val deviceId: String = ""
 )
