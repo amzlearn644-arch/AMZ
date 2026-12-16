@@ -132,7 +132,6 @@ private fun MessengerRoot() {
                 while (isActive) {
                     runCatching { repository.updateLastSeen(currentUserId) }
                     delay(45_000)
-                    if (mayShareGlobally) channel.track(presence)
                 }
             } finally {
                 if (mayShareGlobally) runCatching { channel.untrack() }
