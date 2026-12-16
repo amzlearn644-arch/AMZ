@@ -97,6 +97,18 @@ data class NewMessage(
 )
 
 @Serializable
+data class DeviceRegistration(
+    val id: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_name") val deviceName: String,
+    val platform: String = "android",
+    @SerialName("app_version") val appVersion: String? = null,
+    @SerialName("last_active_at") val lastActiveAt: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("is_current") val isCurrent: Boolean = false
+)
+
+@Serializable
 data class ConversationTopic(
     val id: String,
     @SerialName("conversation_id") val conversationId: String,
