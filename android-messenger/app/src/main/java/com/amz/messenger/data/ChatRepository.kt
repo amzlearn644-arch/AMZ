@@ -582,13 +582,11 @@ class ChatRepository {
         db["scheduled_messages"].select {
             filter {
                 eq("conversation_id", conversationId)
-                eq("sent_at", null)
-                eq("cancelled_at", null)
                 gt("send_at", Instant.now().toString())
             }
             order("send_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(100)
-        }.decodeList()
+        }.decodeList<ScheduledMessage>().filter { it.sentAt == null && it.cancelledAt == null }
 
     suspend fun cancelScheduledMessage(id: String): Boolean =
         client.postgrest.rpc("cancel_scheduled_message", buildJsonObject {
