@@ -8,8 +8,11 @@ data class Profile(
     val id: String,
     val username: String,
     @SerialName("display_name") val displayName: String = "کاربر",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
     val bio: String? = null,
-    @SerialName("last_seen_at") val lastSeenAt: String? = null
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts",
+    @SerialName("public_key") val publicKey: String? = null
 )
 
 @Serializable
@@ -17,9 +20,11 @@ data class MemberRow(
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("user_id") val userId: String,
     val role: String = "member",
+    @SerialName("joined_at") val joinedAt: String = "",
+    @SerialName("last_read_at") val lastReadAt: String? = null,
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("is_muted") val isMuted: Boolean = false,
-    @SerialName("last_read_at") val lastReadAt: String? = null
+    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false
 )
 
 @Serializable
@@ -27,18 +32,29 @@ data class Conversation(
     val id: String,
     val title: String? = null,
     @SerialName("is_group") val isGroup: Boolean = false,
+    @SerialName("created_by") val createdBy: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("conversation_type") val conversationType: String = "direct",
     val description: String? = null,
     @SerialName("is_public") val isPublic: Boolean = false,
-    @SerialName("created_at") val createdAt: String = ""
+    @SerialName("invite_code") val inviteCode: String? = null,
+    @SerialName("invite_expires_at") val inviteExpiresAt: String? = null,
+    @SerialName("slow_mode_seconds") val slowModeSeconds: Int = 0,
+    @SerialName("is_verified") val isVerified: Boolean = false
 )
 
 data class ConversationItem(
     val conversation: Conversation,
     val title: String,
     val subtitle: String,
+    val avatarUrl: String? = null,
+    val lastMessage: ChatMessage? = null,
+    val unreadCount: Int = 0,
     val archived: Boolean = false,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    val myRole: String = "member",
+    val peerId: String? = null
 )
 
 @Serializable
@@ -53,6 +69,8 @@ data class ChatMessage(
     @SerialName("message_type") val messageType: String = "text",
     @SerialName("attachment_path") val attachmentPath: String? = null,
     @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_mime") val attachmentMime: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
     @SerialName("is_pinned") val isPinned: Boolean = false
@@ -72,10 +90,101 @@ data class NewMessage(
     @SerialName("forwarded_from") val forwardedFrom: String? = null
 )
 
-
-@kotlinx.serialization.Serializable
+@Serializable
 data class SavedMessageRow(
-    @kotlinx.serialization.SerialName("user_id") val userId: String,
-    @kotlinx.serialization.SerialName("message_id") val messageId: String,
-    @kotlinx.serialization.SerialName("saved_at") val savedAt: String = ""
+    @SerialName("user_id") val userId: String,
+    @SerialName("message_id") val messageId: String,
+    @SerialName("saved_at") val savedAt: String = ""
+)
+
+@Serializable
+data class MessageReactionRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    val emoji: String,
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+data class ReactionSummary(
+    val emoji: String,
+    val count: Int,
+    val mine: Boolean
+)
+
+@Serializable
+data class MessageDeletionRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("deleted_at") val deletedAt: String = ""
+)
+
+@Serializable
+data class Story(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("media_path") val mediaPath: String? = null,
+    @SerialName("media_mime") val mediaMime: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("expires_at") val expiresAt: String
+)
+
+data class StoryFeedItem(
+    val story: Story,
+    val owner: Profile,
+    val mediaUrl: String? = null,
+    val viewed: Boolean = false
+)
+
+@Serializable
+data class StoryViewRow(
+    @SerialName("story_id") val storyId: String,
+    @SerialName("viewer_id") val viewerId: String,
+    @SerialName("viewed_at") val viewedAt: String = ""
+)
+
+@Serializable
+data class NewStory(
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("media_path") val mediaPath: String? = null,
+    @SerialName("media_mime") val mediaMime: String? = null
+)
+
+@Serializable
+data class CallSession(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("initiator_id") val initiatorId: String,
+    @SerialName("recipient_id") val recipientId: String? = null,
+    @SerialName("call_type") val callType: String,
+    val status: String = "ringing",
+    val offer: kotlinx.serialization.json.JsonObject? = null,
+    val answer: kotlinx.serialization.json.JsonObject? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("ended_at") val endedAt: String? = null
+)
+
+@Serializable
+data class NewCallSession(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("initiator_id") val initiatorId: String,
+    @SerialName("recipient_id") val recipientId: String,
+    @SerialName("call_type") val callType: String,
+    val status: String = "ringing"
+)
+
+@Serializable
+data class IceCandidateRow(
+    @SerialName("call_id") val callId: String,
+    @SerialName("sender_id") val senderId: String,
+    val candidate: kotlinx.serialization.json.JsonObject
+)
+
+@Serializable
+data class ProfileUpdate(
+    @SerialName("display_name") val displayName: String,
+    val bio: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts"
 )
