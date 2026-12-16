@@ -25,6 +25,8 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     var enabled by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) { enabled = runCatching { SupabaseProvider.client.gotrue.mfa.isMfaEnabled }.getOrDefault(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("تأیید دومرحله‌ای") },
@@ -78,6 +80,17 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
         },
         dismissButton = {
             Row {
+                if (enabled) TextButton(onClick = {
+                    loading = true
+                    scope.launch {
+                        runCatching {
+                            val factors = SupabaseProvider.client.gotrue.mfa.retrieveFactorsForCurrentUser()
+                            factors.forEach { SupabaseProvider.client.gotrue.mfa.unenroll(factorId = it.id) }
+                        }.onSuccess { enabled = false; onError("تأیید دومرحله‌ای غیرفعال شد.") }
+                            .onFailure { error = it.message ?: "غیرفعال‌سازی ناموفق بود." }
+                        loading = false
+                    }
+                }) { Text("غیرفعال‌سازی", color = MaterialTheme.colorScheme.error) }
                 if (qrSvg.isNotBlank()) TextButton(onClick = {
                     scope.launch {
                         runCatching { SupabaseProvider.client.gotrue.mfa.unenroll(factorId = factorId) }
