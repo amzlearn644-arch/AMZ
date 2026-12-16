@@ -1,0 +1,78 @@
+package com.amz.messenger.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.work.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+@Serializable
+data class AttachmentTransfer(
+    val id: String,
+    val conversationId: String,
+    val userId: String,
+    val uri: String,
+    val fileName: String,
+    val status: String = "queued",
+    val progress: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val error: String? = null
+)
+
+class AttachmentTransferStore(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("amz_attachment_transfers", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Synchronized fun all(): List<AttachmentTransfer> =
+        runCatching { json.decodeFromString<List<AttachmentTransfer>>(prefs.getString("records", "[]") ?: "[]") }.getOrDefault(emptyList())
+
+    @Synchronized fun save(record: AttachmentTransfer) {
+        val records = all().filterNot { it.id == record.id } + record
+        prefs.edit().putString("records", json.encodeToString(records.takeLast(100))).apply()
+    }
+
+    @Synchronized fun update(id: String, status: String, progress: Int, error: String? = null) {
+        all().firstOrNull { it.id == id }?.let { save(it.copy(status = status, progress = progress.coerceIn(0,100), error = error)) }
+    }
+
+    fun enqueue(uri: Uri, conversationId: String, userId: String, fileName: String, ttlSeconds: Long?): String {
+        val id = UUID.randomUUID().toString()
+        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName)
+        save(record)
+        val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
+            .setInputData(workDataOf(
+                AttachmentUploadWorker.ID to id,
+                AttachmentUploadWorker.URI to uri.toString(),
+                AttachmentUploadWorker.CONVERSATION to conversationId,
+                AttachmentUploadWorker.USER to userId,
+                AttachmentUploadWorker.TTL to (ttlSeconds ?: 0L)
+            ))
+            .addTag("amz-attachment-upload")
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.KEEP, request)
+        return id
+    }
+
+    fun cancel(id: String) {
+        WorkManager.getInstance(app).cancelUniqueWork("amz-attachment-" + id)
+        update(id, "cancelled", 0)
+    }
+
+    fun retry(id: String) {
+        val record = all().firstOrNull { it.id == id } ?: return
+        val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
+            .setInputData(workDataOf(
+                AttachmentUploadWorker.ID to id,
+                AttachmentUploadWorker.URI to record.uri,
+                AttachmentUploadWorker.CONVERSATION to record.conversationId,
+                AttachmentUploadWorker.USER to record.userId,
+                AttachmentUploadWorker.TTL to 0L
+            )).addTag("amz-attachment-upload").build()
+        save(record.copy(status = "queued", progress = 0, error = null))
+        WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
+    }
+}
