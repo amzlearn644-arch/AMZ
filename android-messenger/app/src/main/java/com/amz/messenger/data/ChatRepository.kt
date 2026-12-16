@@ -260,6 +260,11 @@ class ChatRepository {
             put("p_invite_code", code.trim().substringAfterLast('/'))
         }).decodeAs<String?>()
 
+    suspend fun getConversationAnalytics(conversationId: String): ConversationAnalytics =
+        client.postgrest.rpc("get_conversation_analytics", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeAs()
+
     suspend fun getPendingJoinRequests(conversationId: String): List<ConversationJoinRequest> =
         client.postgrest.rpc("get_pending_join_requests", buildJsonObject {
             put("p_conversation_id", conversationId)
