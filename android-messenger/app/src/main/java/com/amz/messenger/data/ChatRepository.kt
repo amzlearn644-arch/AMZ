@@ -116,50 +116,57 @@ class ChatRepository {
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
+        // Fetch related rows in batches instead of issuing 4-5 sequential requests per chat.
         val memberships = db["conversation_members"].select {
             filter { eq("user_id", userId) }
-        }.decodeList<MemberRow>()
-        val items = mutableListOf<ConversationItem>()
-        for (member in memberships.filter { includeArchived || !it.isArchived }) {
-            val conversation = runCatching {
-                db["conversations"].select { filter { eq("id", member.conversationId) } }
-                    .decodeSingle<Conversation>()
-            }.getOrNull() ?: continue
+        }.decodeList<MemberRow>().filter { includeArchived || !it.isArchived }
+        if (memberships.isEmpty()) return emptyList()
 
-            val members = runCatching {
-                db["conversation_members"].select { filter { eq("conversation_id", conversation.id) } }
-                    .decodeList<MemberRow>()
-            }.getOrDefault(emptyList())
+        val conversationIds = memberships.map { it.conversationId }.distinct()
+        val conversations = db["conversations"].select {
+            filter { isIn("id", conversationIds) }
+        }.decodeList<Conversation>().associateBy { it.id }
+        val validIds = conversationIds.filter { it in conversations }
+        if (validIds.isEmpty()) return emptyList()
+
+        val allMembers = db["conversation_members"].select {
+            filter { isIn("conversation_id", validIds) }
+        }.decodeList<MemberRow>().groupBy { it.conversationId }
+        val peerIds = allMembers.values.flatten().asSequence()
+            .filter { it.userId != userId }.map { it.userId }.distinct().toList()
+        val profiles = if (peerIds.isEmpty()) emptyMap() else db["profiles"].select {
+            filter { isIn("id", peerIds) }
+        }.decodeList<Profile>().associateBy { it.id }
+
+        // A bounded shared message window supplies last-message previews and unread badges.
+        val recentMessages = db["messages"].select {
+            filter { isIn("conversation_id", validIds) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(3000)
+        }.decodeList<ChatMessage>().groupBy { it.conversationId }
+
+        val items = memberships.mapNotNull { member ->
+            val conversation = conversations[member.conversationId] ?: return@mapNotNull null
+            val members = allMembers[conversation.id].orEmpty()
             val peer = members.firstOrNull { it.userId != userId }
-            val profile = peer?.let { runCatching { getProfile(it.userId) }.getOrNull() }
+            val profile = peer?.let { profiles[it.userId] }
             val title = when (conversation.conversationType) {
                 "direct" -> profile?.displayName ?: profile?.username?.let { "@$it" } ?: "گفتگوی خصوصی"
                 "channel" -> conversation.title ?: "کانال"
                 else -> conversation.title ?: "گروه"
             }
-            val lastMessage = runCatching {
-                db["messages"].select {
-                    filter { eq("conversation_id", conversation.id) }
-                    order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-                    limit(1)
-                }.decodeList<ChatMessage>().firstOrNull()
-            }.getOrNull()
-            val unread = runCatching {
-                db["messages"].select {
-                    filter {
-                        eq("conversation_id", conversation.id)
-                        neq("sender_id", userId)
-                        if (member.lastReadAt != null) gt("created_at", member.lastReadAt)
-                    }
-                    limit(100)
-                }.decodeList<ChatMessage>().size
-            }.getOrDefault(0)
+            val messages = recentMessages[conversation.id].orEmpty()
+            val lastMessage = messages.firstOrNull()
+            val unread = messages.count { message ->
+                message.senderId != userId &&
+                    (member.lastReadAt == null || message.createdAt > member.lastReadAt)
+            }
             val subtitle = when (conversation.conversationType) {
                 "channel" -> "کانال عمومی"
                 "group" -> "گروه • ${members.size} عضو"
                 else -> "گفتگوی خصوصی"
             }
-            items += ConversationItem(
+            ConversationItem(
                 conversation = conversation,
                 title = title,
                 subtitle = subtitle,
