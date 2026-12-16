@@ -29,7 +29,7 @@ fun MfaChallengeScreen(auth: AuthRepository, onVerified: () -> Unit, onSignOut: 
                 busy = true
                 scope.launch {
                     runCatching { auth.verifyMfaChallenge(code) }
-                        .onSuccess(onVerified)
+                        .onSuccess { onVerified() }
                         .onFailure { error = it.message ?: "کد تأیید نامعتبر است." }
                     busy = false
                 }
