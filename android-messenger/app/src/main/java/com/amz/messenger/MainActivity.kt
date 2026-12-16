@@ -111,6 +111,7 @@ private fun MessengerRoot() {
     }
 
     LaunchedEffect(userId) {
+        if (userId != null) PushRegistration.initialize(androidx.compose.ui.platform.LocalContext.current.applicationContext)
         val currentUserId = userId
         if (currentUserId != null) {
             runCatching { profile = repository.getProfile(currentUserId) }
