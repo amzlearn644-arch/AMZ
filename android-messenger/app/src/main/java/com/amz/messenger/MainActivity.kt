@@ -124,6 +124,7 @@ private fun MessengerRoot() {
             } else {
                 runCatching {
                     profile = repository.getProfile(currentUserId)
+                    runCatching { repository.cleanupExpiredMedia() }
                     mfaRequired = auth.requiresMfaChallenge()
                 }.onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
             }
