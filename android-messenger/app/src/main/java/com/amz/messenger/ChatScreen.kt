@@ -770,6 +770,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
     var position by remember(player) { mutableStateOf(0L) }
     var duration by remember(player) { mutableStateOf(0L) }
     var playbackError by remember(player) { mutableStateOf(false) }
+    var isSeeking by remember(player) { mutableStateOf(false) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -788,16 +789,14 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
             }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(url))
-        player.prepare()
         onDispose {
             player.removeListener(listener)
             player.release()
         }
     }
 
-    LaunchedEffect(player, isPlaying) {
-        while (isPlaying) {
+    LaunchedEffect(player, isPlaying, isSeeking) {
+        while (isPlaying && !isSeeking) {
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.takeIf { it > 0L } ?: duration
             delay(250)
@@ -811,6 +810,10 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
                 if (player.isPlaying) {
                     player.pause()
                 } else {
+                    if (player.mediaItemCount == 0) {
+                        player.setMediaItem(MediaItem.fromUri(url))
+                        player.prepare()
+                    }
                     if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
                     player.play()
                 }
@@ -828,8 +831,14 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
             if (duration > 0L) {
                 Slider(
                     value = position.coerceIn(0L, duration).toFloat() / duration.toFloat(),
-                    onValueChange = { position = (it * duration).toLong() },
-                    onValueChangeFinished = { player.seekTo(position.coerceIn(0L, duration)) },
+                    onValueChange = {
+                        isSeeking = true
+                        position = (it * duration).toLong()
+                    },
+                    onValueChangeFinished = {
+                        player.seekTo(position.coerceIn(0L, duration))
+                        isSeeking = false
+                    },
                     modifier = Modifier.fillMaxWidth().height(24.dp)
                 )
             } else {
