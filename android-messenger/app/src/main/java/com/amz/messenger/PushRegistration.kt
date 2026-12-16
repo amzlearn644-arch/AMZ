@@ -12,6 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonNull
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.decodeAs
 import io.github.jan.supabase.postgrest.rpc
 import java.util.UUID
 
