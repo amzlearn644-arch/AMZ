@@ -275,7 +275,6 @@ class ChatRepository {
         val params = buildJsonObject {
             putJsonArray("p_member_ids") { add(peerId) }
             put("p_is_group", false)
-            put("p_title", kotlinx.serialization.json.JsonNull)
         }
         return client.postgrest.rpc("create_conversation", params).decodeAs<String>()
     }
@@ -342,8 +341,7 @@ class ChatRepository {
         val params = buildJsonObject {
             put("p_conversation_id", conversationId)
             put("p_expires_in_hours", expiresInHours.coerceIn(1, 8760))
-            if (maxUses == null) put("p_max_uses", kotlinx.serialization.json.JsonNull)
-            else put("p_max_uses", maxUses.coerceIn(1, 10000))
+            if (maxUses != null) put("p_max_uses", maxUses.coerceIn(1, 10000))
         }
         return client.postgrest.rpc("create_conversation_invite", params).decodeAs<String>()
     }
