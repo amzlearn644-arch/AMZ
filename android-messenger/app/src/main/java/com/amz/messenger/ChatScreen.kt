@@ -45,7 +45,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
 import io.github.jan.supabase.realtime.PostgresAction
@@ -1280,7 +1279,7 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "image", "gif" -> {
-                        if (url != null) AsyncImage(
+                        if (url != null) AMZAnimatedImage(
                             model = url, contentDescription = "تصویر پیام",
                             modifier = Modifier.widthIn(max = 250.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)).clickable {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
