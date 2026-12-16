@@ -2,7 +2,6 @@ package com.amz.messenger.data
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
-import io.github.jan.supabase.gotrue.gotrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -71,7 +70,7 @@ class AuthRepository {
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
     suspend fun requiresMfaChallenge(): Boolean =
-        SupabaseProvider.client.gotrue.mfa.isMfaEnabled &&
+        SupabaseProvider.client.auth.mfa.isMfaEnabled &&
             !SupabaseProvider.client.gotrue.mfa.loggedInUsingMfa
 
     suspend fun verifyMfaChallenge(code: String) {
