@@ -27,10 +27,27 @@ CREATE INDEX IF NOT EXISTS conversation_admin_audit_recent_idx
 
 ALTER TABLE public.conversation_members
  ADD COLUMN IF NOT EXISTS admin_permissions jsonb NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE public.conversation_invites
- ADD COLUMN IF NOT EXISTS requires_approval boolean NOT NULL DEFAULT false;
-ALTER TABLE public.conversation_invites
- ADD COLUMN IF NOT EXISTS pending_user_ids uuid[] NOT NULL DEFAULT '{}'::uuid[];
+ALTER TABLE public.conversations
+ ADD COLUMN IF NOT EXISTS requires_invite_approval boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS public.conversation_join_requests (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ conversation_id uuid NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ invite_code text,
+ status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ reviewed_at timestamptz,
+ reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+ UNIQUE(conversation_id,user_id)
+);
+ALTER TABLE public.conversation_join_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users see own join requests" ON public.conversation_join_requests;
+CREATE POLICY "Users see own join requests" ON public.conversation_join_requests
+ FOR SELECT TO authenticated USING (user_id=(SELECT auth.uid()));
+CREATE INDEX IF NOT EXISTS conversation_join_requests_pending_idx
+ ON public.conversation_join_requests(conversation_id,created_at) WHERE status='pending';
+REVOKE ALL ON public.conversation_join_requests FROM anon,authenticated;
+GRANT SELECT ON public.conversation_join_requests TO authenticated;
 
 ALTER TABLE public.conversation_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversation_admin_audit ENABLE ROW LEVEL SECURITY;
