@@ -45,6 +45,7 @@ private val messengerGreen = Color(0xFF4CAF83)
 fun MessengerHome(
     userId: String,
     profile: Profile?,
+    connectionStatus: String,
     repository: ChatRepository,
     auth: AuthRepository,
     initialError: String?,
@@ -98,6 +99,7 @@ fun MessengerHome(
             item = selected!!,
             userId = userId,
             profile = profile,
+            connectionStatus = connectionStatus,
             repository = repository,
             auth = auth,
             allConversations = conversations,
@@ -176,7 +178,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.4.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ • 0.6.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -191,16 +193,29 @@ fun MessengerHome(
                                 contentAlignment = Alignment.Center
                             ) { Text("A", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                when (tab) {
-                                    MessengerTab.CHATS -> "AMZ Messenger"
-                                    MessengerTab.CONTACTS -> "مخاطبین"
-                                    MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
-                                    MessengerTab.SETTINGS -> "تنظیمات"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
+                            Column {
+                                Text(
+                                    when (tab) {
+                                        MessengerTab.CHATS -> "AMZ"
+                                        MessengerTab.CONTACTS -> "مخاطبین"
+                                        MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
+                                        MessengerTab.SETTINGS -> "تنظیمات"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                                if (tab == MessengerTab.CHATS) {
+                                    Text(
+                                        connectionStatus,
+                                        fontSize = 10.sp,
+                                        color = when (connectionStatus) {
+                                            "AMZ" -> Color(0xFF4CAF83)
+                                            "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
                         }
                     },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "منو") } },
