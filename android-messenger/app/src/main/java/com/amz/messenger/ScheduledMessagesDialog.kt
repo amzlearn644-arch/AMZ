@@ -59,7 +59,7 @@ fun ScheduledMessagesDialog(
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                                 Text(message.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    runCatching {
+                                    if (message.sendWhenOnline) "ارسال هنگام آنلاین‌شدن مخاطب" else runCatching {
                                         DateTimeFormatter.ofPattern("yyyy/MM/dd  HH:mm")
                                             .withZone(ZoneId.systemDefault())
                                             .format(Instant.parse(message.sendAt))
