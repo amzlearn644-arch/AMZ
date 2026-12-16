@@ -25,6 +25,10 @@ object GlobalPresenceStore {
         sessions.remove(deviceId)
     }
 
+    fun clear() {
+        sessions.clear()
+    }
+
     fun isOnline(userId: String): Boolean =
         sessions.values.any { it.userId == userId }
 }
