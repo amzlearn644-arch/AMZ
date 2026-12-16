@@ -738,6 +738,8 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
     var uri by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var audience by remember { mutableStateOf("everyone") }
+    var repliesEnabled by remember { mutableStateOf(true) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri = it }
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("استوری جدید") },
@@ -746,6 +748,16 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
                 OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text("متن") }, minLines = 2)
                 OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Image, null); Text(if (uri == null) "افزودن تصویر" else "تصویر انتخاب شد") }
                 OutlinedButton(onClick = { picker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Videocam, null); Text("انتخاب ویدئو") }
+                Text("چه کسانی استوری را ببینند؟", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("everyone" to "همه", "contacts" to "مخاطبین", "close_friends" to "دوستان نزدیک").forEach { (value, label) ->
+                        FilterChip(selected = audience == value, onClick = { audience = value }, label = { Text(label, fontSize = 10.sp) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("اجازه پاسخ به استوری", modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = repliesEnabled, onCheckedChange = { repliesEnabled = it })
+                }
                 if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             }
         },
@@ -753,7 +765,7 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
             TextButton(enabled = !busy && (text.isNotBlank() || uri != null), onClick = {
                 busy = true
                 scope.launch {
-                    runCatching { repo.createStory(context, uri, text, userId) }
+                    runCatching { repo.createStory(context, uri, text, userId, audience, repliesEnabled) }
                         .onSuccess { onDone() }
                         .onFailure { error = it.message ?: "ارسال استوری ناموفق بود." }
                     busy = false
@@ -767,6 +779,9 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
 @Composable
 private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: ChatRepository, onDismiss: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var replyText by remember(story.story.id) { mutableStateOf("") }
+    var sendingReply by remember { mutableStateOf(false) }
     LaunchedEffect(story.story.id) { if (story.owner.id != userId) repo.viewStory(story.story.id, userId) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -788,6 +803,19 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
                     }) { Icon(Icons.Filled.PlayArrow, null); Text("پخش ویدئو") }
                 }
                 if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(story.story.body) }
+                if (story.owner.id != userId && story.story.repliesEnabled) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(replyText, { replyText = it.take(1000) }, modifier = Modifier.fillMaxWidth(), label = { Text("پاسخ به استوری") }, singleLine = true)
+                    TextButton(enabled = replyText.isNotBlank() && !sendingReply, onClick = {
+                        sendingReply = true
+                        scope.launch {
+                            runCatching { repo.replyToStory(story.story.id, userId, replyText) }
+                                .onSuccess { replyText = ""; onError("پاسخ استوری ارسال شد.") }
+                                .onFailure { onError(it.message ?: "ارسال پاسخ ناموفق بود.") }
+                            sendingReply = false
+                        }
+                    }) { Text("ارسال پاسخ") }
+                }
                 Text("استوری پس از ۲۴ ساعت منقضی می‌شود.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
