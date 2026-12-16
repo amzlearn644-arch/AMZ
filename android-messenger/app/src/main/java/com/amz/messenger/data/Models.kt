@@ -78,7 +78,8 @@ data class ChatMessage(
     @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
-    @SerialName("is_pinned") val isPinned: Boolean = false
+    @SerialName("is_pinned") val isPinned: Boolean = false,
+    @SerialName("is_silent") val isSilent: Boolean = false
 )
 
 @Serializable
@@ -94,7 +95,8 @@ data class NewMessage(
     @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
-    @SerialName("expires_at") val expiresAt: String? = null
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("is_silent") val isSilent: Boolean = false
 )
 
 @Serializable
@@ -160,7 +162,8 @@ data class ScheduledMessage(
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("send_at") val sendAt: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("send_when_online") val sendWhenOnline: Boolean = false
 )
 
 @Serializable
