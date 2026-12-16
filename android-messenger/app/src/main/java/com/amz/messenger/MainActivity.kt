@@ -99,6 +99,7 @@ private fun MessengerRoot() {
     var profile by remember { mutableStateOf<Profile?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var mfaRequired by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -121,8 +122,10 @@ private fun MessengerRoot() {
                 userId = null
                 error = "دسترسی این دستگاه توسط حساب لغو شده است."
             } else {
-                runCatching { profile = repository.getProfile(currentUserId) }
-                    .onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+                runCatching {
+                    profile = repository.getProfile(currentUserId)
+                    mfaRequired = auth.requiresMfaChallenge()
+                }.onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
             }
         } else profile = null
     }
@@ -199,6 +202,13 @@ private fun MessengerRoot() {
                     busy = false
                 }
             }
+        )
+    } else if (mfaRequired) {
+        MfaChallengeScreen(
+            auth = auth,
+            onVerified = { mfaRequired = false },
+            onSignOut = { scope.launch { runCatching { auth.signOut() }; userId = null; mfaRequired = false } },
+            onError = { error = it }
         )
     } else {
         MessengerHome(
