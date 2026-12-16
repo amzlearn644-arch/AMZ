@@ -477,7 +477,10 @@ fun MessengerChatScreen(
                     } else {
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val peerTyping = directPeerId != null && presenceByUser.values.any { it.userId == directPeerId && it.typing }
+                        val typingPresence = presenceByUser.values.firstOrNull {
+                            it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
+                        }
+                        val peerTyping = typingPresence != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
@@ -486,7 +489,7 @@ fun MessengerChatScreen(
                                 Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                 Text(when {
                                     item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                    peerTyping -> "در حال نوشتن..."
+                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
                                     peerOnline && canShowPeerLastSeen -> "آنلاین"
                                     canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                     directPeerId != null -> "آخرین بازدید مخفی است"
