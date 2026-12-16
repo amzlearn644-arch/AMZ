@@ -354,6 +354,23 @@ class ChatRepository {
         }).decodeAs<String>()
     }
 
+    suspend fun getScheduledMessages(conversationId: String): List<ScheduledMessage> =
+        db["scheduled_messages"].select {
+            filter {
+                eq("conversation_id", conversationId)
+                eq("sent_at", null)
+                eq("cancelled_at", null)
+                gt("send_at", Instant.now().toString())
+            }
+            order("send_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(100)
+        }.decodeList()
+
+    suspend fun cancelScheduledMessage(id: String): Boolean =
+        client.postgrest.rpc("cancel_scheduled_message", buildJsonObject {
+            put("p_id", id)
+        }).decodeAs<Boolean>()
+
     suspend fun createMessagePoll(
         conversationId: String,
         question: String,
