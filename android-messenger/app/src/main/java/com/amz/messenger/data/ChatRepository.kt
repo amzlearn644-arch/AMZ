@@ -574,7 +574,7 @@ class ChatRepository {
             put("p_id", scheduledId)
             put("p_conversation_id", conversationId)
             put("p_body", body.trim())
-            if (replyTo == null) put("p_reply_to", kotlinx.serialization.json.JsonNull) else put("p_reply_to", replyTo)
+            if (replyTo != null) put("p_reply_to", replyTo)
             if (expiresInSeconds != null) put("p_expires_in_seconds", expiresInSeconds)
         }).decodeAs<String>()
 
