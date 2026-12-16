@@ -2,6 +2,7 @@ package com.amz.messenger.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.ContactsContract
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
@@ -27,6 +28,54 @@ import kotlin.time.Duration.Companion.minutes
 class ChatRepository {
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
+
+    suspend fun syncPhoneContacts(context: Context): List<Profile> {
+        val token = client.auth.currentSessionOrNull()?.accessToken ?: error("ورود لازم است.")
+        val phones = withContext(Dispatchers.IO) {
+            val result = linkedSetOf<String>()
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null
+            )?.use { cursor ->
+                val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && result.size < 2000) {
+                    cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+                }
+            }
+            result.toList()
+        }
+        if (phones.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/sync-contacts").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 30_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                val payload = JSONObject().put("phones", org.json.JSONArray(phones)).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val response = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream)
+                    .bufferedReader().use { it.readText() }
+                if (connection.responseCode !in 200..299) error("همگام‌سازی مخاطبین ناموفق بود.")
+                val matches = JSONObject(response).optJSONArray("matches") ?: org.json.JSONArray()
+                buildList {
+                    for (i in 0 until matches.length()) {
+                        val row = matches.getJSONObject(i)
+                        add(Profile(
+                            id = row.getString("id"),
+                            username = row.optString("username"),
+                            displayName = row.optString("display_name", "کاربر"),
+                            avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" }
+                        ))
+                    }
+                }
+            } finally { connection.disconnect() }
+        }
+    }
 
     suspend fun getProfile(userId: String): Profile =
         db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
