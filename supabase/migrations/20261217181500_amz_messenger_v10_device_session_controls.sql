@@ -25,7 +25,7 @@ DECLARE v_revoked timestamptz; v_found boolean;
 BEGIN
  SELECT d.revoked_at INTO v_revoked FROM public.device_registrations d
  WHERE d.user_id=(SELECT auth.uid()) AND d.device_id=p_device_id;
- GET DIAGNOSTICS v_found = ROW_COUNT;
+ v_found := FOUND;
  RETURN (SELECT auth.uid()) IS NOT NULL AND v_found AND v_revoked IS NULL;
 END $$;
 GRANT EXECUTE ON FUNCTION public.list_my_devices() TO authenticated;
