@@ -276,7 +276,18 @@ class ChatRepository {
         val members = db["conversation_members"].select {
             filter { eq("conversation_id", conversationId) }
         }.decodeList<MemberRow>()
-        return members.mapNotNull { m -> runCatching { getProfile(m.userId) }.getOrNull()?.let { it to m } }
+        if (members.isEmpty()) return emptyList()
+
+        // One profile query for the whole group; avoid N+1 network requests on large groups.
+        val userIds = members.map { it.userId }.distinct()
+        val profilesById = db["profiles"].select {
+            filter { isIn("id", userIds) }
+            limit(userIds.size.toLong())
+        }.decodeList<Profile>().associateBy { it.id }
+
+        return members.mapNotNull { member ->
+            profilesById[member.userId]?.let { profile -> profile to member }
+        }
     }
 
     suspend fun updateConversationMetadata(
