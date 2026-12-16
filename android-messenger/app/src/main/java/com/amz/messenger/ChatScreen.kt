@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,8 +41,16 @@ import com.amz.messenger.media.VoiceRecorder
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.presenceChangeFlow
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +68,12 @@ fun MessengerChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val listState = rememberLazyListState()
+    val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
+    var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
+    var showPeerProfile by remember { mutableStateOf(false) }
+    var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
+    var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var messageText by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -91,26 +106,54 @@ fun MessengerChatScreen(
     }
 
     suspend fun refresh() {
-        messages = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrDefault(emptyList())
-        runCatching { repository.markRead(item.conversation.id, userId) }
-        readIds = runCatching {
-            repository.getReadMessageIds(messages.filter { it.senderId == userId }.map { it.id })
-        }.getOrDefault(emptySet())
+        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
+        val shouldFollow = lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0)
+        messages = latest
+        if (profile?.readReceiptsEnabled != false) runCatching { repository.markRead(item.conversation.id, userId) }
+        readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
+        if (shouldFollow && latest.isNotEmpty()) runCatching { listState.animateScrollToItem(latest.lastIndex) }
+    }
+
+    LaunchedEffect(directPeerId) {
+        if (directPeerId != null) {
+            peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull()
+            while (isActive) { delay(30_000); peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull() ?: peerProfile }
+        } else peerProfile = null
+    }
+
+    LaunchedEffect(messageText) {
+        if (messageText.isBlank()) runCatching { updateTypingPresence(false) }
+        else { delay(450); runCatching { updateTypingPresence(true) }; delay(1_800); if (messageText.isNotBlank()) runCatching { updateTypingPresence(false) } }
     }
 
     LaunchedEffect(item.conversation.id) {
         refresh()
-        val channel = SupabaseProvider.client.channel("chat-" + item.conversation.id)
+        val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         auth.accessToken()?.let { channel.updateAuth(it) }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
             table = "messages"
             filter("conversation_id", FilterOperator.EQ, item.conversation.id)
         }
-        channel.subscribe()
+        val presenceEvents = channel.presenceChangeFlow()
+        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh(); onChanged() } }
+        val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            presenceEvents.collect { action ->
+                val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
+                val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
+                presenceByUser = (presenceByUser - leaves.map { it.userId }.toSet()) + joins.associateBy { it.userId }
+            }
+        }
+        val mayShareTyping = profile?.typingVisibility == "everyone" || (profile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
         try {
-            events.collect { refresh() }
+            channel.subscribe(blockUntilSubscribed = true)
+            channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
+            updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
+            while (isActive) { delay(12_000); refresh(); onChanged() }
         } finally {
-            channel.unsubscribe()
+            updateTypingPresence = {}
+            runCatching { channel.untrack() }
+            messageJob.cancel(); presenceJob.cancel(); channel.unsubscribe()
         }
     }
 
