@@ -11,6 +11,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonNull
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import java.util.UUID
 
 object PushRegistration {
@@ -29,6 +31,22 @@ object PushRegistration {
             }
         }.getOrNull() ?: return
         FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token -> register(context, token) }
+    }
+
+    suspend fun registerCurrentDevice(context: Context): Boolean {
+        val deviceId = currentDeviceId(context)
+        val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(100)
+        return runCatching {
+            SupabaseProvider.client.postgrest.rpc("register_device", buildJsonObject {
+                put("p_device_id", deviceId)
+                put("p_device_name", deviceName)
+                put("p_push_token", JsonNull)
+                put("p_app_version", BuildConfig.VERSION_NAME)
+            })
+            SupabaseProvider.client.postgrest.rpc("check_current_device", buildJsonObject {
+                put("p_device_id", deviceId)
+            }).decodeAs<Boolean>()
+        }.getOrDefault(false)
     }
 
     fun register(context: Context, token: String) {
