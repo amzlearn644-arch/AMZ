@@ -2,18 +2,11 @@ package com.amz.messenger.data
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
-import io.ktor.client.request.post
-import io.ktor.client.request.header
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -37,33 +30,33 @@ class AuthRepository {
         }
         require(password.length >= 8) { "رمز عبور باید حداقل ۸ کاراکتر باشد." }
 
-        val connection = withContext(Dispatchers.IO) {
-            val url = URL("\${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/register-username")
-            (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                setRequestProperty("Authorization", "Bearer \${com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY}")
+        withContext(Dispatchers.IO) {
+            val url = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/register-username")
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 20_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer ${com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY}")
                 val payload = json.encodeToString(
                     RegisterRequest.serializer(),
                     RegisterRequest(username.lowercase(), displayName.ifBlank { username }, password)
                 )
-                outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val status = responseCode
-                val stream = if (status in 200..299) inputStream else errorStream
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
-                    throw IllegalStateException(parseError(body, "ثبت‌نام انجام نشد."))
+                    val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                    throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "ثبت‌نام انجام نشد.")
                 }
-                disconnect()
-                body
+            } finally {
+                connection.disconnect()
             }
         }
-        // The Edge Function creates a confirmed Auth user. Sign in through the public Auth endpoint.
-        connection.length
         signIn(username, password)
     }
 
@@ -73,14 +66,7 @@ class AuthRepository {
 
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
-    private fun syntheticEmail(username: String) = "\${username.lowercase()}@users.amz.chat"
-
-    private fun parseError(body: String, fallback: String): String = try {
-        json.parseToJsonElement(body).let { element ->
-            element.toString().substringAfter("\\"message\\":\\"").substringBefore("\\"")
-                .ifBlank { fallback }
-        }
-    } catch (_: Exception) { fallback }
+    private fun syntheticEmail(username: String) = "${username.lowercase()}@users.amz.chat"
 
     @Serializable
     private data class RegisterRequest(
