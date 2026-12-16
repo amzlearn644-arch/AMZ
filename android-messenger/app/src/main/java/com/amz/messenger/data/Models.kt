@@ -97,6 +97,18 @@ data class NewMessage(
 )
 
 @Serializable
+data class ConversationTopic(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    val name: String,
+    val description: String = "",
+    @SerialName("icon_emoji") val iconEmoji: String = "💬",
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("is_closed") val isClosed: Boolean = false
+)
+
+@Serializable
 data class ScheduledMessage(
     val id: String,
     @SerialName("conversation_id") val conversationId: String,
