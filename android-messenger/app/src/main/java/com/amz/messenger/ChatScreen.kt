@@ -216,14 +216,29 @@ fun MessengerChatScreen(
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
                 val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
-                presenceByUser = (presenceByUser - leaves.map { it.userId }.toSet()) + joins.associateBy { it.userId }
+                val departedDeviceKeys = leaves.map { it.deviceId.ifBlank { it.userId } }.toSet()
+                val activeDevices = presenceByUser - departedDeviceKeys
+                presenceByUser = activeDevices + joins.associateBy { it.deviceId.ifBlank { it.userId } }
             }
         }
         val mayShareTyping = profile?.typingVisibility == "everyone" || (profile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
         try {
             channel.subscribe(blockUntilSubscribed = true)
-            channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
-            updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
+            val chatDeviceId = UUID.randomUUID().toString()
+            channel.track(ChatPresence(
+                userId = userId,
+                displayName = profile?.displayName ?: "کاربر",
+                typing = false,
+                deviceId = chatDeviceId
+            ))
+            updateTypingPresence = { typing ->
+                channel.track(ChatPresence(
+                    userId = userId,
+                    displayName = profile?.displayName ?: "کاربر",
+                    typing = typing && mayShareTyping,
+                    deviceId = chatDeviceId
+                ))
+            }
             while (isActive) { delay(4_000); refresh() }
         } finally {
             updateTypingPresence = {}
@@ -462,8 +477,8 @@ fun MessengerChatScreen(
                     } else {
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
-                        val peerOnline = directPeerId != null && (presenceByUser.containsKey(directPeerId) || GlobalPresenceStore.isOnline(directPeerId))
+                        val peerTyping = directPeerId != null && presenceByUser.values.any { it.userId == directPeerId && it.typing }
+                        val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
                             Spacer(Modifier.width(8.dp))
