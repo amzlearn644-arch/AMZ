@@ -19,6 +19,7 @@ data class PendingOutgoingMessage(
     val replyTo: String? = null,
     val ttlSeconds: Long? = null,
     val silent: Boolean = false,
+    val topicId: String? = null,
     val queuedAt: Long = System.currentTimeMillis()
 )
 
