@@ -10,9 +10,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.amz.messenger.data.SupabaseProvider
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.mfa.FactorType
-import io.github.jan.supabase.auth.mfa.mfa
-import io.github.jan.supabase.gotrue.gotrue
 import kotlinx.coroutines.launch
 
 @Composable
@@ -25,7 +24,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     var enabled by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { enabled = runCatching { SupabaseProvider.client.gotrue.mfa.isMfaEnabled }.getOrDefault(false) }
+    LaunchedEffect(Unit) { enabled = runCatching { SupabaseProvider.client.auth.mfa.isMfaEnabled }.getOrDefault(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
