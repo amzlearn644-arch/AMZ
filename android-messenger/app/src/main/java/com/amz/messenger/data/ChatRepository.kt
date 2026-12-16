@@ -320,49 +320,36 @@ class ChatRepository {
     }
 
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
-        val poll = db["message_polls"].select {
-            filter { eq("message_id", messageId) }
-            limit(1)
-        }.decodeList<MessagePollRow>().firstOrNull() ?: return null
-
-        val options = db["message_poll_options"].select {
-            filter { eq("message_id", messageId) }
-            order("position")
-            limit(10)
-        }.decodeList<MessagePollOptionRow>()
-
-        val votes = db["message_poll_votes"].select {
-            filter { eq("message_id", messageId) }
-            limit(5000)
-        }.decodeList<MessagePollVoteRow>()
-        val counts = votes.groupingBy { it.optionId }.eachCount()
-
+        val rows = client.postgrest.rpc(
+            "get_message_poll_state",
+            buildJsonObject { put("p_message_id", messageId) }
+        ).decodeList<MessagePollStateRow>()
+        val first = rows.firstOrNull() ?: return null
         return PollUiState(
-            allowMultiple = poll.allowMultiple,
-            isClosed = poll.isClosed,
-            options = options.map { PollOptionSummary(it.id, it.optionText, counts[it.id] ?: 0) },
-            myOptionIds = votes.filter { it.userId == userId }.map { it.optionId }.toSet()
+            allowMultiple = first.allowMultiple,
+            isClosed = first.isClosed,
+            options = rows.map { PollOptionSummary(it.optionId, it.optionText, it.voteCount.toInt()) },
+            myOptionIds = rows.filter { it.myVote }.map { it.optionId }.toSet()
         )
     }
 
     suspend fun voteInPoll(messageId: String, optionId: String, userId: String) {
-        val poll = db["message_polls"].select {
-            filter { eq("message_id", messageId) }
-            limit(1)
-        }.decodeList<MessagePollRow>().firstOrNull() ?: error("نظرسنجی پیدا نشد.")
-        require(!poll.isClosed) { "این نظرسنجی بسته شده است." }
+        val state = getPollState(messageId, userId) ?: error("نظرسنجی پیدا نشد.")
+        require(!state.isClosed) { "این نظرسنجی بسته شده است." }
+        val alreadySelected = optionId in state.myOptionIds
 
-        val existing = db["message_poll_votes"].select {
-            filter { eq("message_id", messageId); eq("option_id", optionId); eq("user_id", userId) }
-            limit(1)
-        }.decodeList<MessagePollVoteRow>().firstOrNull()
-
-        if (poll.allowMultiple && existing != null) {
+        if (state.allowMultiple && alreadySelected) {
             db["message_poll_votes"].delete {
                 filter { eq("message_id", messageId); eq("option_id", optionId); eq("user_id", userId) }
             }
-        } else if (existing == null) {
-            db["message_poll_votes"].insert(MessagePollVoteRow(messageId, optionId, userId))
+        } else if (!alreadySelected) {
+            db["message_poll_votes"].insert(
+                buildJsonObject {
+                    put("message_id", messageId)
+                    put("option_id", optionId)
+                    put("user_id", userId)
+                }
+            )
         }
     }
 
