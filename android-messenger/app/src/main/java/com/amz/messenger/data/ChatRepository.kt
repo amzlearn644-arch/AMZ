@@ -482,6 +482,15 @@ class ChatRepository {
             put("p_device_id", deviceId)
         }).decodeAs<Boolean>()
 
+    suspend fun setConversationAdminRole(conversationId: String, userId: String, role: String, permissions: Map<String, Boolean>) {
+        client.postgrest.rpc("set_conversation_admin_role", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_user_id", userId)
+            put("p_role", role)
+            put("p_permissions", buildJsonObject { permissions.forEach { (key, value) -> put(key, value) } })
+        })
+    }
+
     suspend fun getConversationTopics(conversationId: String): List<ConversationTopic> =
         db["conversation_topics"].select {
             filter { eq("conversation_id", conversationId) }
