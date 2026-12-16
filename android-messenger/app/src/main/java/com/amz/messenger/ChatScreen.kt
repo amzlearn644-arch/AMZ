@@ -504,10 +504,11 @@ fun MessengerChatScreen(
             item = item,
             canEdit = item.myRole == "owner" || item.myRole == "admin",
             onDismiss = { showConversationSettings = false },
-            onSave = { title, description, slowMode ->
+            onSave = { title, description, slowMode, requiresApproval ->
                 scope.launch {
                     runCatching {
                         repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                        repository.setInviteApproval(item.conversation.id, requiresApproval)
                     }.onSuccess {
                         showConversationSettings = false
                         onChanged()
@@ -1587,11 +1588,12 @@ private fun ConversationSettingsDialog(
     item: ConversationItem,
     canEdit: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int) -> Unit
+    onSave: (String, String, Int, Boolean) -> Unit
 ) {
     var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    var requiresApproval by remember(item.conversation.id) { mutableStateOf(item.conversation.requiresInviteApproval) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -1636,6 +1638,15 @@ private fun ConversationSettingsDialog(
                     singleLine = true,
                     readOnly = !canEdit
                 )
+                if (item.conversation.conversationType == "group") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("تأیید عضویت با لینک دعوت", fontSize = 12.sp)
+                            Text("درخواست‌های جدید باید توسط مدیر تأیید شوند.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit)
+                    }
+                }
                 if (!canEdit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -1650,7 +1661,7 @@ private fun ConversationSettingsDialog(
             if (canEdit) {
                 TextButton(
                     enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
-                    onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue, requiresApproval) }
                 ) { Text("ذخیره") }
             } else {
                 TextButton(onClick = onDismiss) { Text("تمام") }
