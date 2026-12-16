@@ -84,8 +84,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                     loading = true
                     scope.launch {
                         runCatching {
-                            val factors = SupabaseProvider.client.gotrue.mfa.retrieveFactorsForCurrentUser()
-                            factors.forEach { SupabaseProvider.client.gotrue.mfa.unenroll(factorId = it.id) }
+                            AuthRepository().disableMfaFactors()
                         }.onSuccess { enabled = false; onError("تأیید دومرحله‌ای غیرفعال شد.") }
                             .onFailure { error = it.message ?: "غیرفعال‌سازی ناموفق بود." }
                         loading = false
@@ -93,7 +92,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                 }) { Text("غیرفعال‌سازی", color = MaterialTheme.colorScheme.error) }
                 if (qrSvg.isNotBlank()) TextButton(onClick = {
                     scope.launch {
-                        runCatching { SupabaseProvider.client.gotrue.mfa.unenroll(factorId = factorId) }
+                        runCatching { SupabaseProvider.client.auth.mfa.unenroll(factorId = factorId) }
                         qrSvg = ""; factorId = ""; code = ""
                     }
                 }) { Text("لغو ثبت‌نام") }
