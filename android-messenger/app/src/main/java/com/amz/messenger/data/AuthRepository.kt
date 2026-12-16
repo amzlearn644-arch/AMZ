@@ -1,6 +1,9 @@
 package com.amz.messenger.data
 
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.mfa.FactorType
+import android.util.Base64
+import org.json.JSONObject
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,28 +72,32 @@ class AuthRepository {
 
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
-    suspend fun requiresMfaChallenge(): Boolean =
-        SupabaseProvider.client.auth.mfa.isMfaEnabled &&
-            !SupabaseProvider.client.auth.mfa.loggedInUsingMfa
+    suspend fun hasVerifiedMfaFactor(): Boolean =
+        runCatching { SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser().any { it.status.toString().lowercase() == "verified" } }.getOrDefault(false)
 
-    suspend fun verifyMfaChallenge(code: String) {
-        require(code.matches(Regex("^[0-9]{6}$"))) { "کد باید ۶ رقم باشد." }
-        val factors = SupabaseProvider.client.gotrue.mfa.retrieveFactorsForCurrentUser()
-        val factor = factors.firstOrNull() ?: error("عامل تأیید دومرحله‌ای پیدا نشد.")
-        val challenge = SupabaseProvider.client.gotrue.mfa.createChallenge(factorId = factor.id)
-        SupabaseProvider.client.gotrue.mfa.verifyChallenge(
+    suspend fun requiresMfaChallenge(): Boolean {
+        val token = SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken ?: return false
+        if (!hasVerifiedMfaFactor()) return false
+        val payload = token.split(".").getOrNull(1) ?: return false
+        val decoded = runCatching { String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)) }.getOrDefault("")
+        return runCatching { JSONObject(decoded).optString("aal") != "aal2" }.getOrDefault(false)
+    }
+
+    suspend fun verifyMfaChallenge(code: String): Boolean {
+        val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+        val factor = factors.firstOrNull { it.factorType == FactorType.TOTP } ?: return false
+        val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factor.id)
+        SupabaseProvider.client.auth.mfa.verifyChallenge(
             factorId = factor.id,
             challengeId = challenge.id,
             code = code
         )
+        return true
     }
 
-    private fun syntheticEmail(username: String) = "${username.lowercase()}@users.amz.chat"
+    suspend fun disableMfaFactors() {
+        val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+        factors.forEach { SupabaseProvider.client.auth.mfa.unenroll(factorId = it.id) }
+    }
 
-    @Serializable
-    private data class RegisterRequest(
-        val username: String,
-        @kotlinx.serialization.SerialName("display_name") val displayName: String,
-        val password: String
-    )
 }
