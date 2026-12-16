@@ -86,6 +86,7 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 private fun MessengerRoot() {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
+    val connectionStatus = rememberAmzConnectionStatus()
     val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf<String?>(null) }
     var sessionReady by remember { mutableStateOf(false) }
@@ -186,6 +187,7 @@ private fun MessengerRoot() {
         MessengerHome(
             userId = userId!!,
             profile = profile,
+            connectionStatus = connectionStatus,
             repository = repository,
             auth = auth,
             initialError = error,
@@ -232,7 +234,7 @@ private fun LoginScreen(
                 Text("A", color = Color.White, fontWeight = FontWeight.Black, fontSize = 46.sp)
             }
             Spacer(Modifier.height(16.dp))
-            Text("AMZ Messenger", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
             Spacer(Modifier.height(26.dp))
             Surface(color = Color(0xFF172531), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
