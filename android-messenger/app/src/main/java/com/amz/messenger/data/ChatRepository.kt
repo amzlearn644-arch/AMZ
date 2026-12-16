@@ -768,6 +768,7 @@ class ChatRepository {
         val bytes = if ((mime.startsWith("image/") && mime != "image/gif")) withContext(Dispatchers.Default) { compressImage(originalBytes) } else originalBytes
         val uploadMime = if (mime.startsWith("image/") && mime != "image/gif") "image/jpeg" else mime
         val type = when {
+            mime == "image/gif" -> "gif"
             mime.startsWith("image/") -> "image"
             mime.startsWith("video/") -> "video"
             mime.startsWith("audio/") -> "voice"
