@@ -10,6 +10,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.amz.messenger.data.SupabaseProvider
+import com.amz.messenger.data.AuthRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.mfa.FactorType
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                     scope.launch {
                         runCatching {
                             val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factorId)
-                            SupabaseProvider.client.gotrue.mfa.verifyChallenge(factorId = factorId, challengeId = challenge.id, code = code)
+                            SupabaseProvider.client.auth.mfa.verifyChallenge(factorId = factorId, challengeId = challenge.id, code = code)
                             enabled = true
                             qrSvg = ""
                             code = ""
