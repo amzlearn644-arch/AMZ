@@ -804,6 +804,8 @@ fun MessengerChatScreen(
                                     }
                                     if (sent.isFailure) {
                                         outbox.enqueue(pending)
+                                        replyTo = null
+                                        draftPreferences.edit().remove(draftKey).apply()
                                         pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
                                         onError("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
                                     } else {
