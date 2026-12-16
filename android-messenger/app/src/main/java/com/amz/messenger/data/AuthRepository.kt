@@ -71,7 +71,7 @@ class AuthRepository {
 
     suspend fun requiresMfaChallenge(): Boolean =
         SupabaseProvider.client.auth.mfa.isMfaEnabled &&
-            !SupabaseProvider.client.gotrue.mfa.loggedInUsingMfa
+            !SupabaseProvider.client.auth.mfa.loggedInUsingMfa
 
     suspend fun verifyMfaChallenge(code: String) {
         require(code.matches(Regex("^[0-9]{6}$"))) { "کد باید ۶ رقم باشد." }
