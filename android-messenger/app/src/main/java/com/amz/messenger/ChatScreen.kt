@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,7 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
@@ -64,6 +73,7 @@ fun MessengerChatScreen(
     repository: ChatRepository,
     auth: AuthRepository,
     allConversations: List<ConversationItem>,
+    initialMessageId: String? = null,
     onBack: () -> Unit,
     onError: (String) -> Unit,
     onChanged: () -> Unit
@@ -71,8 +81,8 @@ fun MessengerChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val draftPreferences = remember(context) { context.getSharedPreferences("amz_chat_drafts", android.content.Context.MODE_PRIVATE) }
-    val draftKey = "draft_${item.conversation.id}"
+    val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
+    val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -97,6 +107,7 @@ fun MessengerChatScreen(
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    var showConversationSettings by remember(item.conversation.id) { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -116,7 +127,7 @@ fun MessengerChatScreen(
     suspend fun refresh() {
         val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
-        val shouldFollow = lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0)
+        val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
         messages = latest
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
@@ -128,9 +139,24 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(messages.size, autoScrollToLatest) {
-        if (autoScrollToLatest && messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+        if (autoScrollToLatest && messages.isNotEmpty() && initialMessageId == null) {
+            val dateSeparators = messages.indices.count { index ->
+                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(messages.lastIndex + dateSeparators)
             autoScrollToLatest = false
+        }
+    }
+
+    var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
+    LaunchedEffect(initialMessageId, messages) {
+        val targetIndex = initialMessageId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
+        if (!didJumpToSearchResult && targetIndex >= 0) {
+            val separatorCount = (0..targetIndex).count { index ->
+                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(targetIndex + separatorCount)
+            didJumpToSearchResult = true
         }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -325,6 +351,25 @@ fun MessengerChatScreen(
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
 
+    if (showConversationSettings) {
+        ConversationSettingsDialog(
+            item = item,
+            canEdit = item.myRole == "owner" || item.myRole == "admin",
+            onDismiss = { showConversationSettings = false },
+            onSave = { title, description, slowMode ->
+                scope.launch {
+                    runCatching {
+                        repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                    }.onSuccess {
+                        showConversationSettings = false
+                        onChanged()
+                        onError("تنظیمات گفتگو ذخیره شد.")
+                    }.onFailure { onError(it.message ?: "ذخیره تنظیمات گفتگو ناموفق بود.") }
+                }
+            }
+        )
+    }
+
     if (showPinned) {
         val pinned = messages.filter { it.isPinned }
         AlertDialog(
@@ -447,6 +492,16 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
+                            if (item.conversation.conversationType != "direct") {
+                                DropdownMenuItem(
+                                    text = { Text("اطلاعات و تنظیمات گفتگو") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    onClick = {
+                                        menu = false
+                                        showConversationSettings = true
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
                                 leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
@@ -702,6 +757,132 @@ private fun MessageAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
+private fun messengerPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "${totalSeconds / 60L}:${(totalSeconds % 60L).toString().padStart(2, '0')}"
+}
+
+@Composable
+private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
+    val context = LocalContext.current
+    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    var isPlaying by remember(player) { mutableStateOf(false) }
+    var position by remember(player) { mutableStateOf(0L) }
+    var duration by remember(player) { mutableStateOf(0L) }
+    var playbackError by remember(player) { mutableStateOf(false) }
+    var isSeeking by remember(player) { mutableStateOf(false) }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY || state == Player.STATE_ENDED) {
+                    duration = player.duration.takeIf { it > 0L } ?: 0L
+                    if (state == Player.STATE_ENDED) position = duration
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = true
+                isPlaying = false
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    LaunchedEffect(player, isPlaying, isSeeking) {
+        while (isPlaying && !isSeeking) {
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = player.duration.takeIf { it > 0L } ?: duration
+            delay(250)
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            enabled = !playbackError,
+            onClick = {
+                if (player.isPlaying) {
+                    player.pause()
+                } else {
+                    if (player.mediaItemCount == 0) {
+                        player.setMediaItem(MediaItem.fromUri(url))
+                        player.prepare()
+                    }
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+                    player.play()
+                }
+            }
+        ) {
+            Icon(
+                if (isPlaying) Icons.Filled.PauseCircleFilled else Icons.Filled.PlayCircleFilled,
+                contentDescription = if (isPlaying) "مکث پیام صوتی" else "پخش پیام صوتی",
+                tint = if (playbackError) MaterialTheme.colorScheme.error else Color(0xFF6ABBEF),
+                modifier = Modifier.size(34.dp)
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(if (playbackError) "پخش این فایل ممکن نیست" else "پیام صوتی", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            if (duration > 0L) {
+                Slider(
+                    value = position.coerceIn(0L, duration).toFloat() / duration.toFloat(),
+                    onValueChange = {
+                        isSeeking = true
+                        position = (it * duration).toLong()
+                    },
+                    onValueChangeFinished = {
+                        player.seekTo(position.coerceIn(0L, duration))
+                        isSeeking = false
+                    },
+                    modifier = Modifier.fillMaxWidth().height(24.dp)
+                )
+            } else {
+                Text(sizeLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                if (duration > 0L) "${messengerPlaybackTime(position)} / ${messengerPlaybackTime(duration)}" else sizeLabel,
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) {
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.prepare()
+        onDispose { player.release() }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        AndroidView(
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    useController = true
+                    this.player = player
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(10.dp))
+        )
+        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+            Icon(Icons.Filled.Close, null)
+            Spacer(Modifier.width(4.dp))
+            Text("بستن ویدئو")
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerMessageBubble(
@@ -718,6 +899,7 @@ private fun MessengerMessageBubble(
     val mine = message.senderId == userId
     val context = LocalContext.current
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
+    var showInlineVideo by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
     }
@@ -747,24 +929,39 @@ private fun MessengerMessageBubble(
                         ) else CircularProgressIndicator(Modifier.size(22.dp))
                         if (message.body != "تصویر") Text(message.body, Modifier.padding(top = 5.dp))
                     }
-                    "video" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) {
-                            Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
-                        }
-                        Column {
-                            Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
-                            Text("برای پخش لمس کن", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "video" -> Column(Modifier.fillMaxWidth()) {
+                        if (showInlineVideo && url != null) {
+                            MessengerInlineVideoPlayer(url!!, onClose = { showInlineVideo = false })
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    enabled = url != null,
+                                    onClick = { showInlineVideo = true }
+                                ) {
+                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                                }
+                                Column {
+                                    Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
+                                    Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
-                    "voice" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) {
-                            Icon(Icons.Filled.PlayCircleFilled, "پخش پیام صوتی", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                    "voice" -> {
+                        if (url != null) {
+                            MessengerInlineAudioPlayer(
+                                url = url!!,
+                                sizeLabel = message.attachmentSize?.let {
+                                    (it / 1024).coerceAtLeast(1).toString().plus(" KB")
+                                } ?: "صوت"
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp))
+                                Spacer(Modifier.width(9.dp))
+                                Text("در حال آماده‌سازی پیام صوتی...", fontSize = 11.sp)
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("پیام صوتی", fontWeight = FontWeight.SemiBold)
-                            Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "صوت", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
                     }
                     "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.InsertDriveFile, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(30.dp))
@@ -953,6 +1150,84 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+    )
+}
+
+@Composable
+private fun ConversationSettingsDialog(
+    item: ConversationItem,
+    canEdit: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Int) -> Unit
+) {
+    var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
+    var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
+    var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
+    val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (item.conversation.conversationType == "channel") "اطلاعات کانال" else "اطلاعات گروه") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نام گفتگو") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(9.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات") },
+                    minLines = 3,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("حالت آهسته", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "فاصلهٔ مجاز بین دو پیام متوالی هر عضو، بر حسب ثانیه. صفر یعنی غیرفعال.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = slowMode,
+                    onValueChange = { slowMode = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ثانیه (۰ تا ۳۶۰۰)") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                if (!canEdit) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) {
+                TextButton(
+                    enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+                ) { Text("ذخیره") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("تمام") }
+            }
+        },
+        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
     )
 }
 
