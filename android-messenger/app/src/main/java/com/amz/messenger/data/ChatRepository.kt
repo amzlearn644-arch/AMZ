@@ -20,7 +20,7 @@ class ChatRepository {
     private val db get() = client.postgrest
 
     suspend fun getProfile(userId: String): Profile =
-        db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
+        db["profile_directory"].select { filter { eq("id", userId) } }.decodeSingle()
 
     suspend fun updateLastSeen(userId: String) {
         db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
@@ -83,7 +83,7 @@ class ChatRepository {
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.isBlank()) return emptyList()
-        return db["profiles"].select {
+        return db["profile_directory"].select {
             filter { ilike("username", "%$clean%") }
             limit(pageSize.coerceIn(1, 50).toLong())
         }.decodeList()
@@ -250,6 +250,13 @@ class ChatRepository {
             set("body", body.trim()); set("edited_at", Instant.now().toString())
         }) { filter { eq("id", messageId) } }
     }
+
+    suspend fun getMessageEditHistory(messageId: String): List<MessageEditHistory> =
+        db["message_edit_history"].select {
+            filter { eq("message_id", messageId) }
+            order("edited_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(30)
+        }.decodeList()
 
     suspend fun deleteMessageForEveryone(messageId: String) {
         db["messages"].update({
