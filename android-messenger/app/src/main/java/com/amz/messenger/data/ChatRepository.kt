@@ -661,7 +661,7 @@ class ChatRepository {
         ).decodeSingle()
     }
 
-    suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String): Story {
+    suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String, audience: String = "everyone", repliesEnabled: Boolean = true): Story {
         var path: String? = null
         var mime: String? = null
         if (uri != null) {
@@ -682,7 +682,7 @@ class ChatRepository {
         }
         require(body.length <= 500) { "متن استوری حداکثر ۵۰۰ نویسه است." }
         require(body.isNotBlank() || path != null) { "متن یا رسانهٔ استوری را انتخاب کن." }
-        return db["stories"].insert(NewStory(userId, body.trim(), path, mime)).decodeSingle()
+        return db["stories"].insert(NewStory(userId, body.trim(), path, mime, audience, emptyList(), repliesEnabled)).decodeSingle()
     }
 
     suspend fun getStoriesFeed(currentUserId: String): List<StoryFeedItem> {
@@ -713,6 +713,22 @@ class ChatRepository {
             StoryFeedItem(story, owner, mediaUrl, story.id in viewed)
         }
     }
+
+    suspend fun replyToStory(storyId: String, body: String) {
+        require(body.trim().length in 1..1000)
+        db["story_replies"].insert(buildJsonObject {
+            put("story_id", storyId)
+            put("body", body.trim())
+            put("sender_id", SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("ورود لازم است."))
+        })
+    }
+
+    suspend fun getStoryReplies(storyId: String): List<StoryReply> =
+        db["story_replies"].select {
+            filter { eq("story_id", storyId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(100)
+        }.decodeList()
 
     suspend fun viewStory(storyId: String, userId: String) {
         runCatching { db["story_views"].insert(buildJsonObject {
