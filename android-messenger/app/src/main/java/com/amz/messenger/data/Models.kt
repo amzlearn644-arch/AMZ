@@ -44,7 +44,8 @@ data class Conversation(
     @SerialName("invite_code") val inviteCode: String? = null,
     @SerialName("invite_expires_at") val inviteExpiresAt: String? = null,
     @SerialName("slow_mode_seconds") val slowModeSeconds: Int = 0,
-    @SerialName("is_verified") val isVerified: Boolean = false
+    @SerialName("is_verified") val isVerified: Boolean = false,
+    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false
 )
 
 data class ConversationItem(
