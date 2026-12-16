@@ -326,7 +326,7 @@ class ChatRepository {
         }.decodeList<MessagePollRow>().firstOrNull() ?: return null
         val options = db["message_poll_options"].select {
             filter { eq("message_id", messageId) }
-            order("position")
+            order("position", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(10)
         }.decodeList<MessagePollOptionRow>()
         val myVotes = db["message_poll_votes"].select {
