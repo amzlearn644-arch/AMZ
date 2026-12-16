@@ -1,7 +1,6 @@
 package com.amz.messenger.data
 
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.mfa.FactorType
 import android.util.Base64
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
