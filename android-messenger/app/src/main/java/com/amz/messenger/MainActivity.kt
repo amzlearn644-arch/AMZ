@@ -28,7 +28,6 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
-import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CoroutineStart
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -96,31 +95,12 @@ private fun MessengerRoot() {
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Wait until Supabase has restored the persisted session before deciding
-    // whether to show the login screen. Reading currentUserOrNull() too early
-    // can return null while auth is still loading from local storage.
+    // Wait for Supabase Auth to finish loading the saved session from device storage.
+    // This prevents the login screen from flashing on every cold app launch.
     LaunchedEffect(auth) {
-        auth.sessionStatus.collect { status ->
-            when (status) {
-                is SessionStatus.Authenticated -> {
-                    userId = auth.currentUserId()
-                    sessionReady = true
-                }
-                SessionStatus.Initializing -> {
-                    sessionReady = false
-                }
-                is SessionStatus.NotAuthenticated -> {
-                    userId = null
-                    sessionReady = true
-                }
-                is SessionStatus.RefreshFailure -> {
-                    // Keep a locally restored session usable during a transient
-                    // network error; Supabase will refresh it when connectivity returns.
-                    userId = auth.currentUserId()
-                    sessionReady = true
-                }
-            }
-        }
+        runCatching { auth.awaitSessionInitialization() }
+        userId = auth.currentUserId()
+        sessionReady = true
     }
 
     LaunchedEffect(userId) {
