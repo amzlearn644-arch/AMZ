@@ -378,6 +378,14 @@ class ChatRepository {
         }).decodeAs<String>()
     }
 
+    suspend fun getNotificationPreferences(userId: String): NotificationPreferences =
+        db["push_notification_preferences"].select { filter { eq("user_id", userId) } }
+            .decodeList<NotificationPreferences>().firstOrNull() ?: NotificationPreferences(userId)
+
+    suspend fun saveNotificationPreferences(preferences: NotificationPreferences) {
+        db["push_notification_preferences"].upsert(preferences)
+    }
+
     suspend fun getMyDevices(): List<DeviceRegistration> =
         client.postgrest.rpc("list_my_devices").decodeList()
 
