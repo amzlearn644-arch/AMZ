@@ -334,6 +334,26 @@ class ChatRepository {
         }
     }
 
+    suspend fun scheduleText(
+        conversationId: String,
+        body: String,
+        sendAt: String,
+        replyTo: String? = null,
+        expiresInSeconds: Long? = null,
+        scheduledId: String = UUID.randomUUID().toString()
+    ): String {
+        require(body.trim().isNotEmpty() && body.length <= 10000)
+        return client.postgrest.rpc("schedule_message", buildJsonObject {
+            put("p_id", scheduledId)
+            put("p_conversation_id", conversationId)
+            put("p_body", body.trim())
+            put("p_send_at", sendAt)
+            if (replyTo == null) put("p_reply_to", kotlinx.serialization.json.JsonNull) else put("p_reply_to", replyTo)
+            if (expiresInSeconds == null) put("p_expires_in_seconds", kotlinx.serialization.json.JsonNull)
+            else put("p_expires_in_seconds", expiresInSeconds)
+        }).decodeAs<String>()
+    }
+
     suspend fun createMessagePoll(
         conversationId: String,
         question: String,
