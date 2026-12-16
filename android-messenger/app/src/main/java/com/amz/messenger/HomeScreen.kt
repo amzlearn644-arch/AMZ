@@ -823,7 +823,11 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
     val scope = rememberCoroutineScope()
     var replyText by remember(story.story.id) { mutableStateOf("") }
     var sendingReply by remember { mutableStateOf(false) }
-    LaunchedEffect(story.story.id) { if (story.owner.id != userId) repo.viewStory(story.story.id, userId) }
+    var storyReplies by remember(story.story.id) { mutableStateOf<List<StoryReply>>(emptyList()) }
+    LaunchedEffect(story.story.id) {
+        if (story.owner.id != userId) repo.viewStory(story.story.id, userId)
+        else storyReplies = runCatching { repo.getStoryReplies(story.story.id) }.getOrDefault(emptyList())
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -844,6 +848,11 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
                     }) { Icon(Icons.Filled.PlayArrow, null); Text("پخش ویدئو") }
                 }
                 if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(story.story.body) }
+                if (story.owner.id == userId && storyReplies.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("پاسخ‌ها", style = MaterialTheme.typography.titleSmall)
+                    storyReplies.forEach { reply -> Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                }
                 if (story.owner.id != userId && story.story.repliesEnabled) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(replyText, { replyText = it.take(1000) }, modifier = Modifier.fillMaxWidth(), label = { Text("پاسخ به استوری") }, singleLine = true)
