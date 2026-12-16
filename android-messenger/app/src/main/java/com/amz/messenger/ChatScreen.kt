@@ -424,7 +424,27 @@ fun MessengerChatScreen(
                     }
                 }, enabled = !busy && messageText.isNotBlank()) { Text("زمان‌بندی") }
             },
-            dismissButton = { TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") } }
+            dismissButton = {
+                Row {
+                    if (item.conversation.conversationType == "direct") TextButton(enabled = !busy && messageText.isNotBlank(), onClick = {
+                        val body = messageText
+                        scope.launch {
+                            busy = true
+                            runCatching { repository.scheduleWhenOnline(item.conversation.id, body, replyTo?.id, messageTtlSeconds.takeIf { it > 0L }) }
+                                .onSuccess {
+                                    messageText = ""
+                                    replyTo = null
+                                    draftPreferences.edit().remove(draftKey).apply()
+                                    showScheduleDialog = false
+                                    onError("پیام هنگام آنلاین‌شدن مخاطب ارسال می‌شود.")
+                                }
+                                .onFailure { onError(it.message ?: "ثبت ارسال هنگام آنلاین‌شدن ناموفق بود.") }
+                            busy = false
+                        }
+                    }) { Text("هنگام آنلاین‌شدن") }
+                    TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") }
+                }
+            }
         )
     }
 
