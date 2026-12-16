@@ -7,12 +7,13 @@ import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
+import java.time.Instant
 import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 
 class ChatRepository {
     private val client = SupabaseProvider.client
@@ -22,193 +23,244 @@ class ChatRepository {
         db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
 
     suspend fun updateLastSeen(userId: String) {
+        db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
+            filter { eq("id", userId) }
+        }
+    }
+
+    suspend fun updateProfile(userId: String, displayName: String, bio: String, visibility: String) {
+        require(displayName.trim().length in 2..40) { "نام نمایشی باید بین ۲ تا ۴۰ نویسه باشد." }
+        require(bio.length <= 160) { "دربارهٔ من حداکثر ۱۶۰ نویسه است." }
+        require(visibility in setOf("everyone", "contacts", "nobody"))
         db["profiles"].update({
-            set("last_seen_at", java.time.Instant.now().toString())
+            set("display_name", displayName.trim())
+            set("bio", bio.trim())
+            set("last_seen_visibility", visibility)
         }) { filter { eq("id", userId) } }
     }
 
-    suspend fun searchUsers(query: String): List<Profile> {
-        if (query.isBlank()) return emptyList()
+    suspend fun updateAvatar(userId: String, uri: Uri, context: Context): String {
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
+            "فرمت تصویر پروفایل پشتیبانی نمی‌شود."
+        }
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("تصویر قابل خواندن نیست.")
+        }
+        require(bytes.size <= 5 * 1024 * 1024) { "حداکثر حجم تصویر پروفایل ۵ مگابایت است." }
+        val ext = when (mime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/avif" -> "avif"
+            else -> "jpg"
+        }
+        val path = "$userId/${UUID.randomUUID()}.$ext"
+        client.storage.from("amz-avatars").upload(path, bytes)
+        val publicUrl = "${com.amz.messenger.BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/$path"
+        db["profiles"].update({ set("avatar_url", publicUrl) }) { filter { eq("id", userId) } }
+        return publicUrl
+    }
+
+    suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
+        val clean = query.trim().removePrefix("@")
+        if (clean.isBlank()) return emptyList()
         return db["profiles"].select {
-            filter { ilike("username", "%${query.trim()}%") }
-            limit(30)
+            filter { ilike("username", "%$clean%") }
+            limit(pageSize.coerceIn(1, 50).toLong())
         }.decodeList()
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
-        val memberships: List<MemberRow> = db["conversation_members"].select {
+        val memberships = db["conversation_members"].select {
             filter { eq("user_id", userId) }
-        }.decodeList()
-        val rows = memberships.filter { includeArchived || !it.isArchived }
+        }.decodeList<MemberRow>()
         val items = mutableListOf<ConversationItem>()
-        for (member in rows) {
+        for (member in memberships.filter { includeArchived || !it.isArchived }) {
             val conversation = runCatching {
-                db["conversations"].select {
-                    filter { eq("id", member.conversationId) }
-                }.decodeSingle<Conversation>()
+                db["conversations"].select { filter { eq("id", member.conversationId) } }
+                    .decodeSingle<Conversation>()
             }.getOrNull() ?: continue
 
-            val title = if (conversation.conversationType == "direct") {
-                val peer = db["conversation_members"].select {
-                    filter { eq("conversation_id", conversation.id) }
-                }.decodeList<MemberRow>().firstOrNull { it.userId != userId }
-                val profile = peer?.let { runCatching { getProfile(it.userId) }.getOrNull() }
-                profile?.displayName ?: profile?.username?.let { "@$it" } ?: "گفتگوی خصوصی"
-            } else {
-                conversation.title ?: "گروه"
+            val members = runCatching {
+                db["conversation_members"].select { filter { eq("conversation_id", conversation.id) } }
+                    .decodeList<MemberRow>()
+            }.getOrDefault(emptyList())
+            val peer = members.firstOrNull { it.userId != userId }
+            val profile = peer?.let { runCatching { getProfile(it.userId) }.getOrNull() }
+            val title = when (conversation.conversationType) {
+                "direct" -> profile?.displayName ?: profile?.username?.let { "@$it" } ?: "گفتگوی خصوصی"
+                "channel" -> conversation.title ?: "کانال"
+                else -> conversation.title ?: "گروه"
             }
+            val lastMessage = runCatching {
+                db["messages"].select {
+                    filter { eq("conversation_id", conversation.id) }
+                    order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                    limit(1)
+                }.decodeList<ChatMessage>().firstOrNull()
+            }.getOrNull()
+            val unread = runCatching {
+                db["messages"].select {
+                    filter {
+                        eq("conversation_id", conversation.id)
+                        neq("sender_id", userId)
+                        if (member.lastReadAt != null) gt("created_at", member.lastReadAt)
+                    }
+                    limit(100)
+                }.decodeList<ChatMessage>().size
+            }.getOrDefault(0)
             val subtitle = when (conversation.conversationType) {
-                "channel" -> "کانال"
-                "group" -> "گروه"
+                "channel" -> "کانال عمومی"
+                "group" -> "گروه • ${members.size} عضو"
                 else -> "گفتگوی خصوصی"
             }
-            items += ConversationItem(conversation, title, subtitle, member.isArchived, member.isMuted)
+            items += ConversationItem(
+                conversation = conversation,
+                title = title,
+                subtitle = subtitle,
+                avatarUrl = profile?.avatarUrl,
+                lastMessage = lastMessage,
+                unreadCount = unread,
+                archived = member.isArchived,
+                muted = member.isMuted,
+                myRole = member.role,
+                peerId = peer?.userId
+            )
         }
-        return items.sortedByDescending { it.conversation.createdAt }
+        return items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
     }
 
-    suspend fun getMessages(conversationId: String): List<ChatMessage> =
-        db["messages"].select {
+    suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
+        val deletedForMe = runCatching {
+            db["message_deletions"].select {
+                filter { eq("user_id", userId) }
+                limit(500)
+            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        }.getOrDefault(emptySet())
+        return db["messages"].select {
             filter { eq("conversation_id", conversationId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(150)
-        }.decodeList<ChatMessage>().reversed()
+            limit(pageSize.coerceIn(1, 500).toLong())
+        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+    }
+
+    suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
+        db["messages"].select {
+            filter { eq("conversation_id", conversationId); eq("is_pinned", true) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(30)
+        }.decodeList()
 
     suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
             putJsonArray("p_member_ids") { add(peerId) }
             put("p_is_group", false)
-            put("p_title", JsonNull)
+            put("p_title", kotlinx.serialization.json.JsonNull)
         }
-        return db.rpc("create_conversation", params).decodeAs<String>()
+        return client.postgrest.rpc("create_conversation", params).decodeAs<String>()
     }
 
     suspend fun createGroup(title: String, memberIds: List<String>): String {
+        val ids = memberIds.distinct().take(99)
         val params = buildJsonObject {
-            putJsonArray("p_member_ids") { memberIds.forEach { add(it) } }
+            putJsonArray("p_member_ids") { ids.forEach { add(it) } }
             put("p_is_group", true)
-            put("p_title", title)
+            put("p_title", title.trim())
         }
-        return db.rpc("create_conversation", params).decodeAs<String>()
+        return client.postgrest.rpc("create_conversation", params).decodeAs<String>()
     }
 
     suspend fun createChannel(title: String, description: String): String {
         val params = buildJsonObject {
-            put("p_title", title)
-            put("p_description", description)
+            put("p_title", title.trim())
+            put("p_description", description.trim())
             put("p_is_public", true)
         }
-        return db.rpc("create_channel", params).decodeAs<String>()
+        return client.postgrest.rpc("create_channel", params).decodeAs<String>()
     }
 
-    suspend fun sendText(conversationId: String, senderId: String, body: String, replyTo: String? = null) {
-        db["messages"].insert(NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo))
+    suspend fun joinPublicChannel(conversationId: String, userId: String) {
+        db["conversation_members"].insert(buildJsonObject {
+            put("conversation_id", conversationId); put("user_id", userId); put("role", "member")
+        })
+    }
+
+    suspend fun createInvite(conversationId: String, expiresInHours: Int = 168, maxUses: Int? = null): String {
+        val params = buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_expires_in_hours", expiresInHours.coerceIn(1, 8760))
+            if (maxUses == null) put("p_max_uses", kotlinx.serialization.json.JsonNull)
+            else put("p_max_uses", maxUses.coerceIn(1, 10000))
+        }
+        return client.postgrest.rpc("create_conversation_invite", params).decodeAs<String>()
+    }
+
+    suspend fun joinByInvite(code: String): String =
+        client.postgrest.rpc("join_conversation_by_invite", buildJsonObject {
+            put("p_invite_code", code.trim())
+        }).decodeAs<String>()
+
+    suspend fun manageMember(conversationId: String, userId: String, action: String, role: String = "member") {
+        client.postgrest.rpc("manage_conversation_member", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_user_id", userId)
+            put("p_action", action)
+            put("p_role", role)
+        })
+    }
+
+    suspend fun getMembers(conversationId: String): List<Pair<Profile, MemberRow>> {
+        val members = db["conversation_members"].select {
+            filter { eq("conversation_id", conversationId) }
+        }.decodeList<MemberRow>()
+        return members.mapNotNull { m -> runCatching { getProfile(m.userId) }.getOrNull()?.let { it to m } }
+    }
+
+    suspend fun sendText(conversationId: String, senderId: String, body: String, replyTo: String? = null, forwardedFrom: String? = null) {
+        require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
+        require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
+        db["messages"].insert(NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom))
     }
 
     suspend fun editMessage(messageId: String, body: String) {
+        require(body.trim().isNotEmpty() && body.length <= 10000)
         db["messages"].update({
-            set("body", body)
-            set("edited_at", java.time.Instant.now().toString())
+            set("body", body.trim()); set("edited_at", Instant.now().toString())
         }) { filter { eq("id", messageId) } }
     }
 
-    suspend fun deleteMessage(messageId: String) {
+    suspend fun deleteMessageForEveryone(messageId: String) {
         db["messages"].update({
             set("body", "این پیام حذف شد")
-            set("deleted_at", java.time.Instant.now().toString())
+            set("deleted_at", Instant.now().toString())
         }) { filter { eq("id", messageId) } }
+    }
+
+    suspend fun deleteMessageForMe(messageId: String) {
+        client.postgrest.rpc("delete_message_for_me", buildJsonObject { put("p_message_id", messageId) })
+    }
+
+    suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
+        db["messages"].insert(NewMessage(
+            conversationId = targetConversationId, senderId = senderId,
+            body = message.body, messageType = message.messageType,
+            attachmentPath = message.attachmentPath, attachmentName = message.attachmentName,
+            attachmentMime = message.attachmentMime, attachmentSize = message.attachmentSize,
+            forwardedFrom = message.id
+        ))
+    }
+
+    suspend fun pinMessage(messageId: String, pinned: Boolean) {
+        client.postgrest.rpc("toggle_message_pin", buildJsonObject {
+            put("p_message_id", messageId); put("p_pinned", pinned)
+        })
     }
 
     suspend fun saveMessage(userId: String, messageId: String) {
         db["saved_messages"].insert(buildJsonObject {
-            put("user_id", userId)
-            put("message_id", messageId)
+            put("user_id", userId); put("message_id", messageId)
         })
-    }
-
-    suspend fun react(messageId: String, userId: String, emoji: String) {
-        db["message_reactions"].insert(buildJsonObject {
-            put("message_id", messageId)
-            put("user_id", userId)
-            put("emoji", emoji)
-        })
-    }
-
-    suspend fun markRead(conversationId: String, userId: String) {
-        db["conversation_members"].update({
-            set("last_read_at", java.time.Instant.now().toString())
-        }) {
-            filter {
-                eq("conversation_id", conversationId)
-                eq("user_id", userId)
-            }
-        }
-    }
-
-    suspend fun setConversationPreference(
-        conversationId: String,
-        userId: String,
-        archived: Boolean? = null,
-        muted: Boolean? = null
-    ) {
-        db["conversation_members"].update({
-            if (archived != null) set("is_archived", archived)
-            if (muted != null) set("is_muted", muted)
-        }) {
-            filter {
-                eq("conversation_id", conversationId)
-                eq("user_id", userId)
-            }
-        }
-    }
-
-    suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> =
-        db["messages"].select {
-            filter {
-                eq("conversation_id", conversationId)
-                ilike("body", "%${query.trim()}%")
-            }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(50)
-        }.decodeList()
-
-    suspend fun uploadFile(context: Context, uri: Uri, conversationId: String, userId: String) {
-        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
-        val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
-        val extension = name.substringAfterLast('.', "").lowercase()
-        val bytes = withContext(Dispatchers.IO) {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("فایل قابل خواندن نیست.")
-        }
-        val blockedExtensions = setOf(
-            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff",
-            "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "mpeg", "mpg"
-        )
-        val imageSignature =
-            (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) ||
-            (bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))) ||
-            (bytes.size >= 6 && (bytes.copyOfRange(0, 6).decodeToString() == "GIF87a" || bytes.copyOfRange(0, 6).decodeToString() == "GIF89a")) ||
-            (bytes.size >= 12 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF" && bytes.copyOfRange(8, 12).decodeToString() == "WEBP")
-        val mediaTypeBlocked = mime.startsWith("image/") || mime.startsWith("video/") ||
-            extension in blockedExtensions || imageSignature
-        require(!mediaTypeBlocked) {
-            "ارسال عکس و ویدئو در این پیام‌رسان غیرفعال است."
-        }
-        require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم فایل ۵۰ مگابایت است." }
-        val path = "$conversationId/$userId/${UUID.randomUUID()}_$name"
-        client.storage.from("amz-chat-files").upload(path, bytes)
-        db["messages"].insert(
-            NewMessage(
-                conversationId = conversationId,
-                senderId = userId,
-                body = "فایل: $name",
-                messageType = if (mime.startsWith("audio/")) "voice" else "file",
-                attachmentPath = path,
-                attachmentName = name,
-                attachmentMime = mime.ifBlank { "application/octet-stream" },
-                attachmentSize = bytes.size.toLong()
-            )
-        )
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
@@ -217,14 +269,205 @@ class ChatRepository {
             order("saved_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
         }.decodeList<SavedMessageRow>()
-        if (saved.isEmpty()) return emptyList()
-        val messages = mutableListOf<ChatMessage>()
-        for (row in saved) {
-            val message = runCatching {
+        return saved.mapNotNull { row ->
+            runCatching {
                 db["messages"].select { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
             }.getOrNull()
-            if (message != null) messages += message
         }
-        return messages
+    }
+
+    suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
+        val existing = runCatching {
+            db["message_reactions"].select {
+                filter { eq("message_id", messageId); eq("user_id", userId); eq("emoji", emoji) }
+                limit(1)
+            }.decodeList<MessageReactionRow>().firstOrNull()
+        }.getOrNull()
+        if (existing != null) {
+            db["message_reactions"].delete {
+                filter { eq("message_id", messageId); eq("user_id", userId); eq("emoji", emoji) }
+            }
+        } else {
+            db["message_reactions"].insert(buildJsonObject {
+                put("message_id", messageId); put("user_id", userId); put("emoji", emoji)
+            })
+        }
+    }
+
+    suspend fun getReactions(messageId: String, userId: String): List<ReactionSummary> {
+        val rows = db["message_reactions"].select {
+            filter { eq("message_id", messageId) }; limit(200)
+        }.decodeList<MessageReactionRow>()
+        return rows.groupBy { it.emoji }.map { (emoji, items) ->
+            ReactionSummary(emoji, items.size, items.any { it.userId == userId })
+        }.sortedByDescending { it.count }
+    }
+
+    suspend fun markRead(conversationId: String, userId: String) {
+        val now = Instant.now().toString()
+        db["conversation_members"].update({ set("last_read_at", now) }) {
+            filter { eq("conversation_id", conversationId); eq("user_id", userId) }
+        }
+        val unread = runCatching {
+            db["messages"].select {
+                filter { eq("conversation_id", conversationId); neq("sender_id", userId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                limit(100)
+            }.decodeList<ChatMessage>()
+        }.getOrDefault(emptyList())
+        unread.forEach { message ->
+            runCatching { db["message_read_receipts"].insert(buildJsonObject {
+                put("message_id", message.id); put("user_id", userId)
+            }) }
+        }
+    }
+
+    suspend fun getReadMessageIds(messageIds: List<String>): Set<String> {
+        if (messageIds.isEmpty()) return emptySet()
+        val rows = db["message_read_receipts"].select {
+            filter { isIn("message_id", messageIds) }; limit(500)
+        }.decodeList<MessageReadReceiptRow>()
+        return rows.map { it.messageId }.toSet()
+    }
+
+    suspend fun setConversationPreference(conversationId: String, userId: String, archived: Boolean? = null, muted: Boolean? = null) {
+        db["conversation_members"].update({
+            if (archived != null) set("is_archived", archived)
+            if (muted != null) set("is_muted", muted)
+        }) { filter { eq("conversation_id", conversationId); eq("user_id", userId) } }
+    }
+
+    suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> {
+        val clean = query.trim()
+        if (clean.isBlank()) return emptyList()
+        return db["messages"].select {
+            filter { eq("conversation_id", conversationId); ilike("body", "%$clean%") }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(50)
+        }.decodeList()
+    }
+
+    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String): ChatMessage {
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+        val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
+        }
+        require(bytes.isNotEmpty()) { "فایل خالی است." }
+        require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم پیوست ۵۰ مگابایت است." }
+        val type = when {
+            mime.startsWith("image/") -> "image"
+            mime.startsWith("video/") -> "video"
+            mime.startsWith("audio/") -> "voice"
+            else -> "file"
+        }
+        val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+        val path = "$conversationId/$userId/${UUID.randomUUID()}.$ext"
+        client.storage.from("amz-chat-files").upload(path, bytes)
+        return db["messages"].insert(NewMessage(
+            conversationId = conversationId, senderId = userId,
+            body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
+            messageType = type, attachmentPath = path, attachmentName = name,
+            attachmentMime = mime, attachmentSize = bytes.size.toLong()
+        )).decodeSingle()
+    }
+
+    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String): ChatMessage {
+        require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
+        client.storage.from("amz-chat-files").upload(path, bytes)
+        return db["messages"].insert(
+            NewMessage(
+                conversationId = conversationId,
+                senderId = userId,
+                body = "پیام صوتی",
+                messageType = "voice",
+                attachmentPath = path,
+                attachmentName = "voice.m4a",
+                attachmentMime = "audio/mp4",
+                attachmentSize = bytes.size.toLong()
+            )
+        ).decodeSingle()
+    }
+
+    suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String): Story {
+        var path: String? = null
+        var mime: String? = null
+        if (uri != null) {
+            mime = context.contentResolver.getType(uri)?.lowercase()
+            require(mime?.startsWith("image/") == true || mime?.startsWith("video/") == true) {
+                "استوری فقط می‌تواند تصویر یا ویدئو باشد."
+            }
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
+            }
+            require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم استوری ۵۰ مگابایت است." }
+            val ext = when (mime) {
+                "image/png" -> "png"; "image/webp" -> "webp"; "video/mp4" -> "mp4"; "video/webm" -> "webm"
+                else -> if (mime?.startsWith("video/") == true) "mov" else "jpg"
+            }
+            path = "$userId/${UUID.randomUUID()}.$ext"
+            client.storage.from("amz-stories").upload(path!!, bytes)
+        }
+        require(body.length <= 500) { "متن استوری حداکثر ۵۰۰ نویسه است." }
+        require(body.isNotBlank() || path != null) { "متن یا رسانهٔ استوری را انتخاب کن." }
+        return db["stories"].insert(NewStory(userId, body.trim(), path, mime)).decodeSingle()
+    }
+
+    suspend fun getStoriesFeed(currentUserId: String): List<StoryFeedItem> {
+        val stories = db["stories"].select {
+            filter { gt("expires_at", Instant.now().toString()) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(100)
+        }.decodeList<Story>()
+        val viewed = runCatching {
+            db["story_views"].select {
+                filter { eq("viewer_id", currentUserId) }; limit(500)
+            }.decodeList<StoryViewRow>().map { it.storyId }.toSet()
+        }.getOrDefault(emptySet())
+        return stories.mapNotNull { story ->
+            val owner = runCatching { getProfile(story.userId) }.getOrNull() ?: return@mapNotNull null
+            val mediaUrl = story.mediaPath?.let { getStoryMediaUrl(it) }
+            StoryFeedItem(story, owner, mediaUrl, story.id in viewed)
+        }
+    }
+
+    suspend fun viewStory(storyId: String, userId: String) {
+        runCatching { db["story_views"].insert(buildJsonObject {
+            put("story_id", storyId); put("viewer_id", userId)
+        }) }
+    }
+
+    suspend fun getStoryMediaUrl(path: String): String =
+        client.storage.from("amz-stories").createSignedUrl(path, 15.minutes)
+
+    suspend fun getAttachmentUrl(path: String): String =
+        client.storage.from("amz-chat-files").createSignedUrl(path, 15.minutes)
+
+    suspend fun blockUser(blockerId: String, blockedId: String) {
+        db["user_blocks"].insert(buildJsonObject {
+            put("blocker_id", blockerId); put("blocked_id", blockedId)
+        })
+    }
+
+    suspend fun unblockUser(blockerId: String, blockedId: String) {
+        db["user_blocks"].delete {
+            filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+        }
+    }
+
+    suspend fun reportUser(reporterId: String, reportedUserId: String?, messageId: String?, reason: String) {
+        require(reason.trim().length in 3..1000)
+        db["user_reports"].insert(buildJsonObject {
+            put("reporter_id", reporterId)
+            if (reportedUserId != null) put("reported_user_id", reportedUserId)
+            if (messageId != null) put("message_id", messageId)
+            put("reason", reason.trim())
+        })
+    }
+
+    suspend fun leaveConversation(conversationId: String, userId: String) {
+        manageMember(conversationId, userId, "leave")
     }
 }
