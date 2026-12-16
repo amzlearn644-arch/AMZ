@@ -24,7 +24,7 @@ import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import kotlinx.coroutines.launch
 
-private object AMZThemeState {
+object AMZThemeState {
     var dark = true
     var setDark: (Boolean) -> Unit = {}
 }
