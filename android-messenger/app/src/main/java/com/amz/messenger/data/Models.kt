@@ -128,17 +128,15 @@ data class MessagePollOptionRow(
     val id: String,
     @SerialName("message_id") val messageId: String,
     @SerialName("option_text") val optionText: String,
-    val position: Int
+    val position: Int,
+    @SerialName("vote_count") val voteCount: Long = 0L
 )
 
 @Serializable
-data class MessagePollStateRow(
-    @SerialName("allow_multiple") val allowMultiple: Boolean,
-    @SerialName("is_closed") val isClosed: Boolean,
+data class MessagePollVoteRow(
+    @SerialName("message_id") val messageId: String,
     @SerialName("option_id") val optionId: String,
-    @SerialName("option_text") val optionText: String,
-    @SerialName("vote_count") val voteCount: Long,
-    @SerialName("my_vote") val myVote: Boolean
+    @SerialName("user_id") val userId: String
 )
 
 data class PollOptionSummary(
