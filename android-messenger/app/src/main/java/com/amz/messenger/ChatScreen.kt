@@ -1435,7 +1435,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
             member = member,
             repository = repo,
             onDismiss = { permissionTarget = null },
-            onSaved = { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members) },
+            onSaved = { scope.launch { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members) } },
             onError = onError
         )
     }
