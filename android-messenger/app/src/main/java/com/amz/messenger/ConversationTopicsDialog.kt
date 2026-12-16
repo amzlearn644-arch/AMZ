@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -16,6 +17,7 @@ fun ConversationTopicsDialog(
     repository: ChatRepository,
     conversationId: String,
     canManage: Boolean,
+    onSelect: (ConversationTopic?) -> Unit,
     onDismiss: () -> Unit,
     onError: (String) -> Unit
 ) {
@@ -42,11 +44,12 @@ fun ConversationTopicsDialog(
         title = { Text("موضوعات گروه") },
         text = {
             Column(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { onSelect(null) }) { Text("نمایش همه پیام‌ها") }
                 if (loading) CircularProgressIndicator()
                 else if (topics.isEmpty()) Text("هنوز موضوعی ساخته نشده است.")
                 LazyColumn(Modifier.heightIn(max = 230.dp)) {
                     items(topics, key = { it.id }) { topic ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable { onSelect(topic) }.padding(vertical = 6.dp)) {
                             Text(topic.iconEmoji + "  " + topic.name, style = MaterialTheme.typography.titleSmall)
                             if (topic.description.isNotBlank()) Text(topic.description, style = MaterialTheme.typography.bodySmall)
                             Row {
