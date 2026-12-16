@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) return Response.json({ error: "Contact lookup temporarily unavailable" }, { status: 503 });
     for (const user of data.users) {
-      if (user.id !== authData.user.id && user.phone && requested.has(normalize(user.phone))) matchedIds.push(user.id);
+      if (user.id !== authData.user.id && user.phone && user.phone_confirmed_at && requested.has(normalize(user.phone))) matchedIds.push(user.id);
     }
     if (data.users.length < 1000) break;
   }
