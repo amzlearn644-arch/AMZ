@@ -188,3 +188,11 @@ data class ProfileUpdate(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("last_seen_visibility") val lastSeenVisibility: String = "contacts"
 )
+
+
+@Serializable
+data class MessageReadReceiptRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("read_at") val readAt: String = ""
+)
