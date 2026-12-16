@@ -24,7 +24,8 @@ class OutgoingMessageWorker(
                 message.body,
                 message.replyTo,
                 ttlSeconds = message.ttlSeconds,
-                clientMessageId = message.clientMessageId
+                clientMessageId = message.clientMessageId,
+                silent = message.silent
             )
             outbox.remove(message.clientMessageId)
             Result.success()
