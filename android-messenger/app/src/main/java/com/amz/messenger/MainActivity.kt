@@ -106,14 +106,14 @@ private fun MessengerRoot() {
                     userId = auth.currentUserId()
                     sessionReady = true
                 }
-                SessionStatus.LoadingFromStorage -> {
+                SessionStatus.Initializing -> {
                     sessionReady = false
                 }
-                SessionStatus.NotAuthenticated -> {
+                is SessionStatus.NotAuthenticated -> {
                     userId = null
                     sessionReady = true
                 }
-                SessionStatus.NetworkError -> {
+                is SessionStatus.RefreshFailure -> {
                     // Keep a locally restored session usable during a transient
                     // network error; Supabase will refresh it when connectivity returns.
                     userId = auth.currentUserId()
