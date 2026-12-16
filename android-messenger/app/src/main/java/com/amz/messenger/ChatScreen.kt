@@ -135,6 +135,7 @@ fun MessengerChatScreen(
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
     var readIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var emojiVisible by remember { mutableStateOf(false) }
+    var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
@@ -455,6 +456,18 @@ fun MessengerChatScreen(
             }
         )
     }
+
+    if (showStickerPicker) StickerPickerDialog(
+        onSelect = { sticker ->
+            showStickerPicker = false
+            scope.launch {
+                runCatching { repository.sendSticker(item.conversation.id, userId, sticker) }
+                    .onSuccess { refresh(); onChanged() }
+                    .onFailure { onError(it.message ?: "ارسال استیکر ناموفق بود.") }
+            }
+        },
+        onDismiss = { showStickerPicker = false }
+    )
 
     if (showCreatePollDialog) {
         CreatePollDialog(
@@ -812,6 +825,7 @@ fun MessengerChatScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
+                    IconButton(onClick = { showStickerPicker = true }) { Icon(Icons.Filled.Stars, "استیکر", tint = Color(0xFF6ABBEF)) }
                     IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.AttachFile, "پیوست") }
                     IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Filled.Image, "تصویر") }
                     OutlinedTextField(
@@ -1232,6 +1246,7 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
+                    "sticker" -> Text(message.body, fontSize = 46.sp)
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
