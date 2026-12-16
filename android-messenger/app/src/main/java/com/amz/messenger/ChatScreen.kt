@@ -86,6 +86,8 @@ fun MessengerChatScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
+    val outbox = remember(context) { OutgoingOutbox(context) }
+    var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
@@ -197,6 +199,34 @@ fun MessengerChatScreen(
     LaunchedEffect(messageText, item.conversation.id) {
         delay(300)
         draftPreferences.edit().putString(draftKey, messageText).apply()
+    }
+
+    // Retry persisted outgoing messages while this chat is active. Each retry
+    // uses the original UUID, so a lost response cannot create duplicate rows.
+    LaunchedEffect(item.conversation.id, userId) {
+        while (isActive) {
+            val queued = outbox.pendingFor(item.conversation.id)
+            pendingOutboxCount = queued.size
+            for (pending in queued) {
+                val sent = runCatching {
+                    repository.sendText(
+                        pending.conversationId,
+                        pending.senderId,
+                        pending.body,
+                        pending.replyTo,
+                        ttlSeconds = pending.ttlSeconds,
+                        clientMessageId = pending.clientMessageId
+                    )
+                }.isSuccess
+                if (sent) {
+                    outbox.remove(pending.clientMessageId)
+                    refresh()
+                    onChanged()
+                }
+            }
+            pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
+            delay(5_000)
+        }
     }
 
     LaunchedEffect(messageText) {
@@ -619,6 +649,7 @@ fun MessengerChatScreen(
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 7.dp, vertical = 6.dp)) {
+                if (pendingOutboxCount > 0) Text("در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار", modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                 if (replyTo != null) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -694,20 +725,32 @@ fun MessengerChatScreen(
                             enabled = !busy,
                             onClick = {
                                 val text = messageText
+                                val pending = PendingOutgoingMessage(
+                                    clientMessageId = UUID.randomUUID().toString(),
+                                    conversationId = item.conversation.id,
+                                    senderId = userId,
+                                    body = text,
+                                    replyTo = replyTo?.id,
+                                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
+                                )
                                 messageText = ""
                                 busy = true
                                 scope.launch {
                                     val sent = runCatching {
                                         repository.sendText(
-                                            item.conversation.id,
-                                            userId,
-                                            text,
-                                            replyTo?.id,
-                                            ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
+                                            pending.conversationId,
+                                            pending.senderId,
+                                            pending.body,
+                                            pending.replyTo,
+                                            ttlSeconds = pending.ttlSeconds,
+                                            clientMessageId = pending.clientMessageId
                                         )
                                     }
-                                    sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
-                                    if (sent.isSuccess) {
+                                    if (sent.isFailure) {
+                                        outbox.enqueue(pending)
+                                        pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
+                                        onError("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
+                                    } else {
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
                                         refresh()
