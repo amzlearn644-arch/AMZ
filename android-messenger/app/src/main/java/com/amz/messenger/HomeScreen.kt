@@ -68,6 +68,7 @@ fun MessengerHome(
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
+    var showJoinInvite by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
@@ -172,6 +173,11 @@ fun MessengerHome(
                     icon = Icons.Filled.Campaign, label = "کانال جدید",
                     selected = false,
                     onClick = { showNewChannel = true; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Link, label = "پیوستن با لینک دعوت",
+                    selected = false,
+                    onClick = { showJoinInvite = true; scope.launch { drawer.close() } }
                 )
                 DrawerButton(
                     icon = Icons.Filled.Archive, label = "بایگانی",
@@ -296,6 +302,8 @@ fun MessengerHome(
             }
         }
     }
+
+    if (showJoinInvite) InviteJoinDialog(repository, { showJoinInvite = false }, { reload() }, onError)
 
     if (showCustomFolders) CustomFoldersDialog(userId, repository, { showCustomFolders = false }, { reload() }, onError)
 
