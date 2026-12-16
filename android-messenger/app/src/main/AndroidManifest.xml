@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="AMZ Messenger"
+        android:label="AMZ"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
