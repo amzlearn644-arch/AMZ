@@ -252,6 +252,27 @@ class ChatRepository {
         })
     }
 
+    suspend fun requestJoinByInvite(code: String): String? =
+        client.postgrest.rpc("request_conversation_join", buildJsonObject {
+            put("p_invite_code", code.trim().substringAfterLast('/'))
+        }).decodeAs<String?>()
+
+    suspend fun getPendingJoinRequests(conversationId: String): List<ConversationJoinRequest> =
+        client.postgrest.rpc("get_pending_join_requests", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeList()
+
+    suspend fun reviewJoinRequest(requestId: String, approve: Boolean): Boolean =
+        client.postgrest.rpc("review_conversation_join_request", buildJsonObject {
+            put("p_request_id", requestId)
+            put("p_approve", approve)
+        }).decodeAs<Boolean>()
+
+    suspend fun getProfilesByIds(userIds: List<String>): List<Profile> {
+        if (userIds.isEmpty()) return emptyList()
+        return db["profiles"].select { filter { isIn("id", userIds.distinct()) }; limit(userIds.size.toLong()) }.decodeList()
+    }
+
     suspend fun setInviteApproval(conversationId: String, enabled: Boolean) {
         client.postgrest.rpc("set_conversation_invite_approval", buildJsonObject {
             put("p_conversation_id", conversationId)
