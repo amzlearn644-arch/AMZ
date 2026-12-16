@@ -18,9 +18,10 @@ Deno.serve(async (req) => {
   if (!message_id) return new Response("message_id required", { status: 400, headers: cors });
 
   const { data: message, error: messageError } = await admin.from("messages")
-    .select("id,conversation_id,sender_id,body,message_type").eq("id", message_id).maybeSingle();
+    .select("id,conversation_id,sender_id,body,message_type,is_silent").eq("id", message_id).maybeSingle();
   if (messageError || !message || message.sender_id !== userData.user.id) return new Response("Not found", { status: 404, headers: cors });
 
+  if (message.is_silent) return Response.json({ sent: 0, silent: true }, { headers: cors });
   const { data: members } = await admin.from("conversation_members").select("user_id")
     .eq("conversation_id", message.conversation_id).neq("user_id", message.sender_id);
   const recipientIds = (members ?? []).map((m) => m.user_id);
