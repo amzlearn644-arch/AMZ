@@ -37,6 +37,7 @@ fun rememberAmzConnectionStatus(): String {
     var status by remember { mutableStateOf("Connecting…") }
     val checking = remember { AtomicBoolean(false) }
     var hadWorkingBackend by remember { mutableStateOf(false) }
+    var recoveringConnection by remember { mutableStateOf(false) }
 
     fun hasValidatedInternet(): Boolean {
         val network = connectivity.activeNetwork ?: return false
@@ -49,10 +50,11 @@ fun rememberAmzConnectionStatus(): String {
         if (!hasValidatedInternet()) {
             status = "فاقد اینترنت"
             hadWorkingBackend = false
+            recoveringConnection = true
             return
         }
         if (!checking.compareAndSet(false, true)) return
-        status = if (hadWorkingBackend) "Updating…" else "Connecting…"
+        status = if (hadWorkingBackend || recoveringConnection) "Updating…" else "Connecting…"
         scope.launch {
             val reachable = withContext(Dispatchers.IO) {
                 runCatching {
@@ -71,6 +73,7 @@ fun rememberAmzConnectionStatus(): String {
             }
             status = if (reachable) "AMZ" else "Connecting…"
             hadWorkingBackend = reachable
+            recoveringConnection = false
             checking.set(false)
         }
     }
