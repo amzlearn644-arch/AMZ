@@ -228,6 +228,20 @@ data class PollOptionSummary(
     val votes: Int
 )
 
+@Serializable
+data class PollStateRow(
+    @SerialName("allow_multiple") val allowMultiple: Boolean,
+    @SerialName("is_closed") val isClosed: Boolean,
+    @SerialName("option_id") val optionId: String,
+    @SerialName("option_text") val optionText: String,
+    @SerialName("vote_count") val voteCount: Long,
+    @SerialName("my_vote") val myVote: Boolean,
+    @SerialName("poll_type") val pollType: String,
+    @SerialName("correct_option_id") val correctOptionId: String? = null,
+    val explanation: String = "",
+    @SerialName("hide_results_until_vote") val hideResultsUntilVote: Boolean = false
+)
+
 data class PollUiState(
     val allowMultiple: Boolean,
     val isClosed: Boolean,
