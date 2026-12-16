@@ -489,9 +489,8 @@ class ChatRepository {
             put("p_conversation_id", conversationId)
             put("p_body", body.trim())
             put("p_send_at", sendAt)
-            if (replyTo == null) put("p_reply_to", kotlinx.serialization.json.JsonNull) else put("p_reply_to", replyTo)
-            if (expiresInSeconds == null) put("p_expires_in_seconds", kotlinx.serialization.json.JsonNull)
-            else put("p_expires_in_seconds", expiresInSeconds)
+            if (replyTo != null) put("p_reply_to", replyTo)
+            if (expiresInSeconds != null) put("p_expires_in_seconds", expiresInSeconds)
         }).decodeAs<String>()
     }
 
@@ -576,7 +575,7 @@ class ChatRepository {
             put("p_conversation_id", conversationId)
             put("p_body", body.trim())
             if (replyTo == null) put("p_reply_to", kotlinx.serialization.json.JsonNull) else put("p_reply_to", replyTo)
-            if (expiresInSeconds == null) put("p_expires_in_seconds", kotlinx.serialization.json.JsonNull) else put("p_expires_in_seconds", expiresInSeconds)
+            if (expiresInSeconds != null) put("p_expires_in_seconds", expiresInSeconds)
         }).decodeAs<String>()
 
     suspend fun getScheduledMessages(conversationId: String): List<ScheduledMessage> =
@@ -837,7 +836,7 @@ class ChatRepository {
         }
         val ext = if (mime.startsWith("image/") && mime != "image/gif") "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
-        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true)
+        client.storage.from("amz-chat-files").upload(path, bytes)
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
