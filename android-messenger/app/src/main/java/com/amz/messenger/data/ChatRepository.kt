@@ -173,14 +173,26 @@ class ChatRepository {
         }.decodeList()
 
     suspend fun uploadFile(context: Context, uri: Uri, conversationId: String, userId: String) {
-        val mime = context.contentResolver.getType(uri).orEmpty()
-        require(!mime.startsWith("image/") && !mime.startsWith("video/")) {
-            "ارسال عکس و ویدئو در این پیام‌رسان غیرفعال است."
-        }
+        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
         val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
+        val extension = name.substringAfterLast('.', "").lowercase()
         val bytes = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("فایل قابل خواندن نیست.")
+        }
+        val blockedExtensions = setOf(
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff",
+            "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "mpeg", "mpg"
+        )
+        val imageSignature =
+            (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) ||
+            (bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))) ||
+            (bytes.size >= 6 && (bytes.copyOfRange(0, 6).decodeToString() == "GIF87a" || bytes.copyOfRange(0, 6).decodeToString() == "GIF89a")) ||
+            (bytes.size >= 12 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF" && bytes.copyOfRange(8, 12).decodeToString() == "WEBP")
+        val mediaTypeBlocked = mime.startsWith("image/") || mime.startsWith("video/") ||
+            extension in blockedExtensions || imageSignature
+        require(!mediaTypeBlocked) {
+            "ارسال عکس و ویدئو در این پیام‌رسان غیرفعال است."
         }
         require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم فایل ۵۰ مگابایت است." }
         val path = "$conversationId/$userId/${UUID.randomUUID()}_$name"
