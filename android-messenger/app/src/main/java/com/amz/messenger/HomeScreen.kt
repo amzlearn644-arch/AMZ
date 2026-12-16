@@ -170,7 +170,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.2.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ Messenger • 0.3.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
