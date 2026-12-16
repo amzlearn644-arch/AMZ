@@ -5,7 +5,7 @@ CREATE POLICY "Active stories respect audience and blocks" ON public.stories FOR
  AND (user_id=(SELECT auth.uid()) OR audience='everyone'
  OR (audience='selected' AND (SELECT auth.uid())=ANY(allowed_user_ids))
  OR (audience='contacts' AND EXISTS(SELECT 1 FROM public.conversation_members a JOIN public.conversation_members b ON a.conversation_id=b.conversation_id WHERE a.user_id=stories.user_id AND b.user_id=(SELECT auth.uid()) AND a.user_id<>b.user_id))
- OR (audience='close_friends' AND EXISTS(SELECT 1 FROM public.story_close_friends cf WHERE cf.owner_id=stories.user_id AND cf.friend_id=(SELECT auth.uid()))));
+ OR (audience='close_friends' AND EXISTS(SELECT 1 FROM public.story_close_friends cf WHERE cf.owner_id=stories.user_id AND cf.friend_id=(SELECT auth.uid())));
 
 DROP POLICY IF EXISTS "Users can read active story media" ON storage.objects;
 CREATE POLICY "Users can read active story media respecting audience" ON storage.objects FOR SELECT TO authenticated
