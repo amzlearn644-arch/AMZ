@@ -87,6 +87,7 @@ fun MessengerChatScreen(
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
+    val encryptedMessageCache = remember(context) { EncryptedMessageCache(context) }
     var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
@@ -140,7 +141,8 @@ fun MessengerChatScreen(
     }
 
     suspend fun refresh() = refreshMutex.withLock {
-        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return@withLock
+        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrElse { val cached = encryptedMessageCache.read(item.conversation.id); if (cached.isNotEmpty()) messages = cached; return@withLock }
+        encryptedMessageCache.write(item.conversation.id, latest)
         runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
             .onSuccess { replyPreviews = it }
         val refreshedPolls = mutableMapOf<String, PollUiState>()
