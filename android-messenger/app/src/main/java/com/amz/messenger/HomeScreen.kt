@@ -107,19 +107,59 @@ fun MessengerHome(
         drawerState = drawer,
         drawerContent = {
             ModalDrawerSheet {
-                MessengerDrawerHeader(profile) { showProfile = true; scope.launch { drawer.close() } })
+                MessengerDrawerHeader(profile, onClick = {
+                    showProfile = true
+                    scope.launch { drawer.close() }
+                })
                 HorizontalDivider()
-                DrawerButton(Icons.Filled.Chat, "گفتگوها", tab == MessengerTab.CHATS, onClick = { tab = MessengerTab.CHATS; folder = MessengerFolder.ALL; scope.launch { drawer.close() } }
-                DrawerButton(Icons.Filled.PeopleAlt, "مخاطبین", tab == MessengerTab.CONTACTS, onClick = { tab = MessengerTab.CONTACTS; scope.launch { drawer.close() } }
-                DrawerButton(Icons.Filled.Bookmark, "پیام‌های ذخیره‌شده", tab == MessengerTab.SAVED, onClick = { tab = MessengerTab.SAVED; scope.launch { drawer.close() } }
-                DrawerButton(Icons.Filled.Settings, "تنظیمات", tab == MessengerTab.SETTINGS, onClick = { tab = MessengerTab.SETTINGS; scope.launch { drawer.close() } }
+                DrawerButton(
+                    icon = Icons.Filled.Chat, label = "گفتگوها",
+                    selected = tab == MessengerTab.CHATS,
+                    onClick = { tab = MessengerTab.CHATS; folder = MessengerFolder.ALL; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.PeopleAlt, label = "مخاطبین",
+                    selected = tab == MessengerTab.CONTACTS,
+                    onClick = { tab = MessengerTab.CONTACTS; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Bookmark, label = "پیام‌های ذخیره‌شده",
+                    selected = tab == MessengerTab.SAVED,
+                    onClick = { tab = MessengerTab.SAVED; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Settings, label = "تنظیمات",
+                    selected = tab == MessengerTab.SETTINGS,
+                    onClick = { tab = MessengerTab.SETTINGS; scope.launch { drawer.close() } }
+                )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                DrawerButton(Icons.Filled.GroupAdd, "گروه جدید", false, onClick = { showNewChat = true; scope.launch { drawer.close() } }
-                DrawerButton(Icons.Filled.Campaign, "کانال جدید", false, onClick = { showNewChannel = true; scope.launch { drawer.close() } }
-                DrawerButton(Icons.Filled.Archive, "بایگانی", folder == MessengerFolder.ARCHIVED, onClick = { folder = MessengerFolder.ARCHIVED; tab = MessengerTab.CHATS; scope.launch { drawer.close() } }
+                DrawerButton(
+                    icon = Icons.Filled.GroupAdd, label = "گروه جدید",
+                    selected = false,
+                    onClick = { showNewChat = true; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Campaign, label = "کانال جدید",
+                    selected = false,
+                    onClick = { showNewChannel = true; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Archive, label = "بایگانی",
+                    selected = folder == MessengerFolder.ARCHIVED,
+                    onClick = { folder = MessengerFolder.ARCHIVED; tab = MessengerTab.CHATS; scope.launch { drawer.close() } }
+                )
                 Spacer(Modifier.weight(1f))
-                DrawerButton(Icons.Filled.DarkMode, if (AMZAMZThemeState.dark) "حالت روشن" else "حالت تاریک", false, onThemeToggle)
-                DrawerButton(Icons.Filled.Logout, "خروج از حساب", false, tint = MaterialTheme.colorScheme.error, onClick = onSignOut)
+                DrawerButton(
+                    icon = Icons.Filled.DarkMode,
+                    label = if (AMZThemeState.dark) "حالت روشن" else "حالت تاریک",
+                    selected = false,
+                    onClick = onThemeToggle
+                )
+                DrawerButton(
+                    icon = Icons.Filled.Logout, label = "خروج از حساب",
+                    selected = false, tint = MaterialTheme.colorScheme.error,
+                    onClick = onSignOut
+                )
                 Text("AMZ Messenger • 0.2.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
