@@ -98,6 +98,13 @@ data class NewMessage(
 )
 
 @Serializable
+data class ConversationJoinRequest(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
 data class CustomChatFolder(
     val id: String,
     @SerialName("user_id") val userId: String,
