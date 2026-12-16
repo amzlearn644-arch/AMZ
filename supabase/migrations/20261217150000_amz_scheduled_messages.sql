@@ -1,5 +1,6 @@
 -- Server-side scheduled text messages. pg_cron dispatches due rows even when
 -- the sender's phone is offline or the app is closed.
+CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE TABLE IF NOT EXISTS public.scheduled_messages (
   id uuid PRIMARY KEY,
   conversation_id uuid NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
@@ -80,31 +81,29 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE v_count integer := 0;
+DECLARE
+  v_row public.scheduled_messages%ROWTYPE;
+  v_count integer := 0;
 BEGIN
-  WITH due AS (
-    SELECT sm.*
-    FROM public.scheduled_messages sm
-    WHERE sm.send_at <= now()
-      AND sm.sent_at IS NULL
-      AND sm.cancelled_at IS NULL
-    ORDER BY sm.send_at
+  FOR v_row IN
+    SELECT * FROM public.scheduled_messages
+    WHERE send_at <= now() AND sent_at IS NULL AND cancelled_at IS NULL
+    ORDER BY send_at
     FOR UPDATE SKIP LOCKED
     LIMIT 200
-  ), inserted AS (
+  LOOP
     INSERT INTO public.messages(id, conversation_id, sender_id, body, reply_to, expires_at)
-    SELECT d.id, d.conversation_id, d.sender_id, d.body, d.reply_to,
-      CASE WHEN d.expires_in_seconds IS NULL THEN NULL
-           ELSE now() + make_interval(secs => d.expires_in_seconds::double precision) END
-    FROM due d
-    ON CONFLICT (id) DO NOTHING
-    RETURNING id
-  )
-  UPDATE public.scheduled_messages sm
-  SET sent_at = now()
-  FROM due d
-  WHERE sm.id = d.id;
-  GET DIAGNOSTICS v_count = ROW_COUNT;
+    VALUES (
+      v_row.id, v_row.conversation_id, v_row.sender_id, v_row.body, v_row.reply_to,
+      CASE WHEN v_row.expires_in_seconds IS NULL THEN NULL
+           ELSE now() + make_interval(secs => v_row.expires_in_seconds::double precision) END
+    )
+    ON CONFLICT (id) DO NOTHING;
+
+    UPDATE public.scheduled_messages SET sent_at = now()
+    WHERE id = v_row.id AND sent_at IS NULL;
+    v_count := v_count + 1;
+  END LOOP;
   RETURN v_count;
 END;
 $$;
