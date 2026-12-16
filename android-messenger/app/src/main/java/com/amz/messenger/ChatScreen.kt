@@ -78,6 +78,7 @@ fun MessengerChatScreen(
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageText by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -111,9 +112,15 @@ fun MessengerChatScreen(
             lastMarkedIncomingMessageId = newestIncomingId
         }
         readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
-        if (shouldFollow && latest.isNotEmpty()) runCatching { listState.animateScrollToItem(latest.lastIndex) }
+        if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
     }
 
+    LaunchedEffect(messages.size, autoScrollToLatest) {
+        if (autoScrollToLatest && messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+            autoScrollToLatest = false
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
@@ -809,7 +816,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
                 Spacer(Modifier.height(10.dp))
                 Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("@" + profile.username, color = Color(0xFF6ABBEF), fontSize = 13.sp)
+                    Text("@" + profile.username, color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
                     IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
                 }
                 if (!profile.bio.isNullOrBlank()) {
