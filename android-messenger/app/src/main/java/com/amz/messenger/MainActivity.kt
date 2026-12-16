@@ -23,6 +23,11 @@ import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 object AMZThemeState {
     var dark = true
@@ -79,13 +84,24 @@ private fun MessengerRoot() {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     LaunchedEffect(userId) {
-        if (userId != null) {
-            runCatching {
-                profile = repository.getProfile(userId!!)
-                repository.updateLastSeen(userId!!)
-            }.onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+        val currentUserId = userId
+        if (currentUserId != null) {
+            runCatching { profile = repository.getProfile(currentUserId) }
+                .onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
         } else profile = null
+    }
+
+    LaunchedEffect(userId, lifecycleOwner) {
+        val currentUserId = userId ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                runCatching { repository.updateLastSeen(currentUserId) }
+                delay(45_000)
+            }
+        }
     }
 
     if (userId == null) {

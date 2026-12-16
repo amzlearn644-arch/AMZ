@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 private enum class MessengerTab { CHATS, CONTACTS, SAVED, SETTINGS }
 private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("خصوصی"), GROUPS("گروه‌ها"), CHANNELS("کانال‌ها"), ARCHIVED("بایگانی") }
@@ -62,6 +65,7 @@ fun MessengerHome(
     var showNewChannel by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showPrivacySettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -70,13 +74,19 @@ fun MessengerHome(
         scope.launch {
             loading = true
             runCatching {
-                conversations = repository.getConversations(userId, includeArchived = folder == MessengerFolder.ARCHIVED)
+                conversations = repository.getConversations(userId, includeArchived = true)
                 stories = repository.getStoriesFeed(userId)
             }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
             loading = false
         }
     }
-    LaunchedEffect(userId, folder) { reload() }
+    LaunchedEffect(userId, folder) {
+        reload()
+        while (true) {
+            delay(12_000)
+            if (selected == null) reload()
+        }
+    }
 
     if (selected != null) {
         MessengerChatScreen(
@@ -160,7 +170,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.2.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ Messenger • 0.3.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -232,7 +242,7 @@ fun MessengerHome(
                             items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row) { selected = row } }
                         }
                     }
-                    MessengerTab.CONTACTS -> MessengerContacts(repository) { person ->
+                    MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
                         scope.launch {
                             runCatching {
                                 val id = repository.createDirect(person.id)
@@ -243,13 +253,13 @@ fun MessengerHome(
                     MessengerTab.SAVED -> MessengerSaved(userId, repository) { message ->
                         conversations.firstOrNull { it.conversation.id == message.conversationId }?.let { selected = it }
                     }
-                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, onThemeToggle, onSignOut)
+                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, onThemeToggle, onSignOut)
                 }
             }
         }
     }
 
-    if (showNewChat) MessengerNewChat(repository, { showNewChat = false }, { id ->
+    if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
         showNewChat = false
         scope.launch {
             repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
@@ -279,7 +289,15 @@ fun MessengerHome(
 
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
-    if (showSearch) MessengerSearchDialog(repository, { showSearch = false }) { person ->
+    if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
+        profile = profile,
+        repository = repository,
+        userId = userId,
+        onDismiss = { showPrivacySettings = false },
+        onSaved = { onProfileChanged(it); showPrivacySettings = false },
+        onError = onError
+    )
+    if (showSearch) MessengerSearchDialog(repository, conversations, { showSearch = false }) { person ->
         showSearch = false
         scope.launch {
             runCatching {
@@ -406,7 +424,7 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 }
 
 @Composable
-private fun MessengerContacts(repository: ChatRepository, onOpen: (Profile) -> Unit) {
+private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -420,7 +438,9 @@ private fun MessengerContacts(repository: ChatRepository, onOpen: (Profile) -> U
         else LazyColumn {
             items(people, key = { it.id }) { person ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(person) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MessengerAvatar(person.avatarUrl, person.displayName, 45)
+                    val isContact = conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" }
+                    val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && isContact)
+                    MessengerAvatar(if (canShowPhoto) person.avatarUrl else null, person.displayName, 45)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(person.displayName, fontWeight = FontWeight.SemiBold)
@@ -436,6 +456,7 @@ private fun MessengerContacts(repository: ChatRepository, onOpen: (Profile) -> U
 @Composable
 private fun MessengerNewChat(
     repository: ChatRepository,
+    conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
     onGroup: (String, List<Profile>) -> Unit
@@ -466,7 +487,7 @@ private fun MessengerNewChat(
                             if (group) selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
                             else scope.launch { runCatching { onOpen(repository.createDirect(person.id)) } }
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(person.avatarUrl, person.displayName, 36)
+                            MessengerAvatar(if (person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" })) person.avatarUrl else null, person.displayName, 36)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName, fontSize = 13.sp)
@@ -525,7 +546,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
 }
 
 @Composable
-private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
+private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onEdit).padding(14.dp),
@@ -542,12 +563,92 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onTheme: ()
         }
         Spacer(Modifier.height(12.dp))
         MessengerSettingRow(Icons.Filled.DarkMode, "ظاهر برنامه", if (AMZThemeState.dark) "تیره" else "روشن", onTheme)
-        MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید و تنظیمات حساب")
+        MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy)
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
         MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۲٫۰")
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
+    }
+}
+
+@Composable
+private fun MessengerPrivacySettingsDialog(
+    profile: Profile,
+    repository: ChatRepository,
+    userId: String,
+    onDismiss: () -> Unit,
+    onSaved: (Profile) -> Unit,
+    onError: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var lastSeen by remember(profile.id) { mutableStateOf(profile.lastSeenVisibility) }
+    var photo by remember(profile.id) { mutableStateOf(profile.profilePhotoVisibility) }
+    var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
+    var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
+    var busy by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("حریم خصوصی") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState())
+            ) {
+                PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
+                HorizontalDivider(Modifier.padding(vertical = 7.dp))
+                PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
+                HorizontalDivider(Modifier.padding(vertical = 7.dp))
+                PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
+                HorizontalDivider(Modifier.padding(vertical = 7.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("رسید خواندن پیام‌ها", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = receipts, onCheckedChange = { receipts = it })
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching {
+                            repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
+                            repository.getProfile(userId)
+                        }.onSuccess(onSaved)
+                            .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
+                        busy = false
+                    }
+                }
+            ) { Text(if (busy) "در حال ذخیره..." else "ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
+}
+
+@Composable
+private fun PrivacyVisibilityOptions(title: String, selected: String, onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        listOf("everyone" to "همه", "contacts" to "مخاطبین", "nobody" to "هیچ‌کس").forEach { (value, label) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = selected == value, onClick = { onSelect(value) })
+                Text(label, fontSize = 12.sp)
+            }
+        }
     }
 }
 
@@ -659,13 +760,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 }
                 OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("دربارهٔ من") }, minLines = 2)
-                Text("نمایش آخرین بازدید", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                listOf("everyone" to "همه", "contacts" to "مخاطبین", "nobody" to "هیچ‌کس").forEach { pair ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(visibility == pair.first, { visibility = pair.first })
-                        Text(pair.second, fontSize = 12.sp)
-                    }
-                }
+                Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
@@ -684,7 +779,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
 }
 
 @Composable
-private fun MessengerSearchDialog(repo: ChatRepository, onDismiss: () -> Unit, onUser: (Profile) -> Unit) {
+private fun MessengerSearchDialog(repo: ChatRepository, conversations: List<ConversationItem>, onDismiss: () -> Unit, onUser: (Profile) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -699,7 +794,7 @@ private fun MessengerSearchDialog(repo: ChatRepository, onDismiss: () -> Unit, o
                 LazyColumn(Modifier.heightIn(max = 270.dp)) {
                     items(results, key = { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().clickable { onUser(p) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(p.avatarUrl, p.displayName, 34)
+                            MessengerAvatar(if (p.profilePhotoVisibility == "everyone" || (p.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == p.id && it.conversation.conversationType == "direct" })) p.avatarUrl else null, p.displayName, 34)
                             Spacer(Modifier.width(8.dp))
                             Column { Text(p.displayName); Text("@".plus(p.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }

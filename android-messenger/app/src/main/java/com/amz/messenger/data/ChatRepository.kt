@@ -39,6 +39,24 @@ class ChatRepository {
         }) { filter { eq("id", userId) } }
     }
 
+    suspend fun updatePrivacySettings(
+        userId: String,
+        lastSeenVisibility: String,
+        profilePhotoVisibility: String,
+        typingVisibility: String,
+        readReceiptsEnabled: Boolean
+    ) {
+        require(lastSeenVisibility in setOf("everyone", "contacts", "nobody"))
+        require(profilePhotoVisibility in setOf("everyone", "contacts", "nobody"))
+        require(typingVisibility in setOf("everyone", "contacts", "nobody"))
+        db["profiles"].update({
+            set("last_seen_visibility", lastSeenVisibility)
+            set("profile_photo_visibility", profilePhotoVisibility)
+            set("typing_visibility", typingVisibility)
+            set("read_receipts_enabled", readReceiptsEnabled)
+        }) { filter { eq("id", userId) } }
+    }
+
     suspend fun updateAvatar(userId: String, uri: Uri, context: Context): String {
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
@@ -119,7 +137,10 @@ class ChatRepository {
                 conversation = conversation,
                 title = title,
                 subtitle = subtitle,
-                avatarUrl = profile?.avatarUrl,
+                avatarUrl = profile?.takeIf {
+                    it.profilePhotoVisibility == "everyone" ||
+                        (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
+                }?.avatarUrl,
                 lastMessage = lastMessage,
                 unreadCount = unread,
                 archived = member.isArchived,
