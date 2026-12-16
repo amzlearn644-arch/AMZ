@@ -12,11 +12,12 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         val conversation = inputData.getString(CONVERSATION) ?: return Result.failure()
         val user = inputData.getString(USER) ?: return Result.failure()
         val ttl = inputData.getLong(TTL, 0L).takeIf { it > 0L }
+        val name = inputData.getString(NAME)
         val store = AttachmentTransferStore(applicationContext)
         return try {
             store.update(id, "uploading", 5)
             setProgress(androidx.work.workDataOf("progress" to 5))
-            ChatRepository().uploadAttachment(applicationContext, uri, conversation, user, ttl, id)
+            ChatRepository().uploadAttachment(applicationContext, uri, conversation, user, ttl, id, name)
             store.update(id, "completed", 100)
             setProgress(androidx.work.workDataOf("progress" to 100))
             Result.success()
@@ -32,5 +33,6 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         const val CONVERSATION = "conversation_id"
         const val USER = "user_id"
         const val TTL = "ttl_seconds"
+        const val NAME = "file_name"
     }
 }
