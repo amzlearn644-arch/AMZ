@@ -56,6 +56,8 @@ import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -90,6 +92,8 @@ fun MessengerChatScreen(
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
+    val refreshMutex = remember(item.conversation.id) { Mutex() }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
@@ -128,8 +132,10 @@ fun MessengerChatScreen(
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
-    suspend fun refresh() {
-        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
+    suspend fun refresh() = refreshMutex.withLock {
+        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return@withLock
+        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
+            .onSuccess { replyPreviews = it }
         val refreshedPolls = mutableMapOf<String, PollUiState>()
         latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
             runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
@@ -725,6 +731,7 @@ fun MessengerChatScreen(
                 }
                 MessengerMessageBubble(
                     message = message,
+                    replyPreview = message.replyTo?.let { replyPreviews[it] },
                     userId = userId,
                     repository = repository,
                     reactions = reactions,
@@ -983,6 +990,7 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
 @Composable
 private fun MessengerMessageBubble(
     message: ChatMessage,
+    replyPreview: ChatMessage?,
     userId: String,
     repository: ChatRepository,
     reactions: Map<String, List<ReactionSummary>>,
@@ -1014,6 +1022,23 @@ private fun MessengerMessageBubble(
                     Icon(Icons.Filled.Forward, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("فوروارد شده", color = Color(0xFF6ABBEF), fontSize = 10.sp)
+                }
+                if (replyPreview != null) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                            .padding(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF6ABBEF)))
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text("پاسخ به پیام", color = Color(0xFF6ABBEF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(replyPreview.body, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
                 }
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
