@@ -3,12 +3,11 @@ package com.amz.messenger.data
 import android.content.Context
 import android.net.Uri
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.query.Columns
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -31,7 +30,7 @@ class ChatRepository {
     suspend fun searchUsers(query: String): List<Profile> {
         if (query.isBlank()) return emptyList()
         return db["profiles"].select {
-            filter { ilike("username", "%\${query.trim()}%") }
+            filter { ilike("username", "%${query.trim()}%") }
             limit(30)
         }.decodeList()
     }
@@ -53,9 +52,7 @@ class ChatRepository {
                 val peer = db["conversation_members"].select {
                     filter { eq("conversation_id", conversation.id) }
                 }.decodeList<MemberRow>().firstOrNull { it.userId != userId }
-                val profile = peer?.let {
-                    runCatching { getProfile(it.userId) }.getOrNull()
-                }
+                val profile = peer?.let { runCatching { getProfile(it.userId) }.getOrNull() }
                 profile?.displayName ?: profile?.username?.let { "@$it" } ?: "گفتگوی خصوصی"
             } else {
                 conversation.title ?: "گروه"
@@ -77,11 +74,11 @@ class ChatRepository {
             limit(150)
         }.decodeList<ChatMessage>().reversed()
 
-    suspend fun createDirect(userId: String, peerId: String): String {
+    suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
             putJsonArray("p_member_ids") { add(peerId) }
             put("p_is_group", false)
-            put("p_title", null as String?)
+            put("p_title", JsonNull)
         }
         return db.rpc("create_conversation", params).decodeAs<String>()
     }
@@ -105,9 +102,7 @@ class ChatRepository {
     }
 
     suspend fun sendText(conversationId: String, senderId: String, body: String, replyTo: String? = null) {
-        db["messages"].insert(
-            NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo)
-        )
+        db["messages"].insert(NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo))
     }
 
     suspend fun editMessage(messageId: String, body: String) {
@@ -150,7 +145,12 @@ class ChatRepository {
         }
     }
 
-    suspend fun setConversationPreference(conversationId: String, userId: String, archived: Boolean? = null, muted: Boolean? = null) {
+    suspend fun setConversationPreference(
+        conversationId: String,
+        userId: String,
+        archived: Boolean? = null,
+        muted: Boolean? = null
+    ) {
         db["conversation_members"].update({
             if (archived != null) set("is_archived", archived)
             if (muted != null) set("is_muted", muted)
@@ -166,7 +166,7 @@ class ChatRepository {
         db["messages"].select {
             filter {
                 eq("conversation_id", conversationId)
-                ilike("body", "%\${query.trim()}%")
+                ilike("body", "%${query.trim()}%")
             }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(50)
@@ -183,7 +183,7 @@ class ChatRepository {
                 ?: error("فایل قابل خواندن نیست.")
         }
         require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم فایل ۵۰ مگابایت است." }
-        val path = "$conversationId/$userId/\${UUID.randomUUID()}_$name"
+        val path = "$conversationId/$userId/${UUID.randomUUID()}_$name"
         client.storage.from("amz-chat-files").upload(path, bytes)
         db["messages"].insert(
             NewMessage(
@@ -197,5 +197,22 @@ class ChatRepository {
                 attachmentSize = bytes.size.toLong()
             )
         )
+    }
+
+    suspend fun getSavedMessages(userId: String): List<ChatMessage> {
+        val saved = db["saved_messages"].select {
+            filter { eq("user_id", userId) }
+            order("saved_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(100)
+        }.decodeList<SavedMessageRow>()
+        if (saved.isEmpty()) return emptyList()
+        val messages = mutableListOf<ChatMessage>()
+        for (row in saved) {
+            val message = runCatching {
+                db["messages"].select { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
+            }.getOrNull()
+            if (message != null) messages += message
+        }
+        return messages
     }
 }
