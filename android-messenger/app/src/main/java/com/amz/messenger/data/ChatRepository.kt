@@ -354,6 +354,20 @@ class ChatRepository {
         }).decodeAs<String>()
     }
 
+    suspend fun getMyDevices(): List<DeviceRegistration> =
+        client.postgrest.rpc("list_my_devices").decodeList()
+
+    suspend fun revokeDevice(deviceId: String, currentDeviceId: String): Boolean =
+        client.postgrest.rpc("revoke_my_device", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_current_device_id", currentDeviceId)
+        }).decodeAs<Boolean>()
+
+    suspend fun isCurrentDeviceAllowed(deviceId: String): Boolean =
+        client.postgrest.rpc("check_current_device", buildJsonObject {
+            put("p_device_id", deviceId)
+        }).decodeAs<Boolean>()
+
     suspend fun getConversationTopics(conversationId: String): List<ConversationTopic> =
         db["conversation_topics"].select {
             filter { eq("conversation_id", conversationId) }
