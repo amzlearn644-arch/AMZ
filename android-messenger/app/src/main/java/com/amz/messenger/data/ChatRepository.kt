@@ -252,6 +252,13 @@ class ChatRepository {
         })
     }
 
+    suspend fun setInviteApproval(conversationId: String, enabled: Boolean) {
+        client.postgrest.rpc("set_conversation_invite_approval", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_enabled", enabled)
+        })
+    }
+
     suspend fun createInvite(conversationId: String, expiresInHours: Int = 168, maxUses: Int? = null): String {
         val params = buildJsonObject {
             put("p_conversation_id", conversationId)
