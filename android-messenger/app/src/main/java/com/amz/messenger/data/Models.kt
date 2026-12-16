@@ -82,6 +82,7 @@ data class ChatMessage(
 
 @Serializable
 data class NewMessage(
+    val id: String = java.util.UUID.randomUUID().toString(),
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
