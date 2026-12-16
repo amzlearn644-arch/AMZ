@@ -112,11 +112,18 @@ private fun MessengerRoot() {
     }
 
     LaunchedEffect(userId) {
-        if (userId != null) PushRegistration.initialize(appContext)
         val currentUserId = userId
         if (currentUserId != null) {
-            runCatching { profile = repository.getProfile(currentUserId) }
-                .onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+            PushRegistration.initialize(appContext)
+            val allowed = PushRegistration.registerCurrentDevice(appContext)
+            if (!allowed) {
+                auth.signOut()
+                userId = null
+                error = "دسترسی این دستگاه توسط حساب لغو شده است."
+            } else {
+                runCatching { profile = repository.getProfile(currentUserId) }
+                    .onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+            }
         } else profile = null
     }
 
