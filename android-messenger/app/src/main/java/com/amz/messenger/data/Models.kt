@@ -97,6 +97,16 @@ data class NewMessage(
 )
 
 @Serializable
+data class ScheduledMessage(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("send_at") val sendAt: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
 data class SavedMessageRow(
     @SerialName("user_id") val userId: String,
     @SerialName("message_id") val messageId: String,
