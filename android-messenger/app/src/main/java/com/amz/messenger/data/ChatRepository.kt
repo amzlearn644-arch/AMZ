@@ -89,6 +89,30 @@ class ChatRepository {
         }.decodeList()
     }
 
+    suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        return db["messages"].select {
+            filter { ilike("body", "%$clean%") }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(pageSize.coerceIn(1, 100).toLong())
+        }.decodeList()
+    }
+
+    suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        return db["conversations"].select {
+            filter {
+                eq("conversation_type", "channel")
+                eq("is_public", true)
+                ilike("title", "%$clean%")
+            }
+            order("updated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(pageSize.coerceIn(1, 50).toLong())
+        }.decodeList()
+    }
+
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
         val memberships = db["conversation_members"].select {
             filter { eq("user_id", userId) }
@@ -236,6 +260,23 @@ class ChatRepository {
             filter { eq("conversation_id", conversationId) }
         }.decodeList<MemberRow>()
         return members.mapNotNull { m -> runCatching { getProfile(m.userId) }.getOrNull()?.let { it to m } }
+    }
+
+    suspend fun updateConversationMetadata(
+        conversationId: String,
+        title: String,
+        description: String,
+        slowModeSeconds: Int
+    ) {
+        require(title.trim().length in 2..60) { "عنوان گفتگو باید بین ۲ تا ۶۰ نویسه باشد." }
+        require(description.trim().length <= 500) { "توضیحات حداکثر ۵۰۰ نویسه است." }
+        require(slowModeSeconds in 0..3600) { "محدودیت ارسال باید بین صفر تا ۳۶۰۰ ثانیه باشد." }
+        client.postgrest.rpc("update_conversation_metadata", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_title", title.trim())
+            put("p_description", description.trim())
+            put("p_slow_mode_seconds", slowModeSeconds)
+        })
     }
 
     suspend fun sendText(conversationId: String, senderId: String, body: String, replyTo: String? = null, forwardedFrom: String? = null) {
