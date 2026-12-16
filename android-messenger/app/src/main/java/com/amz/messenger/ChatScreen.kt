@@ -99,6 +99,7 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
     val refreshMutex = remember(item.conversation.id) { Mutex() }
+    val displayedMessages = messages.filter { activeTopicId == null || it.topicId == activeTopicId }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
@@ -107,6 +108,8 @@ fun MessengerChatScreen(
     var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduledList by remember(item.conversation.id) { mutableStateOf(false) }
     var showTopicsDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var activeTopicId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    var activeTopicName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
@@ -172,7 +175,7 @@ fun MessengerChatScreen(
     LaunchedEffect(messages.size, autoScrollToLatest) {
         if (autoScrollToLatest && messages.isNotEmpty() && initialMessageId == null) {
             val dateSeparators = messages.indices.count { index ->
-                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
             }
             listState.animateScrollToItem(messages.lastIndex + dateSeparators)
             autoScrollToLatest = false
@@ -461,7 +464,7 @@ fun MessengerChatScreen(
         onSelect = { sticker ->
             showStickerPicker = false
             scope.launch {
-                runCatching { repository.sendSticker(item.conversation.id, userId, sticker) }
+                runCatching { repository.sendSticker(item.conversation.id, userId, sticker, activeTopicId) }
                     .onSuccess { refresh(); onChanged() }
                     .onFailure { onError(it.message ?: "ارسال استیکر ناموفق بود.") }
             }
@@ -519,7 +522,14 @@ fun MessengerChatScreen(
     }
 
     if (showTopicsDialog) {
-        ConversationTopicsDialog(repository, item.conversation.id, item.myRole == "owner" || item.myRole == "admin", { showTopicsDialog = false }, onError)
+        ConversationTopicsDialog(
+            repository = repository,
+            conversationId = item.conversation.id,
+            canManage = item.myRole == "owner" || item.myRole == "admin",
+            onSelect = { topic -> activeTopicId = topic?.id; activeTopicName = topic?.name; showTopicsDialog = false },
+            onDismiss = { showTopicsDialog = false },
+            onError = onError
+        )
     }
     if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, onError)
     if (showAttachmentTransfers) AttachmentTransfersDialog({ showAttachmentTransfers = false }, onError)
@@ -854,7 +864,8 @@ fun MessengerChatScreen(
                                     body = text,
                                     replyTo = replyTo?.id,
                                     ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
-                                    silent = silentNextMessage
+                                    silent = silentNextMessage,
+                                    topicId = activeTopicId
                                 )
                                 messageText = ""
                                 silentNextMessage = false
@@ -868,7 +879,8 @@ fun MessengerChatScreen(
                                             pending.replyTo,
                                             ttlSeconds = pending.ttlSeconds,
                                             clientMessageId = pending.clientMessageId,
-                                            silent = pending.silent
+                                            silent = pending.silent,
+                                            topicId = pending.topicId
                                         )
                                     }
                                     if (sent.isFailure) {
@@ -918,9 +930,9 @@ fun MessengerChatScreen(
             }
         }
     ) { padding ->
-        if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
+        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
-            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+            itemsIndexed(displayedMessages, key = { _, message -> message.id }) { index, message ->
                 if (index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
