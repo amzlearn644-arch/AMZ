@@ -1172,18 +1172,9 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
 }
 
 private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
-    runCatching {
-        val request = android.app.DownloadManager.Request(android.net.Uri.parse(url))
-            .setTitle(fileName)
-            .setDescription("دانلود پیوست از AMZ")
-            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
-            .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_DOWNLOADS, fileName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-        manager.enqueue(request)
-    }
+    runCatching { DownloadHistoryStore(context).enqueue(url, fileName) }
 }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerMessageBubble(
