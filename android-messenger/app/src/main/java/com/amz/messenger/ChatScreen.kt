@@ -188,11 +188,18 @@ fun MessengerChatScreen(
             didJumpToSearchResult = true
         }
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
-                .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
-                .onSuccess { refresh(); onChanged() }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+            runCatching {
+                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L })
+            }.onSuccess { onError("فایل به صف ارسال پس‌زمینه اضافه شد.") }
+                .onFailure { onError(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
         }
     }
 
@@ -802,8 +809,8 @@ fun MessengerChatScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
-                    IconButton(onClick = { attachmentPicker.launch("*/*") }) { Icon(Icons.Filled.AttachFile, "پیوست") }
-                    IconButton(onClick = { attachmentPicker.launch("image/*") }) { Icon(Icons.Filled.Image, "تصویر") }
+                    IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.AttachFile, "پیوست") }
+                    IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Filled.Image, "تصویر") }
                     OutlinedTextField(
                         messageText,
                         { messageText = it },
