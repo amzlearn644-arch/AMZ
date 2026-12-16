@@ -133,9 +133,10 @@ fun MessengerChatScreen(
         )
     }
 
-    if (selectedMessage != null) {
+    val actionTarget = selectedMessage
+    if (actionTarget != null) {
         MessageActionsDialog(
-            message = selectedMessage!!,
+            message = actionTarget,
             userId = userId,
             canPin = item.myRole == "owner" || item.myRole == "admin" || item.conversation.conversationType == "direct",
             onDismiss = { selectedMessage = null },
@@ -175,9 +176,10 @@ fun MessengerChatScreen(
             },
             onReact = { emoji ->
                 scope.launch {
-                    runCatching { repository.toggleReaction(it.id, userId, emoji) }
+                    runCatching { repository.toggleReaction(actionTarget.id, userId, emoji) }
                         .onFailure { e -> onError(e.message ?: "ثبت واکنش ناموفق بود.") }
-                    reactions = reactions + (it.id to runCatching { repository.getReactions(it.id, userId) }.getOrDefault(emptyList()))
+                    val updated = runCatching { repository.getReactions(actionTarget.id, userId) }.getOrDefault(emptyList())
+                    reactions = reactions + (actionTarget.id to updated)
                 }
                 selectedMessage = null
             },
@@ -228,7 +230,7 @@ fun MessengerChatScreen(
         ForwardMessageDialog(
             message = forwardingMessage!!,
             chats = allConversations,
-            repository = repository,
+            repo = repository,
             userId = userId,
             onDismiss = { forwardingMessage = null },
             onDone = {
@@ -604,7 +606,7 @@ private fun MessengerMessageBubble(
 @Composable
 private fun ConversationMembersDialog(item: ConversationItem, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onError: (String) -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>(emptyList()) }
+    var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>>(emptyList()) }
     LaunchedEffect(item.conversation.id) { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -721,11 +723,11 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
 }
 
 @Composable
-private fun MessengerEmpty(title: String, subtitle: String) {
+fun MessengerEmpty(title: String, subtitle: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(shape = CircleShape, color = messengerAccent.copy(alpha = .12f), modifier = Modifier.size(67.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = messengerAccent, modifier = Modifier.size(31.dp)) }
+            Surface(shape = CircleShape, color = Color(0xFF6ABBEF).copy(alpha = .12f), modifier = Modifier.size(67.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(31.dp)) }
             }
             Spacer(Modifier.height(14.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
