@@ -1,6 +1,7 @@
--- AMZ Messenger v0.4.0: message edit history and API-level profile privacy.
--- The profile_directory view exposes only privacy-filtered profile fields.
--- Direct reads from profiles are restricted to the account owner.
+-- AMZ Messenger v0.4.0: message edit history and a privacy-filtered profile API.
+-- The profile_directory view masks avatar and last-seen fields for v0.4+ clients.
+-- The legacy profiles SELECT policy remains during the v0.3 compatibility window;
+-- full API-wide profile privacy needs a minimum-client-version gate first.
 
 CREATE TABLE IF NOT EXISTS public.message_edit_history (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -35,8 +36,8 @@ CREATE POLICY "Conversation members can read message edit history"
         )
     );
 
+REVOKE ALL ON TABLE public.message_edit_history FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.message_edit_history TO authenticated;
-REVOKE INSERT, UPDATE, DELETE ON public.message_edit_history FROM anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.capture_message_edit_history()
 RETURNS trigger
