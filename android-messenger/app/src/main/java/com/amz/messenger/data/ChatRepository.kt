@@ -2,6 +2,9 @@ package com.amz.messenger.data
 
 import android.content.Context
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.rpc
@@ -747,11 +750,13 @@ class ChatRepository {
         if (existing != null) return existing
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
         val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "attachment"
-        val bytes = withContext(Dispatchers.IO) {
+        val originalBytes = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
         }
-        require(bytes.isNotEmpty()) { "فایل خالی است." }
-        require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم پیوست ۵۰ مگابایت است." }
+        require(originalBytes.isNotEmpty()) { "فایل خالی است." }
+        require(originalBytes.size <= 50 * 1024 * 1024) { "حداکثر حجم پیوست ۵۰ مگابایت است." }
+        val bytes = if (mime.startsWith("image/")) withContext(Dispatchers.Default) { compressImage(originalBytes) } else originalBytes
+        val uploadMime = if (mime.startsWith("image/")) "image/jpeg" else mime
         val type = when {
             mime.startsWith("image/") -> "image"
             mime.startsWith("video/") -> "video"
@@ -760,15 +765,27 @@ class ChatRepository {
         }
         val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
-        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true)
+        client.storage.from("amz-chat-files").upload(path, bytes, upsert = true, contentType = uploadMime)
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
             body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
-            attachmentMime = mime, attachmentSize = bytes.size.toLong(),
+            attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
         )).decodeSingle()
+    }
+
+    private fun compressImage(bytes: ByteArray): ByteArray {
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        val maxDimension = 2048
+        val scale = minOf(1f, maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height))
+        val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
+        val output = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 84, output)
+        if (resized !== bitmap) resized.recycle()
+        bitmap.recycle()
+        return output.toByteArray().takeIf { it.isNotEmpty() } ?: bytes
     }
 
     suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
