@@ -714,12 +714,12 @@ class ChatRepository {
         }
     }
 
-    suspend fun replyToStory(storyId: String, body: String) {
+    suspend fun replyToStory(storyId: String, userId: String, body: String) {
         require(body.trim().length in 1..1000)
         db["story_replies"].insert(buildJsonObject {
             put("story_id", storyId)
             put("body", body.trim())
-            put("sender_id", SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("ورود لازم است."))
+            put("sender_id", userId)
         })
     }
 
