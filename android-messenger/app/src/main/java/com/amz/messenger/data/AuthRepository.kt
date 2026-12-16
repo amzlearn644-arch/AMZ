@@ -3,7 +3,6 @@ package com.amz.messenger.data
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.mfa.FactorType
 import android.util.Base64
-import org.json.JSONObject
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,7 +72,7 @@ class AuthRepository {
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
     suspend fun hasVerifiedMfaFactor(): Boolean =
-        runCatching { SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser().any { it.status.toString().lowercase() == "verified" } }.getOrDefault(false)
+        runCatching { SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser().any { it.factorType == "totp" } }.getOrDefault(false)
 
     suspend fun requiresMfaChallenge(): Boolean {
         val token = SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken ?: return false
@@ -85,7 +84,7 @@ class AuthRepository {
 
     suspend fun verifyMfaChallenge(code: String): Boolean {
         val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
-        val factor = factors.firstOrNull { it.factorType == FactorType.TOTP } ?: return false
+        val factor = factors.firstOrNull { it.factorType == "totp" } ?: return false
         val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factor.id)
         SupabaseProvider.client.auth.mfa.verifyChallenge(
             factorId = factor.id,
@@ -101,3 +100,8 @@ class AuthRepository {
     }
 
 }
+
+private fun syntheticEmail(username: String): String = username.lowercase() + "@amz.local"
+
+@Serializable
+private data class RegisterRequest(val username: String, val displayName: String, val password: String)
