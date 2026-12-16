@@ -3,6 +3,7 @@ package com.amz.messenger.data
 import android.content.Context
 import android.net.Uri
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
