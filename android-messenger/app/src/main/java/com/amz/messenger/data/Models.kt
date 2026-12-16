@@ -175,7 +175,9 @@ data class ScheduledMessage(
     val body: String,
     @SerialName("send_at") val sendAt: String,
     @SerialName("created_at") val createdAt: String,
-    @SerialName("send_when_online") val sendWhenOnline: Boolean = false
+    @SerialName("send_when_online") val sendWhenOnline: Boolean = false,
+    @SerialName("sent_at") val sentAt: String? = null,
+    @SerialName("cancelled_at") val cancelledAt: String? = null
 )
 
 @Serializable
