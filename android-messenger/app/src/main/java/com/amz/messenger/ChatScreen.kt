@@ -455,7 +455,7 @@ fun MessengerChatScreen(
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
                         val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
-                        val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
+                        val peerOnline = directPeerId != null && (presenceByUser.containsKey(directPeerId) || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
                             Spacer(Modifier.width(8.dp))
