@@ -342,6 +342,16 @@ class ChatRepository {
         })
     }
 
+    suspend fun sendSticker(conversationId: String, senderId: String, sticker: String) {
+        require(sticker.length in 1..16)
+        db["messages"].insert(NewMessage(
+            conversationId = conversationId,
+            senderId = senderId,
+            body = sticker,
+            messageType = "sticker"
+        ))
+    }
+
     suspend fun sendText(
         conversationId: String,
         senderId: String,
