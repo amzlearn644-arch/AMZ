@@ -24,6 +24,7 @@ import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import com.amz.messenger.data.ChatPresence
 import com.amz.messenger.data.SupabaseProvider
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
@@ -119,6 +120,12 @@ private fun MessengerRoot() {
     LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
         val currentUserId = userId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Keep the connection label tied to the actual WebSocket state, including reconnects.
+            val realtimeStatusJob = launch {
+                SupabaseProvider.client.realtime.status.collect { status ->
+                    GlobalRealtimeStatus.connected = status == Realtime.Status.CONNECTED
+                }
+            }
             val deviceId = UUID.randomUUID().toString()
             val mayShareGlobally = profile?.lastSeenVisibility == "everyone"
             val presence = ChatPresence(
@@ -149,6 +156,7 @@ private fun MessengerRoot() {
                 }
             } finally {
                 GlobalRealtimeStatus.connected = false
+                realtimeStatusJob.cancel()
                 if (mayShareGlobally) runCatching { channel.untrack() }
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
