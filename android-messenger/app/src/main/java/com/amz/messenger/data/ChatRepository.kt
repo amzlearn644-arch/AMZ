@@ -755,7 +755,7 @@ class ChatRepository {
         }
         require(originalBytes.isNotEmpty()) { "فایل خالی است." }
         require(originalBytes.size <= 50 * 1024 * 1024) { "حداکثر حجم پیوست ۵۰ مگابایت است." }
-        val bytes = if (mime.startsWith("image/")) withContext(Dispatchers.Default) { compressImage(originalBytes) } else originalBytes
+        val bytes = if ((mime.startsWith("image/") && mime != "image/gif")) withContext(Dispatchers.Default) { compressImage(originalBytes) } else originalBytes
         val uploadMime = if (mime.startsWith("image/")) "image/jpeg" else mime
         val type = when {
             mime.startsWith("image/") -> "image"
