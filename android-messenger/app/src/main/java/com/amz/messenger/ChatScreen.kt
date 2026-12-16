@@ -1500,11 +1500,14 @@ private fun MessengerPollCard(
 @Composable
 private fun CreatePollDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, List<String>, Boolean) -> Unit
+    onCreate: (String, List<String>, Boolean, Boolean, Int, String) -> Unit
 ) {
     var question by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(listOf("", "")) }
     var allowMultiple by remember { mutableStateOf(false) }
+    var quiz by remember { mutableStateOf(false) }
+    var correctPosition by remember { mutableIntStateOf(1) }
+    var explanation by remember { mutableStateOf("") }
     val cleaned = options.map { it.trim() }.filter { it.isNotEmpty() }
     val valid = question.trim().length in 3..300 &&
         cleaned.size in 2..10 &&
@@ -1513,7 +1516,7 @@ private fun CreatePollDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ساخت نظرسنجی") },
+        title = { Text(if (quiz) "ساخت آزمون" else "ساخت نظرسنجی") },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -1552,13 +1555,28 @@ private fun CreatePollDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
-                    Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                    Checkbox(checked = quiz, onCheckedChange = { quiz = it; if (it) allowMultiple = false })
+                    Text("حالت آزمون با پاسخ صحیح", fontSize = 12.sp)
+                }
+                if (quiz) {
+                    Text("پاسخ صحیح را انتخاب کن:", fontSize = 12.sp)
+                    options.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = correctPosition == index + 1, onClick = { correctPosition = index + 1 })
+                            Text(option.ifBlank { "گزینه " + (index + 1) }, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(explanation, { explanation = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("توضیح پاسخ (اختیاری)") })
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
+                        Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple) }) { Text("ارسال نظرسنجی") }
+            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple, quiz, correctPosition.coerceIn(1, cleaned.size.coerceAtLeast(1)), explanation) }) { Text(if (quiz) "ارسال آزمون" else "ارسال نظرسنجی") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
     )
