@@ -135,6 +135,8 @@ fun MessengerChatScreen(
             runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
         }
         pollStates = refreshedPolls
+        runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
+            .onSuccess { reactions = it }
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
         messages = latest
@@ -216,7 +218,7 @@ fun MessengerChatScreen(
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
             updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(12_000); refresh() }
+            while (isActive) { delay(4_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
@@ -1087,7 +1089,12 @@ private fun MessengerMessageBubble(
                     Text(messengerTime(message.createdAt), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (mine) {
                         Spacer(Modifier.width(3.dp))
-                        Icon(Icons.Filled.DoneAll, null, tint = if (read) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        Icon(
+                            if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
+                            null,
+                            tint = if (read) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
