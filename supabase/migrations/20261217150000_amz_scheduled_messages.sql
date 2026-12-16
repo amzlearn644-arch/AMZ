@@ -34,7 +34,7 @@ CREATE POLICY "users can cancel own scheduled messages"
   WITH CHECK (sender_id = (SELECT auth.uid()) AND sent_at IS NULL);
 
 REVOKE ALL ON public.scheduled_messages FROM anon, authenticated;
-GRANT SELECT, UPDATE ON public.scheduled_messages TO authenticated;
+GRANT SELECT ON public.scheduled_messages TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.schedule_message(
   p_id uuid,
@@ -74,6 +74,27 @@ $$;
 
 REVOKE ALL ON FUNCTION public.schedule_message(uuid, uuid, text, timestamptz, uuid, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.schedule_message(uuid, uuid, text, timestamptz, uuid, bigint) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.cancel_scheduled_message(p_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE v_user uuid := auth.uid();
+DECLARE v_changed integer;
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  UPDATE public.scheduled_messages
+  SET cancelled_at = now()
+  WHERE id = p_id AND sender_id = v_user
+    AND sent_at IS NULL AND cancelled_at IS NULL;
+  GET DIAGNOSTICS v_changed = ROW_COUNT;
+  RETURN v_changed = 1;
+END;
+$;
+REVOKE ALL ON FUNCTION public.cancel_scheduled_message(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.cancel_scheduled_message(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.dispatch_scheduled_messages()
 RETURNS integer
