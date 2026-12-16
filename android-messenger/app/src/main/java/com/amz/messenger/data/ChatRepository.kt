@@ -137,7 +137,10 @@ class ChatRepository {
                 conversation = conversation,
                 title = title,
                 subtitle = subtitle,
-                avatarUrl = profile?.avatarUrl,
+                avatarUrl = profile?.takeIf {
+                    it.profilePhotoVisibility == "everyone" ||
+                        (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
+                }?.avatarUrl,
                 lastMessage = lastMessage,
                 unreadCount = unread,
                 archived = member.isArchived,
