@@ -75,6 +75,7 @@ fun MessengerChatScreen(
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var messageText by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -110,7 +111,11 @@ fun MessengerChatScreen(
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0)
         messages = latest
-        if (profile?.readReceiptsEnabled != false) runCatching { repository.markRead(item.conversation.id, userId) }
+        val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
+        if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
+            runCatching { repository.markRead(item.conversation.id, userId) }
+            lastMarkedIncomingMessageId = newestIncomingId
+        }
         readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
         if (shouldFollow && latest.isNotEmpty()) runCatching { listState.animateScrollToItem(latest.lastIndex) }
     }
@@ -149,7 +154,7 @@ fun MessengerChatScreen(
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
             updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(12_000); refresh(); onChanged() }
+            while (isActive) { delay(12_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
@@ -301,7 +306,7 @@ fun MessengerChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: true
+                    val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                     val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
                     val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
                     val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
