@@ -68,7 +68,7 @@ class ChatRepository {
         if (clean.isBlank()) return emptyList()
         return db["profiles"].select {
             filter { ilike("username", "%$clean%") }
-            limit(pageSize.coerceIn(1, 50))
+            limit(pageSize.coerceIn(1, 50).toLong())
         }.decodeList()
     }
 
@@ -142,7 +142,7 @@ class ChatRepository {
         return db["messages"].select {
             filter { eq("conversation_id", conversationId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 500))
+            limit(pageSize.coerceIn(1, 500).toLong())
         }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
     }
 
