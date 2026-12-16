@@ -27,7 +27,8 @@ data class MemberRow(
     @SerialName("last_read_at") val lastReadAt: String? = null,
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("is_muted") val isMuted: Boolean = false,
-    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false
+    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false,
+    @SerialName("admin_permissions") val adminPermissions: Map<String, Boolean> = emptyMap()
 )
 
 @Serializable
