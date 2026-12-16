@@ -103,6 +103,15 @@ data class NewMessage(
 )
 
 @Serializable
+data class ConversationAnalytics(
+    val members: Long = 0,
+    val messages: Long = 0,
+    @SerialName("read_receipts") val readReceipts: Long = 0,
+    @SerialName("unique_readers") val uniqueReaders: Long = 0,
+    @SerialName("active_members_7d") val activeMembers7d: Long = 0
+)
+
+@Serializable
 data class ConversationJoinRequest(
     val id: String,
     @SerialName("user_id") val userId: String,
