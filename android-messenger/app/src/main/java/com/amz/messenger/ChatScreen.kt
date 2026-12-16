@@ -99,7 +99,6 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
     val refreshMutex = remember(item.conversation.id) { Mutex() }
-    val displayedMessages = messages.filter { activeTopicId == null || it.topicId == activeTopicId }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
@@ -110,6 +109,7 @@ fun MessengerChatScreen(
     var showTopicsDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var activeTopicId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var activeTopicName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    val displayedMessages = messages.filter { activeTopicId == null || it.topicId == activeTopicId }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
