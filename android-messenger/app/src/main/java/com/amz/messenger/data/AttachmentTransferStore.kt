@@ -50,7 +50,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.URI to uri.toString(),
                 AttachmentUploadWorker.CONVERSATION to conversationId,
                 AttachmentUploadWorker.USER to userId,
-                AttachmentUploadWorker.TTL to (ttlSeconds ?: 0L)
+                AttachmentUploadWorker.TTL to (ttlSeconds ?: 0L),
+                AttachmentUploadWorker.NAME to fileName
             ))
             .addTag("amz-attachment-upload")
             .build()
@@ -71,7 +72,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.URI to record.uri,
                 AttachmentUploadWorker.CONVERSATION to record.conversationId,
                 AttachmentUploadWorker.USER to record.userId,
-                AttachmentUploadWorker.TTL to record.ttlSeconds
+                AttachmentUploadWorker.TTL to record.ttlSeconds,
+                AttachmentUploadWorker.NAME to record.fileName
             )).addTag("amz-attachment-upload").build()
         save(record.copy(status = "queued", progress = 0, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
