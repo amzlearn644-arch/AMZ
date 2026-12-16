@@ -71,3 +71,11 @@ data class NewMessage(
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null
 )
+
+
+@kotlinx.serialization.Serializable
+data class SavedMessageRow(
+    @kotlinx.serialization.SerialName("user_id") val userId: String,
+    @kotlinx.serialization.SerialName("message_id") val messageId: String,
+    @kotlinx.serialization.SerialName("saved_at") val savedAt: String = ""
+)
