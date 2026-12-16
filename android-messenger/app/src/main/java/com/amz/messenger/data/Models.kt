@@ -97,6 +97,17 @@ data class NewMessage(
 )
 
 @Serializable
+data class CustomChatFolder(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val name: String,
+    val icon: String = "folder",
+    @SerialName("conversation_types") val conversationTypes: List<String> = listOf("direct", "group", "channel"),
+    @SerialName("include_muted") val includeMuted: Boolean = true,
+    @SerialName("sort_order") val sortOrder: Int = 0
+)
+
+@Serializable
 data class NotificationPreferences(
     @SerialName("user_id") val userId: String,
     @SerialName("messages_enabled") val messagesEnabled: Boolean = true,
