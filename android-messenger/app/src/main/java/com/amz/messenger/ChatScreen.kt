@@ -1258,7 +1258,7 @@ private fun MessengerMessageBubble(
                             )
                         }
                     }
-                    "image" -> {
+                    "image", "gif" -> {
                         if (url != null) AsyncImage(
                             model = url, contentDescription = "تصویر پیام",
                             modifier = Modifier.widthIn(max = 250.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)).clickable {
