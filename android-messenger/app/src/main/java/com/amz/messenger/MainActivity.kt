@@ -37,6 +37,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+object GlobalRealtimeStatus {
+    var connected by mutableStateOf(false)
+}
+
 object AMZThemeState {
     var dark = true
     var setDark: (Boolean) -> Unit = {}
@@ -137,12 +141,14 @@ private fun MessengerRoot() {
             }
             try {
                 channel.subscribe(blockUntilSubscribed = true)
+                GlobalRealtimeStatus.connected = true
                 if (mayShareGlobally) channel.track(presence)
                 while (isActive) {
                     runCatching { repository.updateLastSeen(currentUserId) }
                     delay(45_000)
                 }
             } finally {
+                GlobalRealtimeStatus.connected = false
                 if (mayShareGlobally) runCatching { channel.untrack() }
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
