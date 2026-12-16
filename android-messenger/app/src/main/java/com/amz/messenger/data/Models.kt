@@ -122,6 +122,15 @@ data class MessageDeletionRow(
 )
 
 @Serializable
+data class MessageEditHistory(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("editor_id") val editorId: String,
+    @SerialName("old_body") val oldBody: String,
+    @SerialName("new_body") val newBody: String,
+    @SerialName("edited_at") val editedAt: String
+)
+
+@Serializable
 data class Story(
     val id: String,
     @SerialName("user_id") val userId: String,

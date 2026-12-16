@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +71,8 @@ fun MessengerChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val draftPreferences = remember(context) { context.getSharedPreferences("amz_chat_drafts", android.content.Context.MODE_PRIVATE) }
+    val draftKey = "draft_${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -79,9 +82,18 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
-    var messageText by remember { mutableStateOf("") }
+    var messageText by remember(item.conversation.id) {
+        mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
+    }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var selectedMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var historyMessage by remember(item.conversation.id) { mutableStateOf<ChatMessage?>(null) }
+    var historyRows by remember(item.conversation.id) { mutableStateOf<List<MessageEditHistory>>(emptyList()) }
+    var historyLoading by remember(item.conversation.id) { mutableStateOf(false) }
+    val toggleMessageSelection: (String) -> Unit = { id ->
+        selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+    }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMembers by remember { mutableStateOf(false) }
@@ -135,6 +147,11 @@ fun MessengerChatScreen(
             peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull()
             while (isActive) { delay(30_000); peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull() ?: peerProfile }
         } else peerProfile = null
+    }
+
+    LaunchedEffect(messageText, item.conversation.id) {
+        delay(300)
+        draftPreferences.edit().putString(draftKey, messageText).apply()
     }
 
     LaunchedEffect(messageText) {
@@ -200,6 +217,19 @@ fun MessengerChatScreen(
             onDismiss = { selectedMessage = null },
             onReply = { replyTo = it; selectedMessage = null },
             onEdit = { editingMessage = it; selectedMessage = null },
+            onHistory = { message ->
+                selectedMessage = null
+                historyMessage = message
+                historyLoading = true
+                scope.launch {
+                    historyRows = runCatching { repository.getMessageEditHistory(message.id) }.getOrDefault(emptyList())
+                    historyLoading = false
+                }
+            },
+            onSelect = { message ->
+                selectedMessage = null
+                selectedMessageIds = setOf(message.id)
+            },
             onForward = { forwardingMessage = it; selectedMessage = null },
             onSave = {
                 scope.launch {
@@ -246,6 +276,36 @@ fun MessengerChatScreen(
                 selectedMessage = null
                 onError("گزارش پیام ثبت شد.")
             }
+        )
+    }
+
+    if (historyMessage != null) {
+        AlertDialog(
+            onDismissRequest = { historyMessage = null },
+            title = { Text("تاریخچهٔ ویرایش پیام") },
+            text = {
+                when {
+                    historyLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("در حال دریافت تاریخچه...")
+                    }
+                    historyRows.isEmpty() -> Text("سابقه‌ای برای این پیام ثبت نشده است.")
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(historyRows, key = { it.editedAt + it.oldBody }) { entry ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                Text(messengerTime(entry.editedAt), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                Text("متن قبلی", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                Text(entry.oldBody, fontSize = 12.sp)
+                                Text("متن جدید", fontWeight = FontWeight.SemiBold, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                                Text(entry.newBody, fontSize = 12.sp)
+                                HorizontalDivider(Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { historyMessage = null }) { Text("بستن") } }
         )
     }
 
@@ -316,28 +376,58 @@ fun MessengerChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
-                    val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                    val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
-                    val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
-                    Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
-                        MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-                            Text(when {
-                                item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                peerTyping -> "در حال نوشتن..."
-                                peerOnline && canShowPeerLastSeen -> "آنلاین"
-                                canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
-                                directPeerId != null -> "آخرین بازدید مخفی است"
-                                else -> item.subtitle
-                            }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selectedMessageIds.isNotEmpty()) {
+                        Text("${selectedMessageIds.size} پیام انتخاب‌شده", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    } else {
+                        val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
+                        val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
+                        val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
+                        val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
+                        Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
+                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                Text(when {
+                                    item.conversation.conversationType == "channel" -> "کانال عمومی"
+                                    peerTyping -> "در حال نوشتن..."
+                                    peerOnline && canShowPeerLastSeen -> "آنلاین"
+                                    canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
+                                    directPeerId != null -> "آخرین بازدید مخفی است"
+                                    else -> item.subtitle
+                                }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") } },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
+                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                },
                 actions = {
+                    if (selectedMessageIds.isNotEmpty()) {
+                        IconButton(onClick = {
+                            val copied = messages.filter { it.id in selectedMessageIds }.joinToString("\n") { it.body }
+                            clipboard.setText(AnnotatedString(copied))
+                            selectedMessageIds = emptySet()
+                            onError("متن پیام‌های انتخاب‌شده کپی شد.")
+                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها") }
+                        IconButton(onClick = {
+                            val ids = selectedMessageIds.toList()
+                            scope.launch {
+                                var failures = 0
+                                ids.forEach { id ->
+                                    runCatching { repository.deleteMessageForMe(id) }.onFailure { failures++ }
+                                }
+                                selectedMessageIds = emptySet()
+                                refresh()
+                                if (failures == 0) onError("پیام‌های انتخاب‌شده برای شما حذف شدند.")
+                                else onError("حذف بعضی پیام‌ها ناموفق بود.")
+                            }
+                        }) { Icon(Icons.Filled.DeleteOutline, "حذف برای من", tint = MaterialTheme.colorScheme.error) }
+                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
+                    } else {
                     IconButton(onClick = { showPinned = true }) { Icon(Icons.Filled.PushPin, "پیام‌های سنجاق‌شده") }
                     if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
                     IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو") }
@@ -403,6 +493,7 @@ fun MessengerChatScreen(
                             )
                         }
                     }
+                    }
                 }
             )
         },
@@ -440,7 +531,12 @@ fun MessengerChatScreen(
                                 scope.launch {
                                     val sent = runCatching { repository.sendText(item.conversation.id, userId, text, replyTo?.id) }
                                     sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
-                                    if (sent.isSuccess) { replyTo = null; refresh(); onChanged() }
+                                    if (sent.isSuccess) {
+                                        replyTo = null
+                                        draftPreferences.edit().remove(draftKey).apply()
+                                        refresh()
+                                        onChanged()
+                                    }
                                     busy = false
                                 }
                             }
@@ -478,11 +574,27 @@ fun MessengerChatScreen(
     ) { padding ->
         if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
         else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
-            items(messages, key = { it.id }) { message ->
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                if (index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
+                            Text(messengerDateLabel(message.createdAt), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 MessengerMessageBubble(
-                    message, userId, repository, reactions, message.id in readIds,
-                    { selectedMessage = message },
-                    { emoji ->
+                    message = message,
+                    userId = userId,
+                    repository = repository,
+                    reactions = reactions,
+                    read = message.id in readIds,
+                    selected = message.id in selectedMessageIds,
+                    onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
+                    onLongClick = {
+                        if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
+                        else selectedMessage = message
+                    },
+                    onReaction = { emoji ->
                         scope.launch {
                             runCatching { repository.toggleReaction(message.id, userId, emoji) }
                                 .onFailure { onError(it.message ?: "ثبت واکنش ناموفق بود.") }
@@ -540,6 +652,8 @@ private fun MessageActionsDialog(
     onDismiss: () -> Unit,
     onReply: (ChatMessage) -> Unit,
     onEdit: (ChatMessage) -> Unit,
+    onHistory: (ChatMessage) -> Unit,
+    onSelect: (ChatMessage) -> Unit,
     onForward: (ChatMessage) -> Unit,
     onSave: (ChatMessage) -> Unit,
     onDeleteMe: (ChatMessage) -> Unit,
@@ -557,6 +671,8 @@ private fun MessageActionsDialog(
                 Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 HorizontalDivider(Modifier.padding(vertical = 5.dp))
                 MessageAction(Icons.AutoMirrored.Filled.Reply, "پاسخ", { onReply(message) })
+                MessageAction(Icons.Filled.CheckCircleOutline, "انتخاب برای عملیات گروهی", { onSelect(message) })
+                if (message.editedAt != null) MessageAction(Icons.Filled.History, "تاریخچهٔ ویرایش", { onHistory(message) })
                 MessageAction(Icons.Filled.Forward, "فوروارد", { onForward(message) })
                 MessageAction(Icons.Filled.BookmarkAdd, "ذخیره", { onSave(message) })
                 if (canPin) MessageAction(Icons.Filled.PushPin, if (message.isPinned) "برداشتن سنجاق" else "سنجاق‌کردن", { onPin(message) })
@@ -594,6 +710,8 @@ private fun MessengerMessageBubble(
     repository: ChatRepository,
     reactions: Map<String, List<ReactionSummary>>,
     read: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
     onReaction: (String) -> Unit
 ) {
@@ -605,11 +723,11 @@ private fun MessengerMessageBubble(
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Surface(
-            modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLongClick),
+            modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 320.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = if (mine) RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 17.dp, bottomStart = 4.dp)
                 else RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 4.dp, bottomStart = 17.dp),
-            color = if (mine) Color(0xFF2B5278) else MaterialTheme.colorScheme.surfaceVariant,
-            shadowElevation = 1.dp
+            color = if (selected) Color(0xFF355F83) else if (mine) Color(0xFF2B5278) else MaterialTheme.colorScheme.surfaceVariant,
+            shadowElevation = if (selected) 4.dp else 1.dp
         ) {
             Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -837,6 +955,19 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
     )
 }
+
+private fun messengerDateKey(value: String): LocalDate? = runCatching {
+    Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
+}.getOrNull()
+
+private fun messengerDateLabel(value: String): String = runCatching {
+    val date = Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
+    when (date) {
+        LocalDate.now() -> "امروز"
+        LocalDate.now().minusDays(1) -> "دیروز"
+        else -> DateTimeFormatter.ofPattern("yyyy/MM/dd").format(date)
+    }
+}.getOrDefault("")
 
 private fun messengerLastSeen(value: String?): String {
     if (value.isNullOrBlank()) return "آخرین بازدید نامشخص"
