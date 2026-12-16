@@ -354,6 +354,28 @@ class ChatRepository {
         }).decodeAs<String>()
     }
 
+    suspend fun getConversationTopics(conversationId: String): List<ConversationTopic> =
+        db["conversation_topics"].select {
+            filter { eq("conversation_id", conversationId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(100)
+        }.decodeList()
+
+    suspend fun createConversationTopic(conversationId: String, name: String, description: String, emoji: String = "💬"): String =
+        client.postgrest.rpc("create_conversation_topic", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_name", name.trim())
+            put("p_description", description.trim())
+            put("p_icon_emoji", emoji)
+        }).decodeAs<String>()
+
+    suspend fun setConversationTopicClosed(topicId: String, closed: Boolean) {
+        client.postgrest.rpc("set_topic_closed", buildJsonObject {
+            put("p_topic_id", topicId)
+            put("p_closed", closed)
+        })
+    }
+
     suspend fun getScheduledMessages(conversationId: String): List<ScheduledMessage> =
         db["scheduled_messages"].select {
             filter {
