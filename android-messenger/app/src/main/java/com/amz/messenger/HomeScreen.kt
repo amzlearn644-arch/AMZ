@@ -60,6 +60,9 @@ fun MessengerHome(
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
     var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
+    var customFolders by remember { mutableStateOf<List<CustomChatFolder>>(emptyList()) }
+    var selectedCustomFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCustomFolders by remember { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
@@ -82,6 +85,7 @@ fun MessengerHome(
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 conversations = refreshed
+                customFolders = repository.getCustomFolders(userId)
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
@@ -115,8 +119,12 @@ fun MessengerHome(
         return
     }
 
+    val activeCustomFolder = customFolders.firstOrNull { it.id == selectedCustomFolderId }
     val visible = conversations.filter { item ->
-        when (folder) {
+        if (activeCustomFolder != null) {
+            item.conversation.conversationType in activeCustomFolder.conversationTypes &&
+                (activeCustomFolder.includeMuted || !item.muted) && !item.archived
+        } else when (folder) {
             MessengerFolder.ALL -> !item.archived
             MessengerFolder.PRIVATE -> item.conversation.conversationType == "direct" && !item.archived
             MessengerFolder.GROUPS -> item.conversation.conversationType == "group" && !item.archived
@@ -258,7 +266,14 @@ fun MessengerHome(
                 when (tab) {
                     MessengerTab.CHATS -> {
                         if (folder != MessengerFolder.ARCHIVED) MessengerStoriesRail(stories, { showStoryComposer = true }, { viewingStory = it })
-                        MessengerFolders(folder) { folder = it }
+                        MessengerFolders(
+                            selected = folder,
+                            customFolders = customFolders,
+                            selectedCustomFolderId = selectedCustomFolderId,
+                            onSelect = { folder = it; selectedCustomFolderId = null },
+                            onSelectCustom = { selectedCustomFolderId = it; folder = MessengerFolder.ALL },
+                            onManage = { showCustomFolders = true }
+                        )
                         if (loading && visible.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         else if (visible.isEmpty()) MessengerEmpty(if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری", "با دکمه پیام جدید اولین گفتگو را شروع کن.")
                         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 78.dp)) {
@@ -281,6 +296,8 @@ fun MessengerHome(
             }
         }
     }
+
+    if (showCustomFolders) CustomFoldersDialog(userId, repository, { showCustomFolders = false }, { reload() }, onError)
 
     if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
         showNewChat = false
@@ -391,11 +408,22 @@ private fun DrawerButton(
 }
 
 @Composable
-private fun MessengerFolders(selected: MessengerFolder, onSelect: (MessengerFolder) -> Unit) {
+private fun MessengerFolders(
+    selected: MessengerFolder,
+    customFolders: List<CustomChatFolder>,
+    selectedCustomFolderId: String?,
+    onSelect: (MessengerFolder) -> Unit,
+    onSelectCustom: (String) -> Unit,
+    onManage: () -> Unit
+) {
     LazyRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(MessengerFolder.entries) { folder ->
-            FilterChip(selected == folder, { onSelect(folder) }, label = { Text(folder.label, fontSize = 12.sp) })
+            FilterChip(selected == folder && selectedCustomFolderId == null, { onSelect(folder) }, label = { Text(folder.label, fontSize = 12.sp) })
         }
+        items(customFolders, key = { it.id }) { folder ->
+            FilterChip(selectedCustomFolderId == folder.id, { onSelectCustom(folder.id) }, label = { Text(folder.name, fontSize = 12.sp) })
+        }
+        item { FilterChip(false, onManage, label = { Icon(Icons.Filled.CreateNewFolder, null); Text("پوشه‌ها") }) }
     }
 }
 
