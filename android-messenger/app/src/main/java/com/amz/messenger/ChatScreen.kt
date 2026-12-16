@@ -128,7 +128,10 @@ fun MessengerChatScreen(
 
     LaunchedEffect(messages.size, autoScrollToLatest) {
         if (autoScrollToLatest && messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            val dateSeparators = messages.indices.count { index ->
+                index == 0 || messengerDateFor(messages[index - 1].createdAt) != messengerDateFor(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(messages.lastIndex + dateSeparators)
             autoScrollToLatest = false
         }
     }
