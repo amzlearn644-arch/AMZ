@@ -1352,6 +1352,7 @@ private fun MessengerMessageBubble(
 private fun ConversationMembersDialog(item: ConversationItem, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onError: (String) -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>>(emptyList()) }
+    var permissionTarget by remember { mutableStateOf<Pair<Profile, MemberRow>?>(null) }
     LaunchedEffect(item.conversation.id) { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1381,13 +1382,19 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                                                 .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                         }
                                     })
+                                    if (item.myRole == "owner" && member.role == "admin") DropdownMenuItem(
+                                        text = { Text("دسترسی‌های مدیر") },
+                                        onClick = { menu = false; permissionTarget = person to member }
+                                    )
                                     if (item.myRole == "owner") DropdownMenuItem(
                                         text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                runCatching { repo.manageMember(item.conversation.id, person.id, "promote", if (member.role == "admin") "member" else "admin") }
-                                                    .onSuccess { members = repo.getMembers(item.conversation.id) }
+                                                runCatching {
+                                                    if (member.role == "admin") repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
+                                                    else repo.setConversationAdminRole(item.conversation.id, person.id, "admin", mapOf("manage_members" to true, "manage_topics" to true, "manage_invites" to true, "manage_info" to false, "manage_messages" to true))
+                                                }.onSuccess { members = repo.getMembers(item.conversation.id) }
                                                     .onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
                                             }
                                         }
@@ -1401,6 +1408,17 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
     )
+    permissionTarget?.let { (person, member) ->
+        AdminPermissionsDialog(
+            conversationId = item.conversation.id,
+            person = person,
+            member = member,
+            repository = repo,
+            onDismiss = { permissionTarget = null },
+            onSaved = { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members) },
+            onError = onError
+        )
+    }
 }
 
 @Composable
