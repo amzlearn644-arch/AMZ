@@ -33,7 +33,8 @@ fun AppLockGate(content: @Composable () -> Unit) {
 
     DisposableEffect(lifecycleOwner, enabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && enabled) {
+            if (event == Lifecycle.Event.ON_STOP && AppLockStore.isEnabled(context)) {
+                enabled = true
                 unlocked = false
                 pin = ""
             }
