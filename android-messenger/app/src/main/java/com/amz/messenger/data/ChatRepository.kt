@@ -429,6 +429,19 @@ class ChatRepository {
         ).decodeAs<String>()
     }
 
+    suspend fun createMessageQuiz(conversationId: String, question: String, options: List<String>, correctPosition: Int, explanation: String): String {
+        val clean = options.map { it.trim() }
+        require(question.trim().length in 3..300 && clean.size in 2..10 && clean.all { it.isNotBlank() && it.length <= 100 })
+        require(correctPosition in 1..clean.size)
+        return client.postgrest.rpc("create_message_quiz", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_question", question.trim())
+            put("p_options", buildJsonArray { clean.forEach { add(JsonPrimitive(it)) } })
+            put("p_correct_option_position", correctPosition)
+            put("p_explanation", explanation.take(500))
+        }).decodeAs<String>()
+    }
+
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
         val poll = db["message_polls"].select {
             filter { eq("message_id", messageId) }
@@ -447,7 +460,11 @@ class ChatRepository {
             allowMultiple = poll.allowMultiple,
             isClosed = poll.isClosed,
             options = options.map { PollOptionSummary(it.id, it.optionText, it.voteCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
-            myOptionIds = myVotes.map { it.optionId }.toSet()
+            myOptionIds = myVotes.map { it.optionId }.toSet(),
+            pollType = poll.pollType,
+            correctOptionId = poll.correctOptionId,
+            explanation = poll.explanation,
+            hideResultsUntilVote = poll.hideResultsUntilVote
         )
     }
 
