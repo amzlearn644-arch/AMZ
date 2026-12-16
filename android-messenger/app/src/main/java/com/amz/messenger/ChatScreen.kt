@@ -10,9 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +66,7 @@ fun MessengerChatScreen(
     repository: ChatRepository,
     auth: AuthRepository,
     allConversations: List<ConversationItem>,
+    initialMessageId: String? = null,
     onBack: () -> Unit,
     onError: (String) -> Unit,
     onChanged: () -> Unit
@@ -79,12 +83,19 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
-    var messageText by remember { mutableStateOf("") }
+    val draftKey = "$userId:${item.conversation.id}"
+    var messageText by remember(draftKey) {
+        mutableStateOf(
+            context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE)
+                .getString(draftKey, "").orEmpty()
+        )
+    }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    var showConversationSettings by remember(item.conversation.id) { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -121,6 +132,18 @@ fun MessengerChatScreen(
             autoScrollToLatest = false
         }
     }
+
+    var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
+    LaunchedEffect(initialMessageId, messages) {
+        val targetIndex = initialMessageId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
+        if (!didJumpToSearchResult && targetIndex >= 0) {
+            val separatorCount = (0..targetIndex).count { index ->
+                index == 0 || messengerDateFor(messages[index - 1].createdAt) != messengerDateFor(messages[index].createdAt)
+            }
+            listState.animateScrollToItem(targetIndex + separatorCount)
+            didJumpToSearchResult = true
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId) }
@@ -135,6 +158,13 @@ fun MessengerChatScreen(
             peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull()
             while (isActive) { delay(30_000); peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull() ?: peerProfile }
         } else peerProfile = null
+    }
+
+    LaunchedEffect(draftKey, messageText, editingMessage) {
+        if (editingMessage == null) {
+            context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE)
+                .edit().putString(draftKey, messageText).apply()
+        }
     }
 
     LaunchedEffect(messageText) {
@@ -265,6 +295,25 @@ fun MessengerChatScreen(
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
 
+    if (showConversationSettings) {
+        ConversationSettingsDialog(
+            item = item,
+            canEdit = item.myRole == "owner" || item.myRole == "admin",
+            onDismiss = { showConversationSettings = false },
+            onSave = { title, description, slowMode ->
+                scope.launch {
+                    runCatching {
+                        repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                    }.onSuccess {
+                        showConversationSettings = false
+                        onChanged()
+                        onError("تنظیمات گفتگو ذخیره شد.")
+                    }.onFailure { onError(it.message ?: "ذخیره تنظیمات گفتگو ناموفق بود.") }
+                }
+            }
+        )
+    }
+
     if (showPinned) {
         val pinned = messages.filter { it.isPinned }
         AlertDialog(
@@ -357,6 +406,16 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
+                            if (item.conversation.conversationType != "direct") {
+                                DropdownMenuItem(
+                                    text = { Text("اطلاعات و تنظیمات گفتگو") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    onClick = {
+                                        menu = false
+                                        showConversationSettings = true
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
                                 leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
@@ -478,7 +537,10 @@ fun MessengerChatScreen(
     ) { padding ->
         if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
         else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
-            items(messages, key = { it.id }) { message ->
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                if (index == 0 || messengerDateFor(messages[index - 1].createdAt) != messengerDateFor(message.createdAt)) {
+                    MessengerDateSeparator(message.createdAt)
+                }
                 MessengerMessageBubble(
                     message, userId, repository, reactions, message.id in readIds,
                     { selectedMessage = message },
@@ -493,6 +555,98 @@ fun MessengerChatScreen(
             }
         }
     }
+}
+
+private fun messengerDateFor(value: String): LocalDate = runCatching {
+    Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
+}.getOrDefault(LocalDate.MIN)
+
+private fun messengerDateLabel(value: String): String {
+    val date = messengerDateFor(value)
+    val today = LocalDate.now(ZoneId.systemDefault())
+    return when (date) {
+        today -> "امروز"
+        today.minusDays(1) -> "دیروز"
+        LocalDate.MIN -> ""
+        else -> date.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"))
+    }
+}
+
+@Composable
+private fun MessengerDateSeparator(value: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
+            Text(
+                messengerDateLabel(value),
+                Modifier.padding(horizontal = 13.dp, vertical = 5.dp),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationSettingsDialog(
+    item: ConversationItem,
+    canEdit: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Int) -> Unit
+) {
+    var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
+    var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
+    var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
+    val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (item.conversation.conversationType == "channel") "اطلاعات کانال" else "اطلاعات گروه") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نام گفتگو") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(9.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات") },
+                    minLines = 3,
+                    readOnly = !canEdit
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("حالت آهسته", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("فاصلهٔ مجاز بین دو پیام متوالی هر عضو، بر حسب ثانیه. صفر یعنی غیرفعال.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = slowMode,
+                    onValueChange = { slowMode = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ثانیه (۰ تا ۳۶۰۰)") },
+                    singleLine = true,
+                    readOnly = !canEdit
+                )
+                if (!canEdit) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) TextButton(
+                enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
+                onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+            ) { Text("ذخیره") }
+            else TextButton(onClick = onDismiss) { Text("تمام") }
+        },
+        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
 }
 
 private fun startVoiceRecording(
