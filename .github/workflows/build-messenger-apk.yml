@@ -38,11 +38,14 @@ jobs:
       - name: Build debug APK
         working-directory: android-messenger
         run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Rename APK to AMZ.apk
+        working-directory: android-messenger
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/AMZ.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AMZ-Messenger-debug
-          path: android-messenger/app/build/outputs/apk/debug/app-debug.apk
+          name: AMZ-Android
+          path: android-messenger/app/build/outputs/apk/debug/AMZ.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish APK release
@@ -52,6 +55,6 @@ jobs:
           tag_name: amz-messenger-build-${{ github.run_number }}
           name: AMZ Messenger build ${{ github.run_number }}
           generate_release_notes: true
-          files: android-messenger/app/build/outputs/apk/debug/app-debug.apk
+          files: android-messenger/app/build/outputs/apk/debug/AMZ.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
