@@ -3,6 +3,7 @@ package com.amz.messenger.data
 import android.content.Context
 import android.net.Uri
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,9 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import java.time.Instant
 import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import kotlin.time.Duration.Companion.minutes
 
 class ChatRepository {
@@ -319,18 +323,38 @@ class ChatRepository {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
         val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
+        var inserted = false
         runCatching {
             db["messages"].insert(
                 NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
             )
+            inserted = true
         }.onFailure { insertError ->
-            // A timeout may happen after the server committed the row. Treat a retry
-            // with the same client ID as success instead of creating a second message.
             val alreadyStored = runCatching {
                 db["messages"].select { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
                     .decodeList<ChatMessage>().isNotEmpty()
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
+        }
+        if (inserted) runCatching { dispatchPushNotification(clientMessageId) }
+
+    }
+
+    private suspend fun dispatchPushNotification(messageId: String) {
+        val token = client.auth.currentSessionOrNull()?.accessToken ?: return
+        withContext(Dispatchers.IO) {
+            val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/notify-message").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 8_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.outputStream.use { it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8)) }
+                connection.responseCode
+            } finally { connection.disconnect() }
         }
     }
 
