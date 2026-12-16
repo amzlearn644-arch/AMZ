@@ -245,7 +245,7 @@ fun MessengerHome(
                         if (loading && visible.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         else if (visible.isEmpty()) MessengerEmpty(if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری", "با دکمه پیام جدید اولین گفتگو را شروع کن.")
                         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 78.dp)) {
-                            items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row) { selected = row } }
+                            items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row, userId) { selected = row } }
                         }
                     }
                     MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
@@ -416,7 +416,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
 }
 
 @Composable
-private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit) {
+private fun MessengerConversationRow(item: ConversationItem, userId: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         MessengerAvatar(item.avatarUrl, item.title, 52)
         Spacer(Modifier.width(12.dp))
@@ -441,7 +441,14 @@ private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit
                 Box(Modifier.defaultMinSize(minWidth = 19.dp, minHeight = 19.dp).clip(CircleShape).background(messengerGreen).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                     Text(if (item.unreadCount > 99) "99+" else item.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
-            } else if (item.lastMessage != null) Icon(Icons.Filled.DoneAll, null, tint = messengerAccent, modifier = Modifier.size(14.dp))
+            } else if (item.lastMessage?.senderId == userId) {
+                Icon(
+                    if (item.unreadCount == 0) Icons.Filled.DoneAll else Icons.Filled.Done,
+                    null,
+                    tint = if (item.unreadCount == 0) messengerAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
     HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = .2f))
