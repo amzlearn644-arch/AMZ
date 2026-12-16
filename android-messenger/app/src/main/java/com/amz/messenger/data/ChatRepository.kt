@@ -756,14 +756,14 @@ class ChatRepository {
         require(originalBytes.isNotEmpty()) { "فایل خالی است." }
         require(originalBytes.size <= 50 * 1024 * 1024) { "حداکثر حجم پیوست ۵۰ مگابایت است." }
         val bytes = if ((mime.startsWith("image/") && mime != "image/gif")) withContext(Dispatchers.Default) { compressImage(originalBytes) } else originalBytes
-        val uploadMime = if (mime.startsWith("image/")) "image/jpeg" else mime
+        val uploadMime = if (mime.startsWith("image/") && mime != "image/gif") "image/jpeg" else mime
         val type = when {
             mime.startsWith("image/") -> "image"
             mime.startsWith("video/") -> "video"
             mime.startsWith("audio/") -> "voice"
             else -> "file"
         }
-        val ext = if (mime.startsWith("image/")) "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+        val ext = if (mime.startsWith("image/") && mime != "image/gif") "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
         client.storage.from("amz-chat-files").upload(path, bytes, upsert = true, contentType = uploadMime)
         return db["messages"].insert(NewMessage(
