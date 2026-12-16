@@ -118,7 +118,7 @@ fun MessengerHome(
                 DrawerButton(Icons.Filled.Campaign, "کانال جدید", false) { showNewChannel = true; scope.launch { drawer.close() } }
                 DrawerButton(Icons.Filled.Archive, "بایگانی", folder == MessengerFolder.ARCHIVED) { folder = MessengerFolder.ARCHIVED; tab = MessengerTab.CHATS; scope.launch { drawer.close() } }
                 Spacer(Modifier.weight(1f))
-                DrawerButton(Icons.Filled.DarkMode, if (ThemeState.dark) "حالت روشن" else "حالت تاریک", false, onThemeToggle)
+                DrawerButton(Icons.Filled.DarkMode, if (AMZThemeState.dark) "حالت روشن" else "حالت تاریک", false, onThemeToggle)
                 DrawerButton(Icons.Filled.Logout, "خروج از حساب", false, onSignOut, MaterialTheme.colorScheme.error)
                 Text("AMZ Messenger • 0.2.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
@@ -309,7 +309,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(62.dp).clickable { onOpen(story) }) {
                     Box(
                         Modifier.size(56.dp).clip(CircleShape)
-                            .background(if (story.viewed) MaterialTheme.colorScheme.outline else Brush.linearGradient(listOf(messengerAccent, Color(0xFFB26FE8))))
+                            .background(if (story.viewed) Brush.linearGradient(listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)) else Brush.linearGradient(listOf(messengerAccent, Color(0xFFB26FE8))))
                             .padding(3.dp)
                     ) {
                         Box(Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)) {
@@ -357,7 +357,7 @@ private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit
 }
 
 @Composable
-private fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
+fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
     if (!url.isNullOrBlank()) AsyncImage(url, name, modifier = Modifier.size(size.dp).clip(CircleShape))
     else Box(
         Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF336D91), Color(0xFF25485F)))),
@@ -680,7 +680,7 @@ private fun messengerPreview(message: ChatMessage): String = when {
     else -> message.body
 }
 
-private fun messengerTime(value: String): String = runCatching {
+fun messengerTime(value: String): String = runCatching {
     val date = java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
     val today = java.time.Instant.now().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
     java.time.format.DateTimeFormatter.ofPattern(if (date.toLocalDate() == today) "HH:mm" else "MM/dd").format(date)
