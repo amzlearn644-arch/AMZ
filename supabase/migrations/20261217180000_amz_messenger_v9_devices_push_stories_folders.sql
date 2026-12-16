@@ -97,6 +97,17 @@ ALTER TABLE public.stories ADD COLUMN IF NOT EXISTS allowed_user_ids uuid[] NOT 
 ALTER TABLE public.stories ADD COLUMN IF NOT EXISTS replies_enabled boolean NOT NULL DEFAULT true;
 ALTER TABLE public.stories ADD COLUMN IF NOT EXISTS close_friends_only boolean NOT NULL DEFAULT false;
 
+CREATE TABLE IF NOT EXISTS public.story_close_friends(
+ owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ friend_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(owner_id,friend_id), CHECK(owner_id<>friend_id)
+);
+ALTER TABLE public.story_close_friends ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Owners manage close friends" ON public.story_close_friends;
+CREATE POLICY "Owners manage close friends" ON public.story_close_friends FOR ALL TO authenticated
+ USING(owner_id=(SELECT auth.uid())) WITH CHECK(owner_id=(SELECT auth.uid()));
+
 CREATE TABLE IF NOT EXISTS public.story_replies(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  story_id uuid NOT NULL REFERENCES public.stories(id) ON DELETE CASCADE,
@@ -118,17 +129,6 @@ CREATE POLICY "Allowed viewers reply to stories" ON public.story_replies FOR INS
     OR (s.audience='contacts' AND EXISTS(SELECT 1 FROM public.conversation_members a JOIN public.conversation_members b ON a.conversation_id=b.conversation_id WHERE a.user_id=s.user_id AND b.user_id=(SELECT auth.uid()) AND a.user_id<>b.user_id))
     OR (s.audience='close_friends' AND EXISTS(SELECT 1 FROM public.story_close_friends cf WHERE cf.owner_id=s.user_id AND cf.friend_id=(SELECT auth.uid()))))
  ));
-CREATE TABLE IF NOT EXISTS public.story_close_friends(
- owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
- friend_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
- created_at timestamptz NOT NULL DEFAULT now(),
- PRIMARY KEY(owner_id,friend_id), CHECK(owner_id<>friend_id)
-);
-ALTER TABLE public.story_close_friends ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Owners manage close friends" ON public.story_close_friends;
-CREATE POLICY "Owners manage close friends" ON public.story_close_friends FOR ALL TO authenticated
- USING(owner_id=(SELECT auth.uid())) WITH CHECK(owner_id=(SELECT auth.uid()));
-
 CREATE OR REPLACE FUNCTION public.request_conversation_join(p_invite_code text)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
 AS $$
