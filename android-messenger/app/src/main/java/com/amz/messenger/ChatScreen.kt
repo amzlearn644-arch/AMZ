@@ -104,6 +104,7 @@ fun MessengerChatScreen(
     var ttlMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var showScheduledList by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
     var messageText by remember(item.conversation.id) {
@@ -471,6 +472,10 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showScheduledList) {
+        ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, onError)
+    }
+
     if (showPeerProfile) {
         if (peerProfile != null) {
             val person = peerProfile!!
@@ -628,6 +633,7 @@ fun MessengerChatScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
                         DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
                                 leadingIcon = { Icon(Icons.Filled.Link, null) },
