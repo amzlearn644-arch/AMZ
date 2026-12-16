@@ -36,7 +36,6 @@ class ChatRepository {
             set("display_name", displayName.trim())
             set("bio", bio.trim())
             set("last_seen_visibility", visibility)
-            set("updated_at", Instant.now().toString())
         }) { filter { eq("id", userId) } }
     }
 
@@ -235,7 +234,6 @@ class ChatRepository {
         db["messages"].update({
             set("body", "این پیام حذف شد")
             set("deleted_at", Instant.now().toString())
-            set("attachment_path", null as String?)
         }) { filter { eq("id", messageId) } }
     }
 
