@@ -37,7 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
@@ -750,6 +757,123 @@ private fun MessageAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
+private fun messengerPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "${totalSeconds / 60L}:${(totalSeconds % 60L).toString().padStart(2, '0')}"
+}
+
+@Composable
+private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
+    val context = LocalContext.current
+    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    var isPlaying by remember(player) { mutableStateOf(false) }
+    var position by remember(player) { mutableStateOf(0L) }
+    var duration by remember(player) { mutableStateOf(0L) }
+    var playbackError by remember(player) { mutableStateOf(false) }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY || state == Player.STATE_ENDED) {
+                    duration = player.duration.takeIf { it > 0L } ?: 0L
+                    if (state == Player.STATE_ENDED) position = duration
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = true
+                isPlaying = false
+            }
+        }
+        player.addListener(listener)
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.prepare()
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    LaunchedEffect(player, isPlaying) {
+        while (isPlaying) {
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = player.duration.takeIf { it > 0L } ?: duration
+            delay(250)
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            enabled = !playbackError,
+            onClick = {
+                if (player.isPlaying) {
+                    player.pause()
+                } else {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+                    player.play()
+                }
+            }
+        ) {
+            Icon(
+                if (isPlaying) Icons.Filled.PauseCircleFilled else Icons.Filled.PlayCircleFilled,
+                contentDescription = if (isPlaying) "مکث پیام صوتی" else "پخش پیام صوتی",
+                tint = if (playbackError) MaterialTheme.colorScheme.error else Color(0xFF6ABBEF),
+                modifier = Modifier.size(34.dp)
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(if (playbackError) "پخش این فایل ممکن نیست" else "پیام صوتی", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            if (duration > 0L) {
+                Slider(
+                    value = position.coerceIn(0L, duration).toFloat() / duration.toFloat(),
+                    onValueChange = { position = (it * duration).toLong() },
+                    onValueChangeFinished = { player.seekTo(position.coerceIn(0L, duration)) },
+                    modifier = Modifier.fillMaxWidth().height(24.dp)
+                )
+            } else {
+                Text(sizeLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                if (duration > 0L) "${messengerPlaybackTime(position)} / ${messengerPlaybackTime(duration)}" else sizeLabel,
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) {
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.prepare()
+        onDispose { player.release() }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        AndroidView(
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    useController = true
+                    this.player = player
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(10.dp))
+        )
+        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+            Icon(Icons.Filled.Close, null)
+            Spacer(Modifier.width(4.dp))
+            Text("بستن ویدئو")
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerMessageBubble(
@@ -766,6 +890,7 @@ private fun MessengerMessageBubble(
     val mine = message.senderId == userId
     val context = LocalContext.current
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
+    var showInlineVideo by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
     }
@@ -795,24 +920,39 @@ private fun MessengerMessageBubble(
                         ) else CircularProgressIndicator(Modifier.size(22.dp))
                         if (message.body != "تصویر") Text(message.body, Modifier.padding(top = 5.dp))
                     }
-                    "video" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) {
-                            Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
-                        }
-                        Column {
-                            Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
-                            Text("برای پخش لمس کن", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "video" -> Column(Modifier.fillMaxWidth()) {
+                        if (showInlineVideo && url != null) {
+                            MessengerInlineVideoPlayer(url!!, onClose = { showInlineVideo = false })
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    enabled = url != null,
+                                    onClick = { showInlineVideo = true }
+                                ) {
+                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                                }
+                                Column {
+                                    Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
+                                    Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
-                    "voice" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) {
-                            Icon(Icons.Filled.PlayCircleFilled, "پخش پیام صوتی", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                    "voice" -> {
+                        if (url != null) {
+                            MessengerInlineAudioPlayer(
+                                url = url!!,
+                                sizeLabel = message.attachmentSize?.let {
+                                    (it / 1024).coerceAtLeast(1).toString().plus(" KB")
+                                } ?: "صوت"
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp))
+                                Spacer(Modifier.width(9.dp))
+                                Text("در حال آماده‌سازی پیام صوتی...", fontSize = 11.sp)
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("پیام صوتی", fontWeight = FontWeight.SemiBold)
-                            Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "صوت", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
                     }
                     "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.InsertDriveFile, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(30.dp))
