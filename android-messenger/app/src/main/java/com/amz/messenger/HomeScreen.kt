@@ -61,6 +61,7 @@ fun MessengerHome(
     var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
+    var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
@@ -74,7 +75,11 @@ fun MessengerHome(
         scope.launch {
             loading = true
             runCatching {
-                conversations = repository.getConversations(userId, includeArchived = true)
+                val refreshed = repository.getConversations(userId, includeArchived = true)
+                conversations = refreshed
+                selected = selected?.let { current ->
+                    refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
+                }
                 stories = repository.getStoriesFeed(userId)
             }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
             loading = false
@@ -96,7 +101,8 @@ fun MessengerHome(
             repository = repository,
             auth = auth,
             allConversations = conversations,
-            onBack = { selected = null; reload() },
+            initialMessageId = jumpToMessageId,
+            onBack = { selected = null; jumpToMessageId = null; reload() },
             onError = onError,
             onChanged = { reload() }
         )
@@ -170,7 +176,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.3.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ Messenger • 0.4.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -297,15 +303,42 @@ fun MessengerHome(
         onSaved = { onProfileChanged(it); showPrivacySettings = false },
         onError = onError
     )
-    if (showSearch) MessengerSearchDialog(repository, conversations, { showSearch = false }) { person ->
-        showSearch = false
-        scope.launch {
-            runCatching {
-                val id = repository.createDirect(person.id)
-                repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
-            }.onFailure { onError(it.message ?: "ساخت گفتگو ناموفق بود.") }
+    if (showSearch) MessengerSearchDialog(
+        repo = repository,
+        conversations = conversations,
+        onDismiss = { showSearch = false },
+        onUser = { person ->
+            showSearch = false
+            scope.launch {
+                runCatching {
+                    val id = repository.createDirect(person.id)
+                    repository.getConversations(userId, includeArchived = true)
+                        .firstOrNull { it.conversation.id == id }?.let { selected = it }
+                }.onFailure { onError(it.message ?: "ساخت گفتگو ناموفق بود.") }
+            }
+        },
+        onMessage = { message ->
+            showSearch = false
+            conversations.firstOrNull { it.conversation.id == message.conversationId }?.let { chat ->
+                selected = chat
+                jumpToMessageId = message.id
+            } ?: onError("گفتگوی مربوط به این پیام در فهرست فعلی پیدا نشد.")
+        },
+        onChannel = { channel ->
+            showSearch = false
+            scope.launch {
+                runCatching {
+                    if (conversations.none { it.conversation.id == channel.id }) {
+                        repository.joinPublicChannel(channel.id, userId)
+                    }
+                    val refreshed = repository.getConversations(userId, includeArchived = true)
+                    conversations = refreshed
+                    selected = refreshed.firstOrNull { it.conversation.id == channel.id }
+                        ?: error("عضویت در کانال تأیید نشد.")
+                }.onFailure { onError(it.message ?: "پیوستن به کانال ناموفق بود.") }
+            }
         }
-    }
+    )
 }
 
 @Composable
@@ -566,7 +599,7 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: 
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy)
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۲٫۰")
+        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۴٫۰")
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
     }
@@ -778,31 +811,117 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessengerSearchDialog(repo: ChatRepository, conversations: List<ConversationItem>, onDismiss: () -> Unit, onUser: (Profile) -> Unit) {
+private fun MessengerSearchDialog(
+    repo: ChatRepository,
+    conversations: List<ConversationItem>,
+    onDismiss: () -> Unit,
+    onUser: (Profile) -> Unit,
+    onMessage: (ChatMessage) -> Unit,
+    onChannel: (Conversation) -> Unit
+) {
     var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    val scope = rememberCoroutineScope()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var users by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var channels by remember { mutableStateOf<List<Conversation>>(emptyList()) }
+
+    LaunchedEffect(query, selectedTab) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            users = emptyList()
+            messages = emptyList()
+            channels = emptyList()
+        } else {
+            delay(250)
+            when (selectedTab) {
+                0 -> users = runCatching { repo.searchUsers(clean, 50) }.getOrDefault(emptyList())
+                1 -> messages = runCatching { repo.searchAllMessages(clean, 60) }.getOrDefault(emptyList())
+                2 -> channels = runCatching { repo.searchPublicChannels(clean, 40) }.getOrDefault(emptyList())
+            }
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("جستجوی کاربران") },
+        onDismissRequest = onDismiss,
+        title = { Text("جستجوی سراسری") },
         text = {
-            Column {
-                OutlinedTextField(query, {
-                    query = it
-                    scope.launch { results = runCatching { repo.searchUsers(it, 50) }.getOrDefault(emptyList()) }
-                }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("نام کاربری") })
-                LazyColumn(Modifier.heightIn(max = 270.dp)) {
-                    items(results, key = { it.id }) { p ->
-                        Row(Modifier.fillMaxWidth().clickable { onUser(p) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(if (p.profilePhotoVisibility == "everyone" || (p.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == p.id && it.conversation.conversationType == "direct" })) p.avatarUrl else null, p.displayName, 34)
-                            Spacer(Modifier.width(8.dp))
-                            Column { Text(p.displayName); Text("@".plus(p.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("عبارت جستجو") }
+                )
+                Spacer(Modifier.height(8.dp))
+                TabRow(selectedTabIndex = selectedTab) {
+                    listOf("کاربران", "پیام‌ها", "کانال‌ها").forEachIndexed { index, label ->
+                        Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(label) })
+                    }
+                }
+                when (selectedTab) {
+                    0 -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                        items(users, key = { it.id }) { person ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onUser(person) }.padding(vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val showPhoto = person.profilePhotoVisibility == "everyone" ||
+                                    (person.profilePhotoVisibility == "contacts" && conversations.any {
+                                        it.peerId == person.id && it.conversation.conversationType == "direct"
+                                    })
+                                MessengerAvatar(if (showPhoto) person.avatarUrl else null, person.displayName, 36)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(person.displayName)
+                                    Text("@${person.username}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    1 -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                        items(messages, key = { it.id }) { message ->
+                            val chat = conversations.firstOrNull { it.conversation.id == message.conversationId }
+                            if (chat != null) {
+                                Column(
+                                    Modifier.fillMaxWidth().clickable { onMessage(message) }.padding(vertical = 7.dp)
+                                ) {
+                                    Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(messengerPreview(message), maxLines = 2, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HorizontalDivider(Modifier.padding(top = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                    else -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                        items(channels, key = { it.id }) { channel ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onChannel(channel) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Campaign, null, tint = messengerAccent)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(channel.title ?: "کانال بدون نام", fontWeight = FontWeight.SemiBold)
+                                    Text(channel.description.orEmpty().ifBlank { "کانال عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                }
+                                Text(
+                                    if (conversations.any { it.conversation.id == channel.id }) "بازکردن" else "پیوستن",
+                                    color = messengerAccent,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
+                if (query.trim().length < 2) {
+                    Text("برای جستجو دست‌کم دو نویسه وارد کن.", Modifier.padding(top = 8.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
     )
 }
 
