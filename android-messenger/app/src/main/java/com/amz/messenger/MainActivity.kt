@@ -22,6 +22,15 @@ import androidx.compose.ui.unit.sp
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
+import com.amz.messenger.data.ChatPresence
+import com.amz.messenger.data.SupabaseProvider
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.presenceChangeFlow
+import io.github.jan.supabase.realtime.decodeJoinsAs
+import io.github.jan.supabase.realtime.decodeLeavesAs
+import io.github.jan.supabase.realtime.track
+import kotlinx.coroutines.CoroutineStart
+import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -94,12 +103,42 @@ private fun MessengerRoot() {
         } else profile = null
     }
 
-    LaunchedEffect(userId, lifecycleOwner) {
+    LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
         val currentUserId = userId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                runCatching { repository.updateLastSeen(currentUserId) }
-                delay(45_000)
+            val deviceId = UUID.randomUUID().toString()
+            val mayShareGlobally = profile?.lastSeenVisibility == "everyone"
+            val presence = ChatPresence(
+                userId = currentUserId,
+                displayName = profile?.displayName ?: "کاربر",
+                typing = false,
+                deviceId = deviceId
+            )
+            val channel = SupabaseProvider.client.channel("amz:presence:global") {
+                isPrivate = true
+            }
+            auth.accessToken()?.let { channel.updateAuth(it) }
+            val presenceEvents = channel.presenceChangeFlow()
+            val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                presenceEvents.collect { action ->
+                    val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
+                    val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
+                    GlobalPresenceStore.applyChange(joins, leaves)
+                }
+            }
+            try {
+                channel.subscribe(blockUntilSubscribed = true)
+                if (mayShareGlobally) channel.track(presence)
+                while (isActive) {
+                    runCatching { repository.updateLastSeen(currentUserId) }
+                    delay(45_000)
+                    if (mayShareGlobally) channel.track(presence)
+                }
+            } finally {
+                if (mayShareGlobally) runCatching { channel.untrack() }
+                GlobalPresenceStore.removeDevice(deviceId)
+                presenceJob.cancel()
+                channel.unsubscribe()
             }
         }
     }
