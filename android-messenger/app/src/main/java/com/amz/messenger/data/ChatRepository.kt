@@ -313,13 +313,14 @@ class ChatRepository {
         body: String,
         replyTo: String? = null,
         forwardedFrom: String? = null,
-        ttlSeconds: Long? = null
+        ttlSeconds: Long? = null,
+        clientMessageId: String = UUID.randomUUID().toString()
     ) {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
         val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
         db["messages"].insert(
-            NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
+            NewMessage(id = clientMessageId, conversationId = conversationId, senderId = senderId, body = body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
         )
     }
 
