@@ -106,6 +106,7 @@ fun MessengerChatScreen(
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduledList by remember(item.conversation.id) { mutableStateOf(false) }
+    var showTopicsDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
     var messageText by remember(item.conversation.id) {
@@ -474,6 +475,10 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showTopicsDialog) {
+        ConversationTopicsDialog(repository, item.conversation.id, item.myRole == "owner" || item.myRole == "admin", { showTopicsDialog = false }, onError)
+    }
+
     if (showScheduledList) {
         ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, onError)
     }
@@ -635,6 +640,7 @@ fun MessengerChatScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
                         DropdownMenu(menu, { menu = false }) {
+                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null) }, onClick = { menu = false; showTopicsDialog = true })
                             DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
