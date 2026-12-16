@@ -103,6 +103,8 @@ fun MessengerChatScreen(
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
     var ttlMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
@@ -366,6 +368,57 @@ fun MessengerChatScreen(
                 selectedMessage = null
                 onError("گزارش پیام ثبت شد.")
             }
+        )
+    }
+
+    if (showScheduleDialog) {
+        AlertDialog(
+            onDismissRequest = { showScheduleDialog = false },
+            title = { Text("زمان‌بندی ارسال پیام") },
+            text = {
+                Column {
+                    Text("پیام پس از این مدت، حتی اگر برنامه بسته باشد، ارسال می‌شود.")
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = scheduleDelayMinutes,
+                        onValueChange = { value -> scheduleDelayMinutes = value.filter(Char::isDigit).take(4) },
+                        label = { Text("چند دقیقه دیگر؟") },
+                        singleLine = true
+                    )
+                    Text("حداکثر ۳۰ روز", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val minutes = scheduleDelayMinutes.toLongOrNull()
+                    if (minutes == null || minutes !in 1..43200) {
+                        onError("زمان باید بین ۱ دقیقه تا ۳۰ روز باشد.")
+                    } else {
+                        val scheduledAt = Instant.now().plusSeconds(minutes * 60).toString()
+                        val body = messageText
+                        scope.launch {
+                            busy = true
+                            runCatching {
+                                repository.scheduleText(
+                                    item.conversation.id,
+                                    body,
+                                    scheduledAt,
+                                    replyTo?.id,
+                                    messageTtlSeconds.takeIf { it > 0L }
+                                )
+                            }.onSuccess {
+                                messageText = ""
+                                replyTo = null
+                                draftPreferences.edit().remove(draftKey).apply()
+                                showScheduleDialog = false
+                                onError("پیام برای ${minutes} دقیقهٔ دیگر زمان‌بندی شد.")
+                            }.onFailure { onError(it.message ?: "زمان‌بندی پیام انجام نشد.") }
+                            busy = false
+                        }
+                    }
+                }, enabled = !busy && messageText.isNotBlank()) { Text("زمان‌بندی") }
+            },
+            dismissButton = { TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") } }
         )
     }
 
@@ -721,6 +774,9 @@ fun MessengerChatScreen(
                         shape = RoundedCornerShape(24.dp)
                     )
                     if (messageText.isNotBlank()) {
+                        IconButton(onClick = { showScheduleDialog = true }, enabled = !busy) {
+                            Icon(Icons.Filled.Schedule, "زمان‌بندی ارسال", tint = MaterialTheme.colorScheme.primary)
+                        }
                         IconButton(
                             enabled = !busy,
                             onClick = {
