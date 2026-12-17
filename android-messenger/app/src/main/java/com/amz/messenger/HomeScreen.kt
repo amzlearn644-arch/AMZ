@@ -1036,7 +1036,7 @@ private fun MessengerSettings(
         }
 
         MessengerSettingsSection("چت")
-        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts, Color(0xFF5288C1))
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در Rozhinagram حساب دارند", onContacts, Color(0xFF5288C1))
 
         MessengerSettingsSection("حریم خصوصی")
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
