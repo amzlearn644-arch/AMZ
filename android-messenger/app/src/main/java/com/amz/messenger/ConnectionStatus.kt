@@ -54,7 +54,9 @@ fun rememberAmzConnectionStatus(): String {
             return
         }
         if (!checking.compareAndSet(false, true)) return
-        status = if (hadWorkingBackend || recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
+        if (!hadWorkingBackend) {
+            status = if (recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
+        }
         scope.launch {
             val reachable = withContext(Dispatchers.IO) {
                 runCatching {
@@ -72,7 +74,7 @@ fun rememberAmzConnectionStatus(): String {
                 }.getOrDefault(false)
             }
             backendReachable = reachable
-            status = if (reachable) "AMZ" else if (hadWorkingBackend) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
+            status = if (reachable) "AMZ" else if (hadWorkingBackend) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
             hadWorkingBackend = reachable
             recoveringConnection = false
             checking.set(false)
@@ -112,8 +114,8 @@ fun rememberAmzConnectionStatus(): String {
         status = when {
             !hasValidatedInternet() -> "فاقد اینترنت"
             backendReachable -> "AMZ"
-            recoveringConnection -> "در حال به‌روزرسانی\\u200E..."
-            else -> "در حال اتصال\\u200E..."
+            recoveringConnection -> "در حال به‌روزرسانی\u200E..."
+            else -> "در حال اتصال\u200E..."
         }
     }
 
