@@ -153,6 +153,7 @@ fun MessengerLanguagePage(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
                     .clickable {
                         selected = code
+                        AMZLanguageState.language = code
                         prefs.edit().putString("app_language", code).apply()
                     }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -163,7 +164,8 @@ fun MessengerLanguagePage(onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            "انتخاب زبان ذخیره می‌شود؛ ترجمهٔ کامل همهٔ صفحه‌ها هنوز تکمیل نشده است.",
+            if (selected == "en") "The app language is saved and applied immediately."
+            else "زبان برنامه ذخیره می‌شود و تغییرات بلافاصله اعمال می‌شوند.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
