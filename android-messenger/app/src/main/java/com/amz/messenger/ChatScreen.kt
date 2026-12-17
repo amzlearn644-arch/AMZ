@@ -143,6 +143,7 @@ fun MessengerChatScreen(
     var peerPhotos by remember(directPeerId) { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var showPeerProfile by remember { mutableStateOf(false) }
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
+    var fallbackTypingUsers by remember(item.conversation.id) { mutableStateOf<List<ChatTypingStatus>>(emptyList()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
@@ -551,6 +552,15 @@ fun MessengerChatScreen(
                 ))
             }
             updateTypingPresence = { typing ->
+                // Keep a short-lived database heartbeat as a fallback if the websocket is unavailable.
+                runCatching {
+                    repository.setTypingStatus(
+                        item.conversation.id,
+                        userId,
+                        profile?.displayName ?: "کاربر",
+                        typing && mayShareTyping
+                    )
+                }.onFailure { Log.w("AMZ-Typing", "Typing heartbeat update failed", it) }
                 when {
                     !presenceSubscribed -> Unit
                     typing && mayShareTyping -> trackPresenceSafely(ChatPresence(
@@ -576,10 +586,22 @@ fun MessengerChatScreen(
                     }
                 }
             }
-            // REST fallback is deliberately slower; Realtime events keep active chats live.
-            while (isActive) { delay(10_000); runCatching { refresh() } }
+            // Realtime is the instant path; short REST fallback keeps chats live on weak networks.
+            var lastMessagePoll = System.currentTimeMillis()
+            while (isActive) {
+                delay(1_500)
+                runCatching {
+                    fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
+                }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
+                if (System.currentTimeMillis() - lastMessagePoll >= 3_000) {
+                    runCatching { refresh() }
+                        .onFailure { Log.w("AMZ-Chat", "Live message fallback refresh failed", it) }
+                    lastMessagePoll = System.currentTimeMillis()
+                }
+            }
         } finally {
             updateTypingPresence = {}
+            runCatching { repository.setTypingStatus(item.conversation.id, userId, profile?.displayName ?: "کاربر", false) }
             messageJob.cancel()
             readReceiptJob.cancel()
             deliveryReceiptJob.cancel()
@@ -934,10 +956,12 @@ fun MessengerChatScreen(
                             (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
 
                         val typingPresence = if (canSeePeerTyping) presenceByUser.values.firstOrNull {
-it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
-
+                            it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
                         } else null
-                        val peerTyping = typingPresence != null
+                        val fallbackTyping = if (canSeePeerTyping) fallbackTypingUsers.firstOrNull {
+                            directPeerId == null || it.userId == directPeerId
+                        } else null
+                        val peerTyping = typingPresence != null || fallbackTyping != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -959,7 +983,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     when {
                                         connectionStatus != "Rozhinagram" -> "Connecting…"
                                         item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                        peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
+                                        peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: fallbackTyping?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
                                         peerOnline && canShowPeerLastSeen -> "آنلاین"
                                         canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                         directPeerId != null -> "آخرین بازدید مخفی است"
