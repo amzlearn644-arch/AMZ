@@ -1,7 +1,12 @@
-name: Build AMZ Messenger APK
+name: Build Rozhinagram APK
 
 on:
   push:
+    paths:
+      - "android-messenger/**"
+      - "supabase/functions/register-username/**"
+      - ".github/workflows/build-messenger-apk.yml"
+  pull_request:
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
@@ -41,13 +46,13 @@ jobs:
       - name: Build debug APK
         working-directory: android-messenger
         run: gradle assembleDebug --no-daemon --stacktrace
-      - name: Rename APK to AMZ.apk
+      - name: Rename APK to Rozhinagram.apk
         working-directory: android-messenger
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/AMZ.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Rozhinagram.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AMZ-Android
+          name: Rozhinagram-Android
           path: android-messenger/app/build/outputs/apk/debug/AMZ.apk
           if-no-files-found: error
           retention-days: 30
@@ -55,8 +60,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: amz-messenger-build-${{ github.run_number }}
-          name: AMZ Messenger build ${{ github.run_number }}
+          tag_name: rozhinagram-build-${{ github.run_number }}
+          name: Rozhinagram build ${{ github.run_number }}
           generate_release_notes: true
           files: android-messenger/app/build/outputs/apk/debug/AMZ.apk
         env:
