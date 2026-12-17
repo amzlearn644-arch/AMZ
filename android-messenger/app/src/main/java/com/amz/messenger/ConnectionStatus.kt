@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Shows actual internet + Supabase reachability, not merely whether Wi-Fi is enabled.
- * AMZ is shown only after the backend health endpoint responds successfully.
+ * AMZ is shown when either the Supabase REST endpoint or the realtime socket is healthy.
  */
 @Composable
 fun rememberAmzConnectionStatus(): String {
@@ -56,7 +56,7 @@ fun rememberAmzConnectionStatus(): String {
         }
         if (!checking.compareAndSet(false, true)) return
         if (!hadWorkingBackend && !realtimeConnected) {
-            status = if (recoveringConnection) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
+            status = if (recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
         }
         scope.launch {
             val reachable = withContext(Dispatchers.IO) {
@@ -81,7 +81,7 @@ fun rememberAmzConnectionStatus(): String {
                 recoveringConnection = false
             } else {
                 recoveringConnection = hadWorkingBackend || recoveringConnection
-                status = if (recoveringConnection) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
+                status = if (recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
             }
             checking.set(false)
         }
@@ -120,8 +120,8 @@ fun rememberAmzConnectionStatus(): String {
         status = when {
             !hasValidatedInternet() -> "بدون اتصال"
             backendReachable || realtimeConnected -> "AMZ"
-            recoveringConnection -> "در حال به‌روزرسانی\\u200E..."
-            else -> "در حال اتصال\\u200E..."
+            recoveringConnection -> "در حال به‌روزرسانی\u200E..."
+            else -> "در حال اتصال\u200E..."
         }
     }
 
