@@ -1,6 +1,5 @@
 package com.amz.messenger.data
 
-import com.amz.messenger.messengerPersianDigits
 import android.util.Log
 import android.content.Context
 import android.net.Uri
@@ -48,7 +47,7 @@ class ChatRepository {
     suspend fun syncPhoneContacts(context: Context): List<Profile> {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: error("ورود لازم است.")
         fun normalizePhone(raw: String): String? {
-            var digits = raw.messengerPersianDigits().filter(Char::isDigit)
+            var digits = buildString { raw.forEach { ch -> if (ch in '۰'..'۹') append(('0'.code + (ch.code - '۰'.code)).toChar()) else if (ch.isDigit()) append(ch) } }
             digits = when {
                 digits.startsWith("0098") -> "0" + digits.drop(4)
                 digits.startsWith("98") && digits.length == 12 -> "0" + digits.drop(2)
