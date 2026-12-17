@@ -135,7 +135,7 @@ class AuthRepository {
         // Supabase Auth validates currentPassword on the server before accepting the new password.
         auth.updateUser {
             password = newPassword
-            currentPassword = currentPassword
+            this.currentPassword = currentPassword
         }
     }
 
