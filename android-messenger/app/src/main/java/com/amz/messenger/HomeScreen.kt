@@ -1295,36 +1295,86 @@ private fun ChangePasswordDialog(
     var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
+    var changeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun cancelAndClose() {
+        changeJob?.cancel()
+        changeJob = null
+        onDismiss()
+    }
 
     AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+        // Back, outside tap, and the explicit Cancel button all close the dialog.
+        // If a request is running, cancel its coroutine instead of trapping the user.
+        onDismissRequest = { cancelAndClose() },
         title = { Text("تغییر رمز عبور") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("برای امنیت حساب، رمز فعلی باید درست وارد شود.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                OutlinedTextField(value = current, onValueChange = { current = it }, modifier = Modifier.fillMaxWidth(), label = { Text("رمز فعلی") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
-                OutlinedTextField(value = next, onValueChange = { next = it }, modifier = Modifier.fillMaxWidth(), label = { Text("رمز جدید") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
-                OutlinedTextField(value = confirm, onValueChange = { confirm = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تکرار رمز جدید") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
+                Text("برای امنیت حساب، ابتدا رمز فعلی را وارد کن؛ سپس رمز جدید را ثبت کن.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = current,
+                    onValueChange = { current = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز فعلی") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = next,
+                    onValueChange = { next = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز جدید") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("تکرار رمز جدید") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = reveal, onCheckedChange = { reveal = it })
+                    Checkbox(checked = reveal, onCheckedChange = { reveal = it }, enabled = !busy)
                     Text("نمایش رمزها", fontSize = 12.sp)
+                }
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("در حال بررسی رمز فعلی و ذخیره رمز جدید…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = !busy, onClick = {
+                if (current.isBlank()) { onError("رمز فعلی را وارد کن."); return@TextButton }
                 if (next.length < 8) { onError("رمز جدید باید حداقل ۸ کاراکتر باشد."); return@TextButton }
                 if (next != confirm) { onError("تکرار رمز جدید یکسان نیست."); return@TextButton }
                 busy = true
-                scope.launch {
-                    runCatching { auth.changePassword(current, next) }
-                        .onSuccess { onError("رمز عبور با موفقیت تغییر کرد."); onDismiss() }
-                        .onFailure { onError(it.message ?: "تغییر رمز عبور ناموفق بود.") }
-                    busy = false
+                changeJob = scope.launch {
+                    try {
+                        auth.changePassword(current, next)
+                        onError("رمز عبور با موفقیت تغییر کرد.")
+                        onDismiss()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        onError(failure.message ?: "تغییر رمز عبور ناموفق بود.")
+                    } finally {
+                        busy = false
+                        changeJob = null
+                    }
                 }
             }) { Text(if (busy) "در حال ذخیره..." else "تغییر رمز") }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = {
+            TextButton(onClick = { cancelAndClose() }) { Text("لغو") }
+        }
     )
 }
 
