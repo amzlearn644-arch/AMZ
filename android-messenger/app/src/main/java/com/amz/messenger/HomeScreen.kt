@@ -284,7 +284,7 @@ fun MessengerHome(
                         colors = amzSwitchColors()
                     )
                 }
-                Text("AMZ • 0.6.1", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ • 0.6.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -966,7 +966,7 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی", { showLanguageInfo = true }, Color(0xFF6B9DD1))
 
         MessengerSettingsSection("درباره")
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۱", {}, Color(0xFF8F9DAA))
+        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۲", {}, Color(0xFF8F9DAA))
 
         MessengerSettingsSection("ظاهر")
         Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
