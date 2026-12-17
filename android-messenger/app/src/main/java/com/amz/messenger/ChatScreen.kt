@@ -1702,7 +1702,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(person.displayName, fontSize = 13.sp)
-                            Text(when (member.role) { "owner" -> "سازنده"; "admin" -> "مدیر"; else -> "@".plus(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(when (member.role) { "owner" -> "سازنده"; "admin" -> "مدیر"; else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
@@ -1835,7 +1835,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
                 Spacer(Modifier.height(10.dp))
                 Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("@" + profile.username, color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                    Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
                     IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
                 }
                 if (!profile.bio.isNullOrBlank()) {
