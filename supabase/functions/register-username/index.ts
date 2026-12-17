@@ -27,16 +27,20 @@ Deno.serve(async (req: Request) => {
   const contentLength = Number(req.headers.get("content-length") ?? "0");
   if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
 
-  let input: { username?: string; display_name?: string; password?: string };
+  let input: { username?: string; display_name?: string; phone_number?: string; password?: string };
   try { input = await req.json(); }
   catch { return json({ message: "درخواست نامعتبر است." }, 400); }
 
   const username = (input.username ?? "").trim().toLowerCase();
   const displayName = (input.display_name ?? username).trim().slice(0, 40);
+  const phoneNumber = (input.phone_number ?? "").trim();
   const password = input.password ?? "";
 
   if (!/^[a-z0-9_]{3,24}$/.test(username)) {
     return json({ message: "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد." }, 400);
+  }
+  if (!/^09[0-9]{9}$/.test(phoneNumber)) {
+    return json({ message: "شماره تلفن باید دقیقاً ۱۱ رقم و با 09 شروع شود." }, 400);
   }
   if (password.length < 8 || password.length > 128) {
     return json({ message: "رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد." }, 400);
@@ -46,7 +50,17 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return json({ message: "تنظیمات امن ثبت‌نام روی سرور کامل نیست." }, 500);
 
-  const email = username + "@users.amz.chat";
+  const duplicatePhone = await fetch(
+    supabaseUrl + "/rest/v1/profiles?phone_number=eq." + encodeURIComponent(phoneNumber) + "&select=id",
+    { headers: { "Authorization": "Bearer " + serviceKey, "apikey": serviceKey } },
+  );
+  if (!duplicatePhone.ok) return json({ message: "بررسی شماره تلفن روی سرور ناموفق بود." }, 503);
+  const duplicateRows = await duplicatePhone.json().catch(() => []);
+  if (Array.isArray(duplicateRows) && duplicateRows.length > 0) {
+    return json({ message: "این شماره تلفن قبلاً برای حساب دیگری ثبت شده است." }, 409);
+  }
+
+  const email = phoneNumber + "@phone.rozhinagram.app";
   const response = await fetch(supabaseUrl + "/auth/v1/admin/users", {
     method: "POST",
     headers: {
@@ -58,7 +72,7 @@ Deno.serve(async (req: Request) => {
       email,
       password,
       email_confirm: true,
-      user_metadata: { username, display_name: displayName || username },
+      user_metadata: { username, display_name: displayName || username, phone_number: phoneNumber },
     }),
   });
 
