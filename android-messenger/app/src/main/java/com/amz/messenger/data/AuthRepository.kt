@@ -17,11 +17,15 @@ class AuthRepository {
     private val auth = SupabaseProvider.client.auth
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun signIn(username: String, password: String) {
-        require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
-            "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
+    suspend fun signIn(identifier: String, password: String) {
+        val normalized = if (identifier.matches(Regex("^09[0-9]{9}$"))) {
+            resolveUsernameForPhone(identifier)
+        } else {
+            require(identifier.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
+                "شماره موبایل ۱۱ رقمی یا نام کاربری معتبر وارد کن."
+            }
+            identifier.lowercase()
         }
-        val normalized = username.lowercase()
         try {
             auth.signInWith(Email) {
                 email = syntheticEmail(normalized)
@@ -40,10 +44,11 @@ class AuthRepository {
         }
     }
 
-    suspend fun register(username: String, displayName: String, password: String) {
+    suspend fun register(username: String, displayName: String, phoneNumber: String, password: String) {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
         }
+        require(phoneNumber.matches(Regex("^09[0-9]{9}$"))) { "شماره موبایل باید ۱۱ رقم و با 09 شروع شود." }
         require(password.length >= 8) { "رمز عبور باید حداقل ۸ کاراکتر باشد." }
 
         withContext(Dispatchers.IO) {
@@ -59,7 +64,7 @@ class AuthRepository {
                 connection.setRequestProperty("Authorization", "Bearer ${com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY}")
                 val payload = json.encodeToString(
                     RegisterRequest.serializer(),
-                    RegisterRequest(username.lowercase(), displayName.ifBlank { username }, password)
+                    RegisterRequest(username.lowercase(), displayName.ifBlank { username }, phoneNumber, password)
                 )
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
@@ -75,7 +80,31 @@ class AuthRepository {
                 connection.disconnect()
             }
         }
-        signIn(username, password)
+        signIn(phoneNumber, password)
+    }
+
+    private suspend fun resolveUsernameForPhone(phoneNumber: String): String = withContext(Dispatchers.IO) {
+        val url = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/login-phone")
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 12_000
+            connection.readTimeout = 12_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer ${com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY}")
+            val body = JSONObject().put("phone_number", phoneNumber).toString()
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (connection.responseCode !in 200..299) throw IllegalArgumentException("شماره موبایل یا رمز عبور اشتباه است.")
+            val username = JSONObject(response).optString("username")
+            require(username.matches(Regex("^[a-z0-9_]{3,24}$"))) { "شماره موبایل یا رمز عبور اشتباه است." }
+            username
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun awaitSessionInitialization() = auth.awaitInitialization()
@@ -133,5 +162,6 @@ private fun legacySyntheticEmail(username: String): String = username.lowercase(
 private data class RegisterRequest(
     val username: String,
     @SerialName("display_name") val displayName: String,
+    @SerialName("phone_number") val phoneNumber: String,
     val password: String
 )
