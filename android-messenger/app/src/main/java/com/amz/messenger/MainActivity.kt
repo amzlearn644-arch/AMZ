@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import android.os.Bundle
+import android.util.Log
 import android.os.Build
 import android.graphics.Color as SystemBarColor
 import androidx.core.view.WindowCompat
@@ -8,11 +9,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -24,6 +33,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amz.messenger.data.AuthRepository
@@ -177,7 +187,7 @@ private fun MessengerRoot() {
                     profile = repository.getProfile(currentUserId)
                     runCatching { repository.cleanupExpiredMedia() }
                     mfaRequired = auth.requiresMfaChallenge()
-                }.onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+                }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
             }
         } else profile = null
     }
@@ -249,7 +259,7 @@ private fun MessengerRoot() {
                 scope.launch {
                     runCatching { auth.signIn(username, password) }
                         .onSuccess { userId = auth.currentUserId(); error = null }
-                        .onFailure { error = it.message ?: "ورود ناموفق بود." }
+                        .onFailure { error = safeUiError(it.message, "ورود انجام نشد. لطفاً دوباره تلاش کنید.") }
                     busy = false
                 }
             },
@@ -258,7 +268,7 @@ private fun MessengerRoot() {
                 scope.launch {
                     runCatching { auth.register(username, display, password) }
                         .onSuccess { userId = auth.currentUserId(); error = null }
-                        .onFailure { error = it.message ?: "ثبت‌نام ناموفق بود." }
+                        .onFailure { error = safeUiError(it.message, "ثبت‌نام انجام نشد. لطفاً دوباره تلاش کنید.") }
                     busy = false
                 }
             }
@@ -268,7 +278,7 @@ private fun MessengerRoot() {
             auth = auth,
             onVerified = { mfaRequired = false },
             onSignOut = { scope.launch { runCatching { auth.signOut() }; userId = null; mfaRequired = false } },
-            onError = { error = it }
+            onError = { error = safeUiError(it) }
         )
     } else {
         MessengerHome(
@@ -278,7 +288,7 @@ private fun MessengerRoot() {
             repository = repository,
             auth = auth,
             initialError = error,
-            onError = { error = it },
+            onError = { error = safeUiError(it) },
             onClearError = { error = null },
             onProfileChanged = { profile = it },
             onSignOut = {
@@ -304,79 +314,190 @@ private fun LoginScreen(
     var displayName by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var register by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var showRecoveryInfo by rememberSaveable { mutableStateOf(false) }
+
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF0E1621), Color(0xFF18364A), Color(0xFF0E1621)))
-        ),
+        Modifier.fillMaxSize().background(Color(0xFF0E1621)),
         contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Box(
-                Modifier.size(82.dp).background(
+                Modifier.size(76.dp).background(
                     Brush.linearGradient(listOf(Color(0xFF75C9F5), Color(0xFF247CB5))),
-                    RoundedCornerShape(26.dp)
+                    RoundedCornerShape(23.dp)
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painter = painterResource(R.drawable.ic_launcher_foreground), contentDescription = "AMZ", modifier = Modifier.size(58.dp))
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = "AMZ",
+                    modifier = Modifier.size(54.dp)
+                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
-            Spacer(Modifier.height(26.dp))
-            Surface(color = Color(0xFF172531), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(19.dp)) {
-                    Text(if (register) "ساخت حساب" else "ورود به حساب", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(22.dp))
+
+            Surface(
+                color = Color(0xFF17212B),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, Color(0xFF33495B)),
+                shadowElevation = 14.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        if (register) "ساخت حساب" else "ورود به حساب",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
-                        username, { username = it.trim() }, modifier = Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text("نام کاربری") }, colors = loginColors()
+                        value = username,
+                        onValueChange = { username = it.trim() },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("نام کاربری") },
+                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                        colors = loginColors()
                     )
                     if (register) {
-                        Spacer(Modifier.height(9.dp))
+                        Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
-                            displayName, { displayName = it }, modifier = Modifier.fillMaxWidth(),
-                            singleLine = true, label = { Text("نام نمایشی") }, colors = loginColors()
+                            value = displayName,
+                            onValueChange = { displayName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("نام نمایشی") },
+                            leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                            colors = loginColors()
                         )
                     }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        password, { password = it }, modifier = Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text("رمز عبور") },
-                        visualTransformation = PasswordVisualTransformation(),
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("رمز عبور") },
+                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز"
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         colors = loginColors()
                     )
                     if (!error.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(error, color = Color(0xFFFF9999), fontSize = 12.sp)
+                        Spacer(Modifier.height(9.dp))
+                        Text(
+                            safeUiError(error, "عملیات انجام نشد. دوباره تلاش کنید."),
+                            color = Color(0xFFFFA8A8),
+                            fontSize = 12.sp
+                        )
                     }
-                    Spacer(Modifier.height(15.dp))
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
                             if (register) onRegister(username, displayName, password)
                             else onLogin(username, password)
                         },
-                        enabled = !busy && username.isNotBlank() && password.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(49.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text(if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود") }
-                    TextButton(onClick = { register = !register; onClear() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text(if (register) "حساب داری؟ وارد شو" else "حساب نداری؟ ثبت‌نام کن")
+                        enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
+                            (!register || displayName.isNotBlank()),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF5288C1),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF5288C1).copy(alpha = .46f),
+                            disabledContentColor = Color.White.copy(alpha = .94f)
+                        )
+                    ) {
+                        Text(if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود")
+                    }
+                    if (!register) {
+                        TextButton(
+                            onClick = { showRecoveryInfo = true },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("رمز را فراموش کرده‌اید؟", color = Color(0xFF86B8E5), fontSize = 13.sp)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            register = !register
+                            passwordVisible = false
+                            onClear()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (register) "حساب دارید؟ ورود" else "حساب ندارید؟ ثبت‌نام",
+                            color = Color(0xFF78B3E8),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (showRecoveryInfo) {
+        AlertDialog(
+            onDismissRequest = { showRecoveryInfo = false },
+            title = { Text("بازیابی رمز عبور") },
+            text = {
+                Text(
+                    "حساب‌های فعلی AMZ با ایمیل واقعی ثبت‌نام نشده‌اند؛ بنابراین بازیابی ایمیلی هنوز برای آن‌ها فعال نیست."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showRecoveryInfo = false }) { Text("متوجه شدم") }
+            }
+        )
     }
 }
 
 @Composable
 private fun loginColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
+    unfocusedBorderColor = Color(0xFF526879),
+    focusedBorderColor = Color(0xFF5288C1),
     unfocusedTextColor = Color.White,
-    focusedLabelColor = Color(0xFF6ABBEF),
+    focusedLabelColor = Color(0xFF8FC2F0),
     unfocusedLabelColor = Color(0xFF9BB0C0),
-    focusedBorderColor = Color(0xFF6ABBEF),
-    unfocusedBorderColor = Color(0xFF465968),
-    cursorColor = Color(0xFF6ABBEF)
+    cursorColor = Color(0xFF5288C1)
 )
+
+/**
+ * Never forwards technical exceptions, endpoint URLs or HTTP/auth headers to UI.
+ * Known Persian validation/status messages remain readable; all other failures
+ * are reduced to a short actionable Persian message. Full details stay in Logcat.
+ */
+private fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد. لطفاً دوباره تلاش کنید."): String {
+    val value = raw?.trim().orEmpty()
+    if (value.isBlank()) return fallback
+    val containsPersian = value.any { it in '\u0600'..'\u06FF' }
+    val technical = Regex(
+        "(?i)(https?://|wss?://|bearer\\s|authorization|apikey|api[-_ ]?key|cookie|headers?|exception|stacktrace|io\\.ktor|postgrest|supabase|postgres|pgrst|websocket|\\bhttp\\s*\\d{3}\\b|\\{\\s*\\\")"
+    ).containsMatchIn(value)
+    if (!containsPersian || technical || value.length > 140 || value.contains('\n')) return fallback
+    return value
+}
