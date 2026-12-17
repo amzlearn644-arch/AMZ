@@ -301,7 +301,7 @@ fun MessengerHome(
                         colors = amzSwitchColors()
                     )
                 }
-                Text("AMZ • 0.6.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("Rozhinagram • 1.0.0", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -310,12 +310,12 @@ fun MessengerHome(
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "AMZ", 36)
+                            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "Rozhinagram", 36)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
                                     when (tab) {
-                                        MessengerTab.CHATS -> "AMZ"
+                                        MessengerTab.CHATS -> "Rozhinagram"
                                         MessengerTab.CONTACTS -> "مخاطبین"
                                         MessengerTab.CALLS -> "تماس‌ها"
                                         MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
@@ -562,7 +562,7 @@ private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     ) {
         MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 60)
         Spacer(Modifier.height(10.dp))
-        Text(profile?.displayName ?: "حساب AMZ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(profile?.displayName ?: "حساب Rozhinagram", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(messengerUsername(profile?.username.orEmpty()), color = Color(0xFFB6D1E5), fontSize = 12.sp)
         if (!profile?.bio.isNullOrBlank()) {
             Text(profile?.bio.orEmpty(), color = Color(0xFFD6E5F0), fontSize = 12.sp)
