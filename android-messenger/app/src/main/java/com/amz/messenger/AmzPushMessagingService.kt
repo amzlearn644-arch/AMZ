@@ -20,7 +20,15 @@ class AmzPushMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val prefs = getSharedPreferences("amz_notification_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", true)) return
-        val title = message.data["title"] ?: message.notification?.title ?: "AMZ"
+        val kind = message.data["type"] ?: message.data["category"] ?: "messages"
+        val preferenceKey = when (kind.lowercase()) {
+            "group", "groups" -> "groups"
+            "channel", "channels" -> "channels"
+            "story", "stories" -> "stories"
+            else -> "messages"
+        }
+        if (!prefs.getBoolean(preferenceKey, true)) return
+        val title = message.data["title"] ?: message.notification?.title ?: "Rozhinagram"
         val body = message.data["body"] ?: message.notification?.body ?: "پیام جدید"
         val conversationId = message.data["conversation_id"]
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -31,11 +39,11 @@ class AmzPushMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("amz_messages", "پیام‌های AMZ", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel("amz_messages", "پیام‌های Rozhinagram", NotificationManager.IMPORTANCE_HIGH))
         }
         val preview = prefs.getBoolean("preview", true)
         val notification = NotificationCompat.Builder(this, "amz_messages")
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_rozhinagram)
             .setContentTitle(title)
             .setContentText(if (preview) body else "پیام جدید")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (preview) body else "پیام جدید"))
