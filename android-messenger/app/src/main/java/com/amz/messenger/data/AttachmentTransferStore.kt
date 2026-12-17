@@ -17,6 +17,7 @@ data class AttachmentTransfer(
     val uri: String,
     val fileName: String,
     val ttlSeconds: Long = 0L,
+    val topicId: String? = null,
     val status: String = "queued",
     val progress: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
@@ -40,9 +41,9 @@ class AttachmentTransferStore(context: Context) {
         all().firstOrNull { it.id == id }?.let { save(it.copy(status = status, progress = progress.coerceIn(0,100), error = error)) }
     }
 
-    fun enqueue(uri: Uri, conversationId: String, userId: String, fileName: String, ttlSeconds: Long?): String {
+    fun enqueue(uri: Uri, conversationId: String, userId: String, fileName: String, ttlSeconds: Long?, topicId: String? = null): String {
         val id = UUID.randomUUID().toString()
-        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName, ttlSeconds ?: 0L)
+        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName, ttlSeconds ?: 0L, topicId)
         save(record)
         val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
             .setInputData(workDataOf(
@@ -51,7 +52,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.CONVERSATION to conversationId,
                 AttachmentUploadWorker.USER to userId,
                 AttachmentUploadWorker.TTL to (ttlSeconds ?: 0L),
-                AttachmentUploadWorker.NAME to fileName
+                AttachmentUploadWorker.NAME to fileName,
+                AttachmentUploadWorker.TOPIC_ID to (topicId ?: "")
             ))
             .addTag("amz-attachment-upload")
             .build()
@@ -73,7 +75,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.CONVERSATION to record.conversationId,
                 AttachmentUploadWorker.USER to record.userId,
                 AttachmentUploadWorker.TTL to record.ttlSeconds,
-                AttachmentUploadWorker.NAME to record.fileName
+                AttachmentUploadWorker.NAME to record.fileName,
+                AttachmentUploadWorker.TOPIC_ID to (record.topicId ?: "")
             )).addTag("amz-attachment-upload").build()
         save(record.copy(status = "queued", progress = 0, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
