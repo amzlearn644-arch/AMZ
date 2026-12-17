@@ -860,12 +860,12 @@ class ChatRepository {
         val ids = messageIds.distinct()
         if (ids.isEmpty()) return emptyMap()
 
-        val delivered = ids.chunked(400)
-            .flatMap { getDeliveredMessageIds(it) }
-            .toSet()
-        val read = ids.chunked(400)
-            .flatMap { getReadMessageIds(it) }
-            .toSet()
+        val delivered = mutableSetOf<String>()
+        val read = mutableSetOf<String>()
+        for (batch in ids.chunked(400)) {
+            delivered.addAll(getDeliveredMessageIds(batch))
+            read.addAll(getReadMessageIds(batch))
+        }
         return ids.associateWith { id ->
             when {
                 id in read -> MessageDeliveryStatus.READ
