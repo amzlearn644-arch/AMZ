@@ -2,6 +2,8 @@ name: Build Rozhinagram APK
 
 on:
   push:
+    branches:
+      - rozhinagram-polish-2026-12
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
@@ -11,18 +13,14 @@ on:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
       - ".github/workflows/build-messenger-apk.yml"
-  workflow_dispatch
+  workflow_dispatch: {}
 
 permissions:
   contents: write
 
-concurrency:
-  group: rozhinagram-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Build Android APK
+    name: Build and publish Rozhinagram APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -46,7 +44,7 @@ jobs:
       - name: Build debug APK
         working-directory: android-messenger
         run: gradle assembleDebug --no-daemon --stacktrace -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
-      - name: Rename APK to Rozhinagram.apk
+      - name: Rename APK
         working-directory: android-messenger
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Rozhinagram.apk
       - name: Upload APK artifact
@@ -56,8 +54,8 @@ jobs:
           path: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Publish APK release
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/amz-messenger-v0.6.2-security-ui' || github.ref == 'refs/heads/rozhinagram-polish-2026-12'
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rozhinagram-build-${{ github.run_number }}
