@@ -6,6 +6,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
@@ -20,9 +21,22 @@ class AuthRepository {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
         }
-        auth.signInWith(Email) {
-            email = syntheticEmail(username)
-            this.password = password
+        val normalized = username.lowercase()
+        try {
+            auth.signInWith(Email) {
+                email = syntheticEmail(normalized)
+                this.password = password
+            }
+        } catch (_: Exception) {
+            // Compatibility for accounts created by older AMZ builds.
+            try {
+                auth.signInWith(Email) {
+                    email = legacySyntheticEmail(normalized)
+                    this.password = password
+                }
+            } catch (_: Exception) {
+                throw IllegalArgumentException("نام کاربری یا رمز عبور اشتباه است.")
+            }
         }
     }
 
@@ -53,7 +67,9 @@ class AuthRepository {
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
                     val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
-                    throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "ثبت‌نام انجام نشد.")
+                    throw IllegalStateException(
+                        message?.takeIf { it.isNotBlank() } ?: "ثبت‌نام انجام نشد. دوباره تلاش کن."
+                    )
                 }
             } finally {
                 connection.disconnect()
@@ -109,7 +125,13 @@ class AuthRepository {
 
 data class MfaFactorOption(val id: String, val name: String)
 
-private fun syntheticEmail(username: String): String = username.lowercase() + "@amz.local"
+internal fun syntheticEmail(username: String): String = username.lowercase() + "@users.amz.chat"
+
+private fun legacySyntheticEmail(username: String): String = username.lowercase() + "@amz.local"
 
 @Serializable
-private data class RegisterRequest(val username: String, val displayName: String, val password: String)
+private data class RegisterRequest(
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    val password: String
+)
