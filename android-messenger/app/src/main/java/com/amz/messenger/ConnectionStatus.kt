@@ -38,6 +38,7 @@ fun rememberAmzConnectionStatus(): String {
     var hadWorkingBackend by remember { mutableStateOf(false) }
     var recoveringConnection by remember { mutableStateOf(false) }
     var backendReachable by remember { mutableStateOf(false) }
+    val realtimeConnected = GlobalRealtimeStatus.connected
 
     fun hasValidatedInternet(): Boolean {
         val network = connectivity.activeNetwork ?: return false
@@ -54,8 +55,8 @@ fun rememberAmzConnectionStatus(): String {
             return
         }
         if (!checking.compareAndSet(false, true)) return
-        if (!hadWorkingBackend) {
-            status = if (recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
+        if (!hadWorkingBackend && !realtimeConnected) {
+            status = if (recoveringConnection) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
         }
         scope.launch {
             val reachable = withContext(Dispatchers.IO) {
@@ -74,9 +75,14 @@ fun rememberAmzConnectionStatus(): String {
                 }.getOrDefault(false)
             }
             backendReachable = reachable
-            status = if (reachable) "AMZ" else if (hadWorkingBackend) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
-            hadWorkingBackend = reachable
-            recoveringConnection = false
+            if (reachable || realtimeConnected) {
+                status = "AMZ"
+                hadWorkingBackend = true
+                recoveringConnection = false
+            } else {
+                recoveringConnection = hadWorkingBackend || recoveringConnection
+                status = if (recoveringConnection) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
+            }
             checking.set(false)
         }
     }
@@ -110,12 +116,12 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
-    LaunchedEffect(backendReachable) {
+    LaunchedEffect(backendReachable, realtimeConnected) {
         status = when {
             !hasValidatedInternet() -> "بدون اتصال"
-            backendReachable -> "AMZ"
-            recoveringConnection -> "در حال به‌روزرسانی\u200E..."
-            else -> "در حال اتصال\u200E..."
+            backendReachable || realtimeConnected -> "AMZ"
+            recoveringConnection -> "در حال به‌روزرسانی\\u200E..."
+            else -> "در حال اتصال\\u200E..."
         }
     }
 
