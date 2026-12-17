@@ -563,7 +563,7 @@ fun MessengerChatScreen(
                     else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(historyRows, key = { it.editedAt + it.oldBody }) { entry ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                                Text(messengerTime(entry.editedAt), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                Text(messengerMessageTime(entry.editedAt), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                 Text("متن قبلی", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                                 Text(entry.oldBody, fontSize = 12.sp)
                                 Text("متن جدید", fontWeight = FontWeight.SemiBold, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
@@ -1102,7 +1102,12 @@ fun MessengerChatScreen(
         }
     ) { padding ->
         if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
-        else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
+        else LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp),
+            contentPadding = PaddingValues(vertical = 9.dp),
+            verticalArrangement = Arrangement.Bottom
+        ) {
             if (activeTopicName != null) item {
                 Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("موضوع: " + activeTopicName, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
@@ -1110,7 +1115,7 @@ fun MessengerChatScreen(
                 }
             }
             itemsIndexed(displayedMessages, key = { _, message -> message.id }) { index, message ->
-                if (index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
+                if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
                             Text(messengerDateLabel(message.createdAt), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1124,6 +1129,10 @@ fun MessengerChatScreen(
                     repository = repository,
                     reactions = reactions,
                     read = message.id in readIds,
+                    delivered = message.id in deliveredIds,
+                    sending = localPendingMessages.any { it.id == message.id },
+                    groupFirst = index == 0 || displayedMessages[index - 1].senderId != message.senderId,
+                    groupLast = index == displayedMessages.lastIndex || displayedMessages[index + 1].senderId != message.senderId,
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
                     onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
@@ -1416,6 +1425,10 @@ private fun MessengerMessageBubble(
     repository: ChatRepository,
     reactions: Map<String, List<ReactionSummary>>,
     read: Boolean,
+    delivered: Boolean,
+    sending: Boolean,
+    groupFirst: Boolean,
+    groupLast: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -1425,20 +1438,57 @@ private fun MessengerMessageBubble(
 ) {
     val mine = message.senderId == userId
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val emojiOnly = message.deletedAt == null &&
+        (message.messageType == "sticker" || (message.messageType == "text" && isEmojiOnlyMessage(message.body)))
+    val inlineTextMetadata = message.deletedAt == null &&
+        message.messageType !in setOf("sticker", "poll", "image", "gif", "video", "voice", "file") &&
+        !emojiOnly
+    val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
+    val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
+    val statusTextColor = when {
+        read -> Color(0xFF63B8F4)
+        else -> timeColor
+    }
+    val bubbleShape = if (mine) {
+        RoundedCornerShape(
+            topStart = if (groupFirst) 17.dp else 6.dp,
+            topEnd = if (groupFirst) 17.dp else 6.dp,
+            bottomEnd = if (groupLast) 17.dp else 6.dp,
+            bottomStart = if (groupLast) 4.dp else 6.dp
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = if (groupFirst) 17.dp else 6.dp,
+            topEnd = if (groupFirst) 17.dp else 6.dp,
+            bottomEnd = if (groupLast) 4.dp else 6.dp,
+            bottomStart = if (groupLast) 17.dp else 6.dp
+        )
+    }
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
     var showInlineVideo by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+    ) {
         Surface(
-            modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 320.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-            shape = if (mine) RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 17.dp, bottomStart = 4.dp)
-                else RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 4.dp, bottomStart = 17.dp),
-            color = if (selected) Color(0xFF355F83) else if (mine) Color(0xFF2B5278) else MaterialTheme.colorScheme.surfaceVariant,
-            shadowElevation = if (selected) 4.dp else 1.dp
+            modifier = Modifier
+                .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
+                .widthIn(max = maxBubbleWidth)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            shape = bubbleShape,
+            color = when {
+                emojiOnly -> Color.Transparent
+                selected -> Color(0xFF355F83)
+                mine -> Color(0xFF2B5278)
+                else -> Color(0xFF182533)
+            },
+            shadowElevation = if (selected && !emojiOnly) 2.dp else 0.dp
         ) {
-            Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Forward, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
@@ -1464,7 +1514,7 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
-                    "sticker" -> Text(message.body, fontSize = 46.sp)
+                    "sticker" -> Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -1535,20 +1585,84 @@ private fun MessengerMessageBubble(
                         }
                         IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
                     }
-                    else -> Text(if (message.deletedAt != null) "این پیام حذف شد" else message.body, fontSize = 14.sp)
+                    else -> {
+                        if (message.deletedAt != null) {
+                            Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (emojiOnly) {
+                            Text(message.body, fontSize = 40.sp)
+                        } else if (inlineTextMetadata) {
+                            Text(
+                                buildAnnotatedString {
+                                    append(message.body)
+                                    append("  ")
+                                    withStyle(SpanStyle(fontSize = 9.sp, color = timeColor)) {
+                                        append("\u200E")
+                                        append(messengerMessageTime(message.createdAt))
+                                        append("\u200E")
+                                        if (message.editedAt != null) append("  ویرایش‌شده")
+                                        if (message.expiresAt != null) append("  زمان‌دار")
+                                    }
+                                    if (mine) {
+                                        withStyle(SpanStyle(fontSize = 9.sp, color = statusTextColor)) {
+                                            append("  ")
+                                            append(
+                                                when {
+                                                    sending -> "◷"
+                                                    read -> "✓✓"
+                                                    delivered -> "✓✓"
+                                                    else -> "✓"
+                                                }
+                                            )
+                                        }
+                                    }
+                                },
+                                fontSize = 14.sp
+                            )
+                        } else {
+                            Text(message.body, fontSize = 14.sp)
+                        }
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (message.editedAt != null) Text("ویرایش‌شده ", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (message.expiresAt != null) Text("زمان‌دار ", fontSize = 9.sp, color = MaterialTheme.colorScheme.primary)
-                    Text(messengerTime(message.createdAt), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mine) {
-                        Spacer(Modifier.width(3.dp))
-                        Icon(
-                            if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
-                            null,
-                            tint = if (read) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                if (!inlineTextMetadata || emojiOnly) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = if (emojiOnly) 1.dp else 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (message.editedAt != null && !emojiOnly) {
+                            Text("ویرایش‌شده ", fontSize = 9.sp, color = timeColor)
+                        }
+                        if (message.expiresAt != null && !emojiOnly) {
+                            Text("زمان‌دار ", fontSize = 9.sp, color = timeColor)
+                        }
+                        Text(
+                            messengerMessageTime(message.createdAt),
+                            fontSize = 9.sp,
+                            color = timeColor
                         )
+                        if (mine) {
+                            Spacer(Modifier.width(3.dp))
+                            when {
+                                sending -> Icon(
+                                    Icons.Filled.Schedule,
+                                    contentDescription = "در حال ارسال",
+                                    tint = timeColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                read || delivered -> Icon(
+                                    Icons.Filled.DoneAll,
+                                    contentDescription = if (read) "خوانده‌شده" else "تحویل‌شده",
+                                    tint = if (read) Color(0xFF63B8F4) else timeColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                else -> Icon(
+                                    Icons.Filled.Done,
+                                    contentDescription = "ارسال‌شده",
+                                    tint = timeColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1960,6 +2074,16 @@ private fun ConversationSettingsDialog(
     )
 }
 
+private val emojiOnlyMessageRegex = Regex("^[\\p{So}\\p{Sk}\\p{M}\\s\\u200D\\uFE0F\\u20E3]+$")
+ 
+private fun isEmojiOnlyMessage(value: String): Boolean =
+    value.isNotBlank() && emojiOnlyMessageRegex.matches(value.trim())
+
+private fun messengerMessageTime(value: String): String = runCatching {
+    Instant.parse(value).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
+}.getOrDefault("")
+
 private fun messengerDateKey(value: String): LocalDate? = runCatching {
     Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
 }.getOrNull()
@@ -1969,9 +2093,54 @@ private fun messengerDateLabel(value: String): String = runCatching {
     when (date) {
         LocalDate.now() -> "امروز"
         LocalDate.now().minusDays(1) -> "دیروز"
-        else -> DateTimeFormatter.ofPattern("yyyy/MM/dd").format(date)
+        else -> {
+            val (year, month, day) = gregorianToJalali(date.year, date.monthValue, date.dayOfMonth)
+            persianDigits("%04d/%02d/%02d".format(year, month, day))
+        }
     }
 }.getOrDefault("")
+
+private fun persianDigits(value: String): String = buildString(value.length) {
+    value.forEach { ch ->
+        append(if (ch in '0'..'9') ('۰'.code + ch.code - '0'.code).toChar() else ch)
+    }
+}
+
+private fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
+    val gregorianMonthDays = intArrayOf(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    val adjustedYear = gy - 1600
+    var dayNumber = 365 * adjustedYear +
+        (adjustedYear + 3) / 4 -
+        (adjustedYear + 99) / 100 +
+        (adjustedYear + 399) / 400
+
+    for (month in 0 until gm - 1) dayNumber += gregorianMonthDays[month]
+    val leap = (gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0
+    if (gm > 2 && leap) dayNumber++
+    dayNumber += gd - 1
+
+    var jalaliDayNumber = dayNumber - 79
+    val cycle = jalaliDayNumber / 12053
+    jalaliDayNumber %= 12053
+
+    var jy = 979 + 33 * cycle + 4 * (jalaliDayNumber / 1461)
+    jalaliDayNumber %= 1461
+    if (jalaliDayNumber >= 366) {
+        jy += (jalaliDayNumber - 1) / 365
+        jalaliDayNumber = (jalaliDayNumber - 1) % 365
+    }
+
+    val jm: Int
+    val jd: Int
+    if (jalaliDayNumber < 186) {
+        jm = 1 + jalaliDayNumber / 31
+        jd = 1 + jalaliDayNumber % 31
+    } else {
+        jm = 7 + (jalaliDayNumber - 186) / 30
+        jd = 1 + (jalaliDayNumber - 186) % 30
+    }
+    return Triple(jy, jm, jd)
+}
 
 private fun messengerLastSeen(value: String?): String {
     if (value.isNullOrBlank()) return "آخرین بازدید نامشخص"
