@@ -1309,7 +1309,12 @@ private fun ChangePasswordDialog(
         onDismissRequest = { cancelAndClose() },
         title = { Text("تغییر رمز عبور") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 Text("برای امنیت حساب، ابتدا رمز فعلی را وارد کن؛ سپس رمز جدید را ثبت کن.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 OutlinedTextField(
                     value = current,
