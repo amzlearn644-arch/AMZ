@@ -1,13 +1,9 @@
 package com.amz.messenger
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import coil3.gif.GifDecoder
 
 @Composable
 fun AMZAnimatedImage(
@@ -19,15 +15,11 @@ fun AMZAnimatedImage(
     onSuccess: () -> Unit = {},
     onError: () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val loader = remember(context) {
-        ImageLoader.Builder(context).components { add(GifDecoder.Factory()) }.build()
-    }
+    // Use the single application-wide ImageLoader so all screens share disk and memory caches.
     AsyncImage(
         model = model,
         contentDescription = contentDescription,
         modifier = modifier,
-        imageLoader = loader,
         contentScale = contentScale,
         onLoading = { onLoading() },
         onSuccess = { onSuccess() },
