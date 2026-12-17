@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION private.can_view_story(uuid,text,uuid[]) TO authenticated;

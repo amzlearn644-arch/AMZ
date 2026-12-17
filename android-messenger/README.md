@@ -1,39 +1,51 @@
-# AMZ Messenger (Android)
+# AMZ Messenger
 
-پیام‌رسان اندرویدی بومی با Kotlin و Jetpack Compose.
+Android messenger built with Kotlin, Jetpack Compose and Supabase.
 
-## امکانات نسخهٔ ۰٫۵٫۰ در کد
+## Included in this branch
 
-- گفتگوی خصوصی، گروه و کانال عمومی با پیام‌های Realtime
-- جستجوی سراسری کاربران، پیام‌ها و کانال‌های عمومی
-- پیوستن به کانال عمومی و مدیریت عنوان/توضیحات گروه و کانال
-- حالت آهسته با اعمال محدودیت در دیتابیس
-- پاسخ، فوروارد، ویرایش، حذف، تاریخچهٔ ویرایش و انتخاب گروهی پیام‌ها
-- پیش‌نویس تفکیک‌شده برای هر حساب و گفتگو
-- نظرسنجی داخل گفتگو با ۲ تا ۱۰ گزینه، انتخاب تکی/چندگانه و شمارش رأی‌ها
-- عدم نمایش شناسهٔ رأی‌دهندگان؛ هر کاربر فقط رأی‌های خودش را می‌خواند
-- پیام‌های زمان‌دار با انتخاب ۱ دقیقه، ۱ ساعت، ۱ روز یا ۷ روز
-- پنهان‌شدن پیام منقضی‌شده در سطح RLS و پاک‌سازی opportunistic در گفتگوی فعال
-- پخش داخلی پیام صوتی و ویدئو با AndroidX Media3
-- واکنش ایموجی، ذخیره و سنجاق پیام، پیوست، استوری و لینک دعوت
-- تنظیمات آخرین بازدید، عکس پروفایل، تایپ و رسید خواندن
+- Direct chats, groups and channels, reactions, replies, edits, polls, expiring messages and stories.
+- Durable text outbox with duplicate-safe retries and WorkManager delivery.
+- Background attachment uploads with retry/history, DownloadManager downloads with in-app history/progress, and image resizing/compression.
+- Animated GIF attachments and built-in emoji sticker packs.
+- Encrypted offline cache for the latest 250 messages per conversation (AES-GCM, Android Keystore).
+- Scheduled messages, send-when-recipient-is-online in direct chats, and silent messages.
+- Group forum topics with per-topic message threads, invite approval requests, granular administrator permissions and moderation audit entries.
+- Channel analytics, story audience controls, close-friends lists and story replies.
+- Custom conversation folders.
+- PIN/biometric app lock, Supabase TOTP MFA, active-device registry and revocation checks.
+- Opt-in phone-contact discovery for accounts with verified phone numbers.
+- FCM notification service and server-side notification dispatcher.
 
-## محدودیت پیام زمان‌دار
+## External setup required
 
-پس از انقضا، پیام از طریق RLS برای کلاینت‌ها قابل خواندن نیست. پاک‌سازی فیزیکی رکورد در دیتابیس هنگام درج پیام جدید در همان گفتگو انجام می‌شود؛ برای گفتگوهای بدون فعالیت، زمان‌بندی سراسری پاک‌سازی هنوز فعال نشده است. فایل‌های پیوست در Storage نیز با انقضای پیام حذف خودکار نمی‌شوند؛ بنابراین این قابلیت را نباید حذف قطعی و کامل داده تلقی کرد.
+### Firebase Cloud Messaging
+1. Create an Android Firebase app for the same application ID as this project.
+2. Add Firebase values to local android-messenger/gradle.properties (do not commit secrets):
+   - FIREBASE_API_KEY
+   - FIREBASE_APP_ID
+   - FIREBASE_PROJECT_ID
+   - FIREBASE_SENDER_ID
+3. In Supabase Dashboard → Edge Functions → Secrets, set:
+   - FCM_PROJECT_ID
+   - FCM_CLIENT_EMAIL
+   - FCM_PRIVATE_KEY (service-account private key; preserve newlines as \\n)
+4. Install/rebuild the app and allow Android notifications.
 
-## موارد تکمیل‌نشده یا نیازمند آزمون
+The edge function is deployed, but real push delivery remains disabled until the Firebase app and service-account values are supplied.
 
-تماس صوتی/تصویری و گروهی، رمزنگاری سرتاسری واقعی، اعلان Push سراسری FCM، پیام زمان‌بندی‌شده، حذف زمان‌دار فایل‌های Storage، چند تصویر پروفایل، همگام‌سازی مخاطبین، موضوعات گروه، قفل برنامه، ورود دومرحله‌ای، همگام‌سازی چنددستگاهی، فشرده‌سازی رسانه و تست روی چند گوشی هنوز تکمیل یا آزمایش نشده‌اند.
+### Contact discovery
+Contact sync is opt-in and requests Android READ_CONTACTS. Numbers are sent over HTTPS for one-time matching against verified Supabase Auth phone numbers; the function does not persist the submitted address-book numbers. Users without a verified phone number cannot be discovered by phone.
 
-## امنیت
+## Security limitations that must not be misrepresented
 
-- عملیات مدیر گروه/کانال فقط برای owner/admin مجاز است.
-- محدودیت سرعت ارسال در تریگر دیتابیس اعمال می‌شود.
-- رأی‌دهی نظرسنجی با RLS، کلیدهای خارجی و تریگر دیتابیس کنترل می‌شود.
-- کلید service_role نباید در APK یا مخزن قرار گیرد.
-- حریم خصوصی عکس و آخرین بازدید هنوز در سطح API به طور کامل enforce نشده و نیازمند ارتقای اجباری نسخهٔ کلاینت است.
+- This branch does not claim audited end-to-end encryption. The existing message transport is protected by HTTPS and Supabase access controls, but the service can still access message contents. A vetted Signal-protocol integration, multi-device key lifecycle, recovery, identity verification and independent security audit are still required before enabling E2EE.
+- Device revocation is enforced by AMZ's device registry and client re-checks. It is not a per-device revocation of the underlying Supabase Auth refresh token.
+- App lock protects the app UI; it does not encrypt the entire application database or the outbox.
+- Media processing currently resizes/compresses images; it is not a full crop/markup/video-editing suite.
+- Built-in stickers are emoji-based. GIFs can be attached and played, but a searchable third-party sticker/GIF catalog is not bundled.
+- Voice/video/group calls are intentionally excluded per product scope.
 
-## ساخت
+## Build
 
-GitHub Actions با Push به شاخهٔ اصلی، APK Debug را می‌سازد. برای انتشار عمومی یا Play Store باید نسخهٔ Release با کلید امضای اختصاصی ساخته شود.
+The GitHub Actions workflow 'Build AMZ Messenger APK' runs on changes under android-messenger/ and produces the AMZ.apk artifact.

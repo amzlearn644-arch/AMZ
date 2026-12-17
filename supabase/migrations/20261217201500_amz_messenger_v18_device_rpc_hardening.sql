@@ -1,0 +1,17 @@
+REVOKE ALL ON FUNCTION public.list_my_devices() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.list_my_devices() TO authenticated;
+REVOKE ALL ON FUNCTION public.check_current_device(text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.check_current_device(text) TO authenticated;
+DROP FUNCTION IF EXISTS public.revoke_my_device(text);
+REVOKE ALL ON FUNCTION public.revoke_my_device(text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.revoke_my_device(text,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.register_device(text,text,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.register_device(text,text,text,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.request_conversation_join(text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.request_conversation_join(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.review_conversation_join_request(uuid,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.review_conversation_join_request(uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.get_pending_join_requests(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.get_pending_join_requests(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_conversation_invite_approval(uuid,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.set_conversation_invite_approval(uuid,boolean) TO authenticated;

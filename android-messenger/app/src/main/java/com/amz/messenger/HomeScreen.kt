@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -45,6 +44,7 @@ private val messengerGreen = Color(0xFF4CAF83)
 fun MessengerHome(
     userId: String,
     profile: Profile?,
+    connectionStatus: String,
     repository: ChatRepository,
     auth: AuthRepository,
     initialError: String?,
@@ -59,14 +59,24 @@ fun MessengerHome(
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
     var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
+    var customFolders by remember { mutableStateOf<List<CustomChatFolder>>(emptyList()) }
+    var selectedCustomFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCustomFolders by remember { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
+    var showJoinInvite by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
+    var showDeviceManagement by remember { mutableStateOf(false) }
+    var showAppLockSettings by remember { mutableStateOf(false) }
+    var showMfaSettings by remember { mutableStateOf(false) }
+    var showNotificationSettings by remember { mutableStateOf(false) }
+    var showCloseFriends by remember { mutableStateOf(false) }
+    var showContactsSync by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -77,6 +87,7 @@ fun MessengerHome(
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 conversations = refreshed
+                customFolders = repository.getCustomFolders(userId)
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
@@ -98,6 +109,7 @@ fun MessengerHome(
             item = selected!!,
             userId = userId,
             profile = profile,
+            connectionStatus = connectionStatus,
             repository = repository,
             auth = auth,
             allConversations = conversations,
@@ -109,8 +121,12 @@ fun MessengerHome(
         return
     }
 
+    val activeCustomFolder = customFolders.firstOrNull { it.id == selectedCustomFolderId }
     val visible = conversations.filter { item ->
-        when (folder) {
+        if (activeCustomFolder != null) {
+            item.conversation.conversationType in activeCustomFolder.conversationTypes &&
+                (activeCustomFolder.includeMuted || !item.muted) && !item.archived
+        } else when (folder) {
             MessengerFolder.ALL -> !item.archived
             MessengerFolder.PRIVATE -> item.conversation.conversationType == "direct" && !item.archived
             MessengerFolder.GROUPS -> item.conversation.conversationType == "group" && !item.archived
@@ -160,6 +176,11 @@ fun MessengerHome(
                     onClick = { showNewChannel = true; scope.launch { drawer.close() } }
                 )
                 DrawerButton(
+                    icon = Icons.Filled.Link, label = "پیوستن با لینک دعوت",
+                    selected = false,
+                    onClick = { showJoinInvite = true; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
                     icon = Icons.Filled.Archive, label = "بایگانی",
                     selected = folder == MessengerFolder.ARCHIVED,
                     onClick = { folder = MessengerFolder.ARCHIVED; tab = MessengerTab.CHATS; scope.launch { drawer.close() } }
@@ -176,7 +197,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.4.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("AMZ • 0.6.1", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -191,16 +212,27 @@ fun MessengerHome(
                                 contentAlignment = Alignment.Center
                             ) { Text("A", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                when (tab) {
-                                    MessengerTab.CHATS -> "AMZ Messenger"
-                                    MessengerTab.CONTACTS -> "مخاطبین"
-                                    MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
-                                    MessengerTab.SETTINGS -> "تنظیمات"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
+                            Column {
+                                Text(
+                                    when (tab) {
+                                        MessengerTab.CHATS -> "AMZ"
+                                        MessengerTab.CONTACTS -> "مخاطبین"
+                                        MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
+                                        MessengerTab.SETTINGS -> "تنظیمات"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                                Text(
+                                    connectionStatus,
+                                    fontSize = 10.sp,
+                                    color = when (connectionStatus) {
+                                        "AMZ" -> Color(0xFF4CAF83)
+                                        "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
                         }
                     },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "منو") } },
@@ -241,11 +273,19 @@ fun MessengerHome(
                 when (tab) {
                     MessengerTab.CHATS -> {
                         if (folder != MessengerFolder.ARCHIVED) MessengerStoriesRail(stories, { showStoryComposer = true }, { viewingStory = it })
-                        MessengerFolders(folder) { folder = it }
+                        MessengerFolders(
+                            selected = folder,
+                            customFolders = customFolders,
+                            conversations = conversations,
+                            selectedCustomFolderId = selectedCustomFolderId,
+                            onSelect = { folder = it; selectedCustomFolderId = null },
+                            onSelectCustom = { selectedCustomFolderId = it; folder = MessengerFolder.ALL },
+                            onManage = { showCustomFolders = true }
+                        )
                         if (loading && visible.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         else if (visible.isEmpty()) MessengerEmpty(if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری", "با دکمه پیام جدید اولین گفتگو را شروع کن.")
                         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 78.dp)) {
-                            items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row) { selected = row } }
+                            items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row, userId) { selected = row } }
                         }
                     }
                     MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
@@ -259,11 +299,15 @@ fun MessengerHome(
                     MessengerTab.SAVED -> MessengerSaved(userId, repository) { message ->
                         conversations.firstOrNull { it.conversation.id == message.conversationId }?.let { selected = it }
                     }
-                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, onThemeToggle, onSignOut)
+                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, { showDeviceManagement = true }, { showAppLockSettings = true }, { showMfaSettings = true }, { showNotificationSettings = true }, { showCloseFriends = true }, { showContactsSync = true }, onThemeToggle, onSignOut)
                 }
             }
         }
     }
+
+    if (showJoinInvite) InviteJoinDialog(repository, { showJoinInvite = false }, { reload() }, onError)
+
+    if (showCustomFolders) CustomFoldersDialog(userId, repository, { showCustomFolders = false }, { reload() }, onError)
 
     if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
         showNewChat = false
@@ -295,6 +339,12 @@ fun MessengerHome(
 
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
+    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
+    if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
+    if (showMfaSettings) MfaSettingsDialog({ showMfaSettings = false }, onError)
+    if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
+    if (showDeviceManagement) DeviceManagementDialog(repository, PushRegistration.currentDeviceId(androidx.compose.ui.platform.LocalContext.current), { showDeviceManagement = false }, onError)
     if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
         profile = profile,
         repository = repository,
@@ -369,12 +419,60 @@ private fun DrawerButton(
     )
 }
 
+private fun unreadFolderProjection(conversations: List<ConversationItem>): List<FolderUnreadItem> =
+    conversations.map { item ->
+        FolderUnreadItem(
+            conversationType = item.conversation.conversationType,
+            unreadCount = item.unreadCount,
+            archived = item.archived,
+            muted = item.muted
+        )
+    }
+
+private fun folderUnreadCount(conversations: List<ConversationItem>, folder: MessengerFolder): Int =
+    countStandardFolderUnread(unreadFolderProjection(conversations), StandardFolderType.valueOf(folder.name))
+
+private fun customFolderUnreadCount(conversations: List<ConversationItem>, folder: CustomChatFolder): Int =
+    countCustomFolderUnread(unreadFolderProjection(conversations), folder.conversationTypes.toSet(), folder.includeMuted)
+
 @Composable
-private fun MessengerFolders(selected: MessengerFolder, onSelect: (MessengerFolder) -> Unit) {
+private fun MessengerFolders(
+    selected: MessengerFolder,
+    customFolders: List<CustomChatFolder>,
+    conversations: List<ConversationItem>,
+    selectedCustomFolderId: String?,
+    onSelect: (MessengerFolder) -> Unit,
+    onSelectCustom: (String) -> Unit,
+    onManage: () -> Unit
+) {
     LazyRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(MessengerFolder.entries) { folder ->
-            FilterChip(selected == folder, { onSelect(folder) }, label = { Text(folder.label, fontSize = 12.sp) })
+            val unread = folderUnreadCount(conversations, folder)
+            FilterChip(
+                selected == folder && selectedCustomFolderId == null,
+                { onSelect(folder) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(folder.label, fontSize = 12.sp)
+                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    }
+                }
+            )
         }
+        items(customFolders, key = { it.id }) { folder ->
+            val unread = customFolderUnreadCount(conversations, folder)
+            FilterChip(
+                selectedCustomFolderId == folder.id,
+                { onSelectCustom(folder.id) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(folder.name, fontSize = 12.sp)
+                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    }
+                }
+            )
+        }
+        item { FilterChip(false, onManage, label = { Icon(Icons.Filled.CreateNewFolder, null); Text("پوشه‌ها") }) }
     }
 }
 
@@ -416,7 +514,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
 }
 
 @Composable
-private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit) {
+private fun MessengerConversationRow(item: ConversationItem, userId: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         MessengerAvatar(item.avatarUrl, item.title, 52)
         Spacer(Modifier.width(12.dp))
@@ -441,7 +539,14 @@ private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit
                 Box(Modifier.defaultMinSize(minWidth = 19.dp, minHeight = 19.dp).clip(CircleShape).background(messengerGreen).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                     Text(if (item.unreadCount > 99) "99+" else item.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
-            } else if (item.lastMessage != null) Icon(Icons.Filled.DoneAll, null, tint = messengerAccent, modifier = Modifier.size(14.dp))
+            } else if (item.lastMessage?.senderId == userId) {
+                Icon(
+                    if (item.unreadCount == 0) Icons.Filled.DoneAll else Icons.Filled.Done,
+                    null,
+                    tint = if (item.unreadCount == 0) messengerAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
     HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = .2f))
@@ -449,7 +554,7 @@ private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit
 
 @Composable
 fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
-    if (!url.isNullOrBlank()) AsyncImage(url, name, modifier = Modifier.size(size.dp).clip(CircleShape))
+    if (!url.isNullOrBlank()) AMZAnimatedImage(url, name, modifier = Modifier.size(size.dp).clip(CircleShape))
     else Box(
         Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF336D91), Color(0xFF25485F)))),
         contentAlignment = Alignment.Center
@@ -579,7 +684,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
 }
 
 @Composable
-private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
+private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onDevices: () -> Unit, onAppLock: () -> Unit, onMfa: () -> Unit, onNotifications: () -> Unit, onCloseFriends: () -> Unit, onContacts: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onEdit).padding(14.dp),
@@ -597,9 +702,14 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: 
         Spacer(Modifier.height(12.dp))
         MessengerSettingRow(Icons.Filled.DarkMode, "ظاهر برنامه", if (AMZThemeState.dark) "تیره" else "روشن", onTheme)
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy)
-        MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
+        MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices)
+        MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock)
+        MessengerSettingRow(Icons.Filled.Security, "تأیید دومرحله‌ای", "کد یک‌بارمصرف با برنامه احراز هویت", onMfa)
+        MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications)
+        MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends)
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts)
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۴٫۲")
+        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۱")
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
     }
@@ -709,6 +819,8 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
     var uri by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var audience by remember { mutableStateOf("everyone") }
+    var repliesEnabled by remember { mutableStateOf(true) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri = it }
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("استوری جدید") },
@@ -717,6 +829,16 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
                 OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text("متن") }, minLines = 2)
                 OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Image, null); Text(if (uri == null) "افزودن تصویر" else "تصویر انتخاب شد") }
                 OutlinedButton(onClick = { picker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Videocam, null); Text("انتخاب ویدئو") }
+                Text("چه کسانی استوری را ببینند؟", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("everyone" to "همه", "contacts" to "مخاطبین", "close_friends" to "دوستان نزدیک").forEach { (value, label) ->
+                        FilterChip(selected = audience == value, onClick = { audience = value }, label = { Text(label, fontSize = 10.sp) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("اجازه پاسخ به استوری", modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = repliesEnabled, onCheckedChange = { repliesEnabled = it })
+                }
                 if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             }
         },
@@ -724,7 +846,7 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
             TextButton(enabled = !busy && (text.isNotBlank() || uri != null), onClick = {
                 busy = true
                 scope.launch {
-                    runCatching { repo.createStory(context, uri, text, userId) }
+                    runCatching { repo.createStory(context, uri, text, userId, audience, repliesEnabled) }
                         .onSuccess { onDone() }
                         .onFailure { error = it.message ?: "ارسال استوری ناموفق بود." }
                     busy = false
@@ -738,7 +860,14 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
 @Composable
 private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: ChatRepository, onDismiss: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(story.story.id) { if (story.owner.id != userId) repo.viewStory(story.story.id, userId) }
+    val scope = rememberCoroutineScope()
+    var replyText by remember(story.story.id) { mutableStateOf("") }
+    var sendingReply by remember { mutableStateOf(false) }
+    var storyReplies by remember(story.story.id) { mutableStateOf<List<StoryReply>>(emptyList()) }
+    LaunchedEffect(story.story.id) {
+        if (story.owner.id != userId) repo.viewStory(story.story.id, userId)
+        else storyReplies = runCatching { repo.getStoryReplies(story.story.id) }.getOrDefault(emptyList())
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -752,13 +881,31 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!story.mediaUrl.isNullOrBlank()) {
                     if (story.story.mediaMime?.startsWith("image/") == true) {
-                        AsyncImage(story.mediaUrl, "استوری", modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp).clip(RoundedCornerShape(14.dp)))
+                        AMZAnimatedImage(story.mediaUrl, "استوری", modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp).clip(RoundedCornerShape(14.dp)))
                     } else Button(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(story.mediaUrl))) }
                             .onFailure { onError("بازکردن ویدئو ناموفق بود.") }
                     }) { Icon(Icons.Filled.PlayArrow, null); Text("پخش ویدئو") }
                 }
                 if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(story.story.body) }
+                if (story.owner.id == userId && storyReplies.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("پاسخ‌ها", style = MaterialTheme.typography.titleSmall)
+                    storyReplies.forEach { reply -> Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                }
+                if (story.owner.id != userId && story.story.repliesEnabled) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(replyText, { replyText = it.take(1000) }, modifier = Modifier.fillMaxWidth(), label = { Text("پاسخ به استوری") }, singleLine = true)
+                    TextButton(enabled = replyText.isNotBlank() && !sendingReply, onClick = {
+                        sendingReply = true
+                        scope.launch {
+                            runCatching { repo.replyToStory(story.story.id, userId, replyText) }
+                                .onSuccess { replyText = ""; onError("پاسخ استوری ارسال شد.") }
+                                .onFailure { onError(it.message ?: "ارسال پاسخ ناموفق بود.") }
+                            sendingReply = false
+                        }
+                    }) { Text("ارسال پاسخ") }
+                }
                 Text("استوری پس از ۲۴ ساعت منقضی می‌شود.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

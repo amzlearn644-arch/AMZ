@@ -27,7 +27,8 @@ data class MemberRow(
     @SerialName("last_read_at") val lastReadAt: String? = null,
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("is_muted") val isMuted: Boolean = false,
-    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false
+    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false,
+    @SerialName("admin_permissions") val adminPermissions: Map<String, Boolean> = emptyMap()
 )
 
 @Serializable
@@ -44,7 +45,8 @@ data class Conversation(
     @SerialName("invite_code") val inviteCode: String? = null,
     @SerialName("invite_expires_at") val inviteExpiresAt: String? = null,
     @SerialName("slow_mode_seconds") val slowModeSeconds: Int = 0,
-    @SerialName("is_verified") val isVerified: Boolean = false
+    @SerialName("is_verified") val isVerified: Boolean = false,
+    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false
 )
 
 data class ConversationItem(
@@ -77,11 +79,14 @@ data class ChatMessage(
     @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
-    @SerialName("is_pinned") val isPinned: Boolean = false
+    @SerialName("is_pinned") val isPinned: Boolean = false,
+    @SerialName("is_silent") val isSilent: Boolean = false,
+    @SerialName("topic_id") val topicId: String? = null
 )
 
 @Serializable
 data class NewMessage(
+    val id: String = java.util.UUID.randomUUID().toString(),
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
@@ -92,7 +97,87 @@ data class NewMessage(
     @SerialName("attachment_size") val attachmentSize: Long? = null,
     @SerialName("reply_to") val replyTo: String? = null,
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
-    @SerialName("expires_at") val expiresAt: String? = null
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("is_silent") val isSilent: Boolean = false,
+    @SerialName("topic_id") val topicId: String? = null
+)
+
+@Serializable
+data class ConversationAnalytics(
+    val members: Long = 0,
+    val messages: Long = 0,
+    @SerialName("read_receipts") val readReceipts: Long = 0,
+    @SerialName("unique_readers") val uniqueReaders: Long = 0,
+    @SerialName("active_members_7d") val activeMembers7d: Long = 0
+)
+
+@Serializable
+data class ConversationJoinRequest(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class CustomChatFolder(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val name: String,
+    val icon: String = "folder",
+    @SerialName("conversation_types") val conversationTypes: List<String> = listOf("direct", "group", "channel"),
+    @SerialName("include_muted") val includeMuted: Boolean = true,
+    @SerialName("sort_order") val sortOrder: Int = 0
+)
+
+@Serializable
+data class NotificationPreferences(
+    @SerialName("user_id") val userId: String,
+    @SerialName("messages_enabled") val messagesEnabled: Boolean = true,
+    @SerialName("groups_enabled") val groupsEnabled: Boolean = true,
+    @SerialName("channels_enabled") val channelsEnabled: Boolean = true,
+    @SerialName("stories_enabled") val storiesEnabled: Boolean = false,
+    @SerialName("preview_enabled") val previewEnabled: Boolean = true
+)
+
+@Serializable
+data class DeviceRegistration(
+    val id: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_name") val deviceName: String,
+    val platform: String = "android",
+    @SerialName("app_version") val appVersion: String? = null,
+    @SerialName("last_active_at") val lastActiveAt: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("is_current") val isCurrent: Boolean = false
+)
+
+@Serializable
+data class ConversationTopic(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    val name: String,
+    val description: String = "",
+    @SerialName("icon_emoji") val iconEmoji: String = "💬",
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("is_closed") val isClosed: Boolean = false,
+    @SerialName("poll_type") val pollType: String = "regular",
+    @SerialName("correct_option_id") val correctOptionId: String? = null,
+    val explanation: String = "",
+    @SerialName("hide_results_until_vote") val hideResultsUntilVote: Boolean = false
+)
+
+@Serializable
+data class ScheduledMessage(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("send_at") val sendAt: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("send_when_online") val sendWhenOnline: Boolean = false,
+    @SerialName("sent_at") val sentAt: String? = null,
+    @SerialName("cancelled_at") val cancelledAt: String? = null
 )
 
 @Serializable
@@ -145,11 +230,29 @@ data class PollOptionSummary(
     val votes: Int
 )
 
+@Serializable
+data class PollStateRow(
+    @SerialName("allow_multiple") val allowMultiple: Boolean,
+    @SerialName("is_closed") val isClosed: Boolean,
+    @SerialName("option_id") val optionId: String,
+    @SerialName("option_text") val optionText: String,
+    @SerialName("vote_count") val voteCount: Long,
+    @SerialName("my_vote") val myVote: Boolean,
+    @SerialName("poll_type") val pollType: String,
+    @SerialName("correct_option_id") val correctOptionId: String? = null,
+    val explanation: String = "",
+    @SerialName("hide_results_until_vote") val hideResultsUntilVote: Boolean = false
+)
+
 data class PollUiState(
     val allowMultiple: Boolean,
     val isClosed: Boolean,
     val options: List<PollOptionSummary>,
-    val myOptionIds: Set<String>
+    val myOptionIds: Set<String>,
+    val pollType: String = "regular",
+    val correctOptionId: String? = null,
+    val explanation: String = "",
+    val hideResultsUntilVote: Boolean = false
 ) {
     val totalVotes: Int get() = options.sumOf { it.votes }
 }
@@ -178,7 +281,10 @@ data class Story(
     @SerialName("media_path") val mediaPath: String? = null,
     @SerialName("media_mime") val mediaMime: String? = null,
     @SerialName("created_at") val createdAt: String,
-    @SerialName("expires_at") val expiresAt: String
+    @SerialName("expires_at") val expiresAt: String,
+    val audience: String = "everyone",
+    @SerialName("allowed_user_ids") val allowedUserIds: List<String> = emptyList(),
+    @SerialName("replies_enabled") val repliesEnabled: Boolean = true
 )
 
 data class StoryFeedItem(
@@ -186,6 +292,15 @@ data class StoryFeedItem(
     val owner: Profile,
     val mediaUrl: String? = null,
     val viewed: Boolean = false
+)
+
+@Serializable
+data class StoryReply(
+    val id: String,
+    @SerialName("story_id") val storyId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String
 )
 
 @Serializable
@@ -200,7 +315,10 @@ data class NewStory(
     @SerialName("user_id") val userId: String,
     val body: String = "",
     @SerialName("media_path") val mediaPath: String? = null,
-    @SerialName("media_mime") val mediaMime: String? = null
+    @SerialName("media_mime") val mediaMime: String? = null,
+    val audience: String = "everyone",
+    @SerialName("allowed_user_ids") val allowedUserIds: List<String> = emptyList(),
+    @SerialName("replies_enabled") val repliesEnabled: Boolean = true
 )
 
 @Serializable
@@ -257,5 +375,6 @@ data class MessageReadReceiptRow(
 data class ChatPresence(
     @SerialName("user_id") val userId: String,
     @SerialName("display_name") val displayName: String,
-    val typing: Boolean = false
+    val typing: Boolean = false,
+    @SerialName("device_id") val deviceId: String = ""
 )

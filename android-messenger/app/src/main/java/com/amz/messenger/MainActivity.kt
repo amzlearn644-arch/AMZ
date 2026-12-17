@@ -1,9 +1,10 @@
 package com.amz.messenger
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -22,6 +24,14 @@ import androidx.compose.ui.unit.sp
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
+import com.amz.messenger.data.ChatPresence
+import com.amz.messenger.data.SupabaseProvider
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.decodeJoinsAs
+import io.github.jan.supabase.realtime.decodeLeavesAs
+import io.github.jan.supabase.realtime.track
+import kotlinx.coroutines.CoroutineStart
+import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -29,21 +39,34 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+object GlobalRealtimeStatus {
+    var connected by mutableStateOf(false)
+}
+
 object AMZThemeState {
     var dark = true
     var setDark: (Boolean) -> Unit = {}
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AMZMessengerTheme { MessengerRoot() } }
+        setContent { AMZMessengerTheme { AppLockGate { MessengerRoot() } } }
     }
 }
 
 @Composable
 private fun AMZMessengerTheme(content: @Composable () -> Unit) {
-    var dark by rememberSaveable { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("amz_ui_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var dark by remember(preferences) {
+        mutableStateOf(preferences.getBoolean("dark_theme", true))
+    }
+    SideEffect {
+        preferences.edit().putBoolean("dark_theme", dark).apply()
+    }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
     val colors = if (dark) darkColorScheme(
@@ -78,33 +101,103 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 private fun MessengerRoot() {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
+    val connectionStatus = rememberAmzConnectionStatus()
     val scope = rememberCoroutineScope()
-    var userId by remember { mutableStateOf(auth.currentUserId()) }
+    var userId by remember { mutableStateOf<String?>(null) }
+    var sessionReady by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var mfaRequired by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+
+    // Wait for Supabase Auth to finish loading the saved session from device storage.
+    // This prevents the login screen from flashing on every cold app launch.
+    LaunchedEffect(auth) {
+        runCatching { auth.awaitSessionInitialization() }
+        userId = auth.currentUserId()
+        sessionReady = true
+    }
 
     LaunchedEffect(userId) {
         val currentUserId = userId
         if (currentUserId != null) {
-            runCatching { profile = repository.getProfile(currentUserId) }
-                .onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+            PushRegistration.initialize(appContext)
+            val allowed = PushRegistration.registerCurrentDevice(appContext)
+            if (!allowed) {
+                auth.signOut()
+                userId = null
+                error = "دسترسی این دستگاه توسط حساب لغو شده است."
+            } else {
+                runCatching {
+                    profile = repository.getProfile(currentUserId)
+                    runCatching { repository.cleanupExpiredMedia() }
+                    mfaRequired = auth.requiresMfaChallenge()
+                }.onFailure { error = it.message ?: "دریافت حساب ناموفق بود." }
+            }
         } else profile = null
     }
 
-    LaunchedEffect(userId, lifecycleOwner) {
+    LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
         val currentUserId = userId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                runCatching { repository.updateLastSeen(currentUserId) }
-                delay(45_000)
+            val deviceId = UUID.randomUUID().toString()
+            val mayShareGlobally = profile?.lastSeenVisibility == "everyone"
+            val presence = ChatPresence(
+                userId = currentUserId,
+                displayName = profile?.displayName ?: "کاربر",
+                typing = false,
+                deviceId = deviceId
+            )
+            val channel = SupabaseProvider.client.channel("amz:presence:global") {
+                isPrivate = true
+            }
+            auth.accessToken()?.let { channel.updateAuth(it) }
+            val presenceEvents = channel.presenceChangeFlow()
+            val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                presenceEvents.collect { action ->
+                    val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
+                    val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
+                    GlobalPresenceStore.applyChange(joins, leaves)
+                }
+            }
+            try {
+                channel.subscribe(blockUntilSubscribed = true)
+                GlobalRealtimeStatus.connected = true
+                if (mayShareGlobally) channel.track(presence)
+                while (isActive) {
+                    val deviceAllowed = runCatching {
+                        repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
+                    }.getOrDefault(true)
+                    if (!deviceAllowed) {
+                        runCatching { auth.signOut() }
+                        userId = null
+                        break
+                    }
+                    runCatching { repository.updateLastSeen(currentUserId) }
+                    delay(45_000)
+                }
+            } finally {
+                GlobalRealtimeStatus.connected = false
+                if (mayShareGlobally) runCatching { channel.untrack() }
+                GlobalPresenceStore.removeDevice(deviceId)
+                presenceJob.cancel()
+                channel.unsubscribe()
+                GlobalPresenceStore.clear()
             }
         }
     }
 
-    if (userId == null) {
+    if (!sessionReady) {
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (userId == null) {
         LoginScreen(
             busy = busy,
             error = error,
@@ -128,10 +221,18 @@ private fun MessengerRoot() {
                 }
             }
         )
+    } else if (mfaRequired) {
+        MfaChallengeScreen(
+            auth = auth,
+            onVerified = { mfaRequired = false },
+            onSignOut = { scope.launch { runCatching { auth.signOut() }; userId = null; mfaRequired = false } },
+            onError = { error = it }
+        )
     } else {
         MessengerHome(
             userId = userId!!,
             profile = profile,
+            connectionStatus = connectionStatus,
             repository = repository,
             auth = auth,
             initialError = error,
@@ -175,10 +276,10 @@ private fun LoginScreen(
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                Text("A", color = Color.White, fontWeight = FontWeight.Black, fontSize = 46.sp)
+                Image(painter = painterResource(R.drawable.ic_launcher_foreground), contentDescription = "AMZ", modifier = Modifier.size(58.dp))
             }
             Spacer(Modifier.height(16.dp))
-            Text("AMZ Messenger", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
             Spacer(Modifier.height(26.dp))
             Surface(color = Color(0xFF172531), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {

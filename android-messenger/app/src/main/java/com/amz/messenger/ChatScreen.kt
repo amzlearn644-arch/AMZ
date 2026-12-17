@@ -1,7 +1,13 @@
 package com.amz.messenger
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Rational
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -45,7 +51,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import coil3.compose.AsyncImage
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
 import io.github.jan.supabase.realtime.PostgresAction
@@ -56,6 +61,8 @@ import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -63,6 +70,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +78,7 @@ fun MessengerChatScreen(
     item: ConversationItem,
     userId: String,
     profile: Profile?,
+    connectionStatus: String,
     repository: ChatRepository,
     auth: AuthRepository,
     allConversations: List<ConversationItem>,
@@ -82,6 +91,9 @@ fun MessengerChatScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
+    val outbox = remember(context) { OutgoingOutbox(context) }
+    val encryptedMessageCache = remember(context) { EncryptedMessageCache(context) }
+    var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
@@ -90,12 +102,25 @@ fun MessengerChatScreen(
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
+    val refreshMutex = remember(item.conversation.id) { Mutex() }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
     var ttlMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var showScheduledList by remember(item.conversation.id) { mutableStateOf(false) }
+    var showTopicsDialog by remember(item.conversation.id) { mutableStateOf(false) }
+    var activeTopicId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    var activeTopicName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    val displayedMessages = messages.filter { activeTopicId == null || it.topicId == activeTopicId }
+    var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
+    var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
+    var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
+    var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
+    var silentNextMessage by remember(item.conversation.id) { mutableStateOf(false) }
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
     }
@@ -119,6 +144,7 @@ fun MessengerChatScreen(
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
     var readIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var emojiVisible by remember { mutableStateOf(false) }
+    var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
@@ -128,13 +154,18 @@ fun MessengerChatScreen(
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
-    suspend fun refresh() {
-        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
+    suspend fun refresh() = refreshMutex.withLock {
+        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrElse { val cached = encryptedMessageCache.read(item.conversation.id); if (cached.isNotEmpty()) messages = cached; return@withLock }
+        encryptedMessageCache.write(item.conversation.id, latest)
+        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
+            .onSuccess { replyPreviews = it }
         val refreshedPolls = mutableMapOf<String, PollUiState>()
         latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
             runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
         }
         pollStates = refreshedPolls
+        runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
+            .onSuccess { reactions = it }
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
         messages = latest
@@ -150,7 +181,7 @@ fun MessengerChatScreen(
     LaunchedEffect(messages.size, autoScrollToLatest) {
         if (autoScrollToLatest && messages.isNotEmpty() && initialMessageId == null) {
             val dateSeparators = messages.indices.count { index ->
-                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
             }
             listState.animateScrollToItem(messages.lastIndex + dateSeparators)
             autoScrollToLatest = false
@@ -168,11 +199,18 @@ fun MessengerChatScreen(
             didJumpToSearchResult = true
         }
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
-                .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
-                .onSuccess { refresh(); onChanged() }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+            runCatching {
+                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
+            }.onSuccess { onError("فایل به صف ارسال پس‌زمینه اضافه شد.") }
+                .onFailure { onError(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
         }
     }
 
@@ -187,6 +225,34 @@ fun MessengerChatScreen(
     LaunchedEffect(messageText, item.conversation.id) {
         delay(300)
         draftPreferences.edit().putString(draftKey, messageText).apply()
+    }
+
+    // Retry persisted outgoing messages while this chat is active. Each retry
+    // uses the original UUID, so a lost response cannot create duplicate rows.
+    LaunchedEffect(item.conversation.id, userId) {
+        while (isActive) {
+            val queued = outbox.pendingFor(item.conversation.id)
+            pendingOutboxCount = queued.size
+            for (pending in queued) {
+                val sent = runCatching {
+                    repository.sendText(
+                        pending.conversationId,
+                        pending.senderId,
+                        pending.body,
+                        pending.replyTo,
+                        ttlSeconds = pending.ttlSeconds,
+                        clientMessageId = pending.clientMessageId
+                    )
+                }.isSuccess
+                if (sent) {
+                    outbox.remove(pending.clientMessageId)
+                    refresh()
+                    onChanged()
+                }
+            }
+            pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
+            delay(5_000)
+        }
     }
 
     LaunchedEffect(messageText) {
@@ -208,15 +274,30 @@ fun MessengerChatScreen(
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
                 val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
-                presenceByUser = (presenceByUser - leaves.map { it.userId }.toSet()) + joins.associateBy { it.userId }
+                val departedDeviceKeys = leaves.map { it.deviceId.ifBlank { it.userId } }.toSet()
+                val activeDevices = presenceByUser - departedDeviceKeys
+                presenceByUser = activeDevices + joins.associateBy { it.deviceId.ifBlank { it.userId } }
             }
         }
         val mayShareTyping = profile?.typingVisibility == "everyone" || (profile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
         try {
             channel.subscribe(blockUntilSubscribed = true)
-            channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
-            updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(12_000); refresh() }
+            val chatDeviceId = UUID.randomUUID().toString()
+            channel.track(ChatPresence(
+                userId = userId,
+                displayName = profile?.displayName ?: "کاربر",
+                typing = false,
+                deviceId = chatDeviceId
+            ))
+            updateTypingPresence = { typing ->
+                channel.track(ChatPresence(
+                    userId = userId,
+                    displayName = profile?.displayName ?: "کاربر",
+                    typing = typing && mayShareTyping,
+                    deviceId = chatDeviceId
+                ))
+            }
+            while (isActive) { delay(4_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
@@ -314,14 +395,97 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showScheduleDialog) {
+        AlertDialog(
+            onDismissRequest = { showScheduleDialog = false },
+            title = { Text("زمان‌بندی ارسال پیام") },
+            text = {
+                Column {
+                    Text("پیام پس از این مدت، حتی اگر برنامه بسته باشد، ارسال می‌شود.")
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = scheduleDelayMinutes,
+                        onValueChange = { value -> scheduleDelayMinutes = value.filter(Char::isDigit).take(4) },
+                        label = { Text("چند دقیقه دیگر؟") },
+                        singleLine = true
+                    )
+                    Text("حداکثر ۳۰ روز", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val minutes = scheduleDelayMinutes.toLongOrNull()
+                    if (minutes == null || minutes !in 1..43200) {
+                        onError("زمان باید بین ۱ دقیقه تا ۳۰ روز باشد.")
+                    } else {
+                        val scheduledAt = Instant.now().plusSeconds(minutes * 60).toString()
+                        val body = messageText
+                        scope.launch {
+                            busy = true
+                            runCatching {
+                                repository.scheduleText(
+                                    item.conversation.id,
+                                    body,
+                                    scheduledAt,
+                                    replyTo?.id,
+                                    messageTtlSeconds.takeIf { it > 0L }
+                                )
+                            }.onSuccess {
+                                messageText = ""
+                                replyTo = null
+                                draftPreferences.edit().remove(draftKey).apply()
+                                showScheduleDialog = false
+                                onError("پیام برای ${minutes} دقیقهٔ دیگر زمان‌بندی شد.")
+                            }.onFailure { onError(it.message ?: "زمان‌بندی پیام انجام نشد.") }
+                            busy = false
+                        }
+                    }
+                }, enabled = !busy && messageText.isNotBlank()) { Text("زمان‌بندی") }
+            },
+            dismissButton = {
+                Row {
+                    if (item.conversation.conversationType == "direct") TextButton(enabled = !busy && messageText.isNotBlank(), onClick = {
+                        val body = messageText
+                        scope.launch {
+                            busy = true
+                            runCatching { repository.scheduleWhenOnline(item.conversation.id, body, replyTo?.id, messageTtlSeconds.takeIf { it > 0L }) }
+                                .onSuccess {
+                                    messageText = ""
+                                    replyTo = null
+                                    draftPreferences.edit().remove(draftKey).apply()
+                                    showScheduleDialog = false
+                                    onError("پیام هنگام آنلاین‌شدن مخاطب ارسال می‌شود.")
+                                }
+                                .onFailure { onError(it.message ?: "ثبت ارسال هنگام آنلاین‌شدن ناموفق بود.") }
+                            busy = false
+                        }
+                    }) { Text("هنگام آنلاین‌شدن") }
+                    TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") }
+                }
+            }
+        )
+    }
+
+    if (showStickerPicker) StickerPickerDialog(
+        onSelect = { sticker ->
+            showStickerPicker = false
+            scope.launch {
+                runCatching { repository.sendSticker(item.conversation.id, userId, sticker, activeTopicId) }
+                    .onSuccess { refresh(); onChanged() }
+                    .onFailure { onError(it.message ?: "ارسال استیکر ناموفق بود.") }
+            }
+        },
+        onDismiss = { showStickerPicker = false }
+    )
+
     if (showCreatePollDialog) {
         CreatePollDialog(
             onDismiss = { showCreatePollDialog = false },
-            onCreate = { question, options, allowMultiple ->
+            onCreate = { question, options, allowMultiple, quiz, correctPosition, explanation ->
                 scope.launch {
                     busy = true
                     runCatching {
-                        repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
+                        if (quiz) repository.createMessageQuiz(item.conversation.id, question, options, correctPosition, explanation, activeTopicId) else repository.createMessagePoll(item.conversation.id, question, options, allowMultiple, activeTopicId)
                     }.onSuccess {
                         showCreatePollDialog = false
                         refresh()
@@ -363,6 +527,24 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showTopicsDialog) {
+        ConversationTopicsDialog(
+            repository = repository,
+            conversationId = item.conversation.id,
+            canManage = item.myRole == "owner" || item.myRole == "admin",
+            onSelect = { topic -> activeTopicId = topic?.id; activeTopicName = topic?.name; showTopicsDialog = false },
+            onDismiss = { showTopicsDialog = false },
+            onError = onError
+        )
+    }
+    if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, onError)
+    if (showAttachmentTransfers) AttachmentTransfersDialog({ showAttachmentTransfers = false }, onError)
+    if (showChannelAnalytics) ChannelAnalyticsDialog(repository, item.conversation.id, { showChannelAnalytics = false }, onError)
+
+    if (showScheduledList) {
+        ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, onError)
+    }
+
     if (showPeerProfile) {
         if (peerProfile != null) {
             val person = peerProfile!!
@@ -384,10 +566,11 @@ fun MessengerChatScreen(
             item = item,
             canEdit = item.myRole == "owner" || item.myRole == "admin",
             onDismiss = { showConversationSettings = false },
-            onSave = { title, description, slowMode ->
+            onSave = { title, description, slowMode, requiresApproval ->
                 scope.launch {
                     runCatching {
                         repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                        repository.setInviteApproval(item.conversation.id, requiresApproval)
                     }.onSuccess {
                         showConversationSettings = false
                         onChanged()
@@ -454,8 +637,11 @@ fun MessengerChatScreen(
                     } else {
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
-                        val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
+                        val typingPresence = presenceByUser.values.firstOrNull {
+                            it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
+                        }
+                        val peerTyping = typingPresence != null
+                        val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
                             Spacer(Modifier.width(8.dp))
@@ -463,12 +649,21 @@ fun MessengerChatScreen(
                                 Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                 Text(when {
                                     item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                    peerTyping -> "در حال نوشتن..."
+                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
                                     peerOnline && canShowPeerLastSeen -> "آنلاین"
                                     canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                     directPeerId != null -> "آخرین بازدید مخفی است"
                                     else -> item.subtitle
                                 }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    connectionStatus,
+                                    fontSize = 9.sp,
+                                    color = when (connectionStatus) {
+                                        "AMZ" -> Color(0xFF4CAF83)
+                                        "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
                         }
                     }
@@ -508,6 +703,11 @@ fun MessengerChatScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
                         DropdownMenu(menu, { menu = false }) {
+                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null) }, onClick = { menu = false; showTopicsDialog = true })
+                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null) }, onClick = { menu = false; showJoinRequests = true })
+                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
+                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null) }, onClick = { menu = false; showChannelAnalytics = true })
+                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null) }, onClick = { menu = false; showAttachmentTransfers = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
                                 leadingIcon = { Icon(Icons.Filled.Link, null) },
@@ -582,6 +782,7 @@ fun MessengerChatScreen(
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 7.dp, vertical = 6.dp)) {
+                if (pendingOutboxCount > 0) Text("در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار", modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                 if (replyTo != null) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -642,8 +843,9 @@ fun MessengerChatScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
-                    IconButton(onClick = { attachmentPicker.launch("*/*") }) { Icon(Icons.Filled.AttachFile, "پیوست") }
-                    IconButton(onClick = { attachmentPicker.launch("image/*") }) { Icon(Icons.Filled.Image, "تصویر") }
+                    IconButton(onClick = { showStickerPicker = true }) { Icon(Icons.Filled.Stars, "استیکر", tint = Color(0xFF6ABBEF)) }
+                    IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.AttachFile, "پیوست") }
+                    IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Filled.Image, "تصویر") }
                     OutlinedTextField(
                         messageText,
                         { messageText = it },
@@ -653,24 +855,49 @@ fun MessengerChatScreen(
                         shape = RoundedCornerShape(24.dp)
                     )
                     if (messageText.isNotBlank()) {
+                        IconButton(onClick = { silentNextMessage = !silentNextMessage }, enabled = !busy) {
+                            Icon(Icons.Filled.NotificationsOff, "ارسال بی‌صدا", tint = if (silentNextMessage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { showScheduleDialog = true }, enabled = !busy) {
+                            Icon(Icons.Filled.Schedule, "زمان‌بندی ارسال", tint = MaterialTheme.colorScheme.primary)
+                        }
                         IconButton(
                             enabled = !busy,
                             onClick = {
                                 val text = messageText
+                                val pending = PendingOutgoingMessage(
+                                    clientMessageId = UUID.randomUUID().toString(),
+                                    conversationId = item.conversation.id,
+                                    senderId = userId,
+                                    body = text,
+                                    replyTo = replyTo?.id,
+                                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                                    silent = silentNextMessage,
+                                    topicId = activeTopicId
+                                )
                                 messageText = ""
+                                silentNextMessage = false
                                 busy = true
                                 scope.launch {
                                     val sent = runCatching {
                                         repository.sendText(
-                                            item.conversation.id,
-                                            userId,
-                                            text,
-                                            replyTo?.id,
-                                            ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
+                                            pending.conversationId,
+                                            pending.senderId,
+                                            pending.body,
+                                            pending.replyTo,
+                                            ttlSeconds = pending.ttlSeconds,
+                                            clientMessageId = pending.clientMessageId,
+                                            silent = pending.silent,
+                                            topicId = pending.topicId
                                         )
                                     }
-                                    sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
-                                    if (sent.isSuccess) {
+                                    if (sent.isFailure) {
+                                        outbox.enqueue(pending)
+                                        replyTo = null
+                                        draftPreferences.edit().remove(draftKey).apply()
+                                        pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
+                                        onError("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
+                                    } else {
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
                                         refresh()
@@ -693,7 +920,7 @@ fun MessengerChatScreen(
                                 voiceRecorder = null
                                 recording = false
                                 if (file != null) scope.launch {
-                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
+                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }, activeTopicId) }
                                         .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                         .onSuccess { refresh(); onChanged() }
                                     file.delete()
@@ -711,9 +938,15 @@ fun MessengerChatScreen(
             }
         }
     ) { padding ->
-        if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
+        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
-            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+            if (activeTopicName != null) item {
+                Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("موضوع: " + activeTopicName, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = { activeTopicId = null; activeTopicName = null }) { Text("نمایش همه") }
+                }
+            }
+            itemsIndexed(displayedMessages, key = { _, message -> message.id }) { index, message ->
                 if (index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
@@ -723,6 +956,7 @@ fun MessengerChatScreen(
                 }
                 MessengerMessageBubble(
                     message = message,
+                    replyPreview = message.replyTo?.let { replyPreviews[it] },
                     userId = userId,
                     repository = repository,
                     reactions = reactions,
@@ -969,18 +1203,52 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
             update = { it.player = player },
             modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(10.dp))
         )
-        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-            Icon(Icons.Filled.Close, null)
-            Spacer(Modifier.width(4.dp))
-            Text("بستن ویدئو")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                TextButton(onClick = {
+                    context.findActivity()?.let { activity ->
+                        runCatching {
+                            activity.enterPictureInPictureMode(
+                                PictureInPictureParams.Builder()
+                                    .setAspectRatio(Rational(16, 9))
+                                    .build()
+                            )
+                        }
+                    }
+                }) {
+                    Icon(Icons.Filled.PictureInPictureAlt, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("تصویر در تصویر")
+                }
+            }
+            TextButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, null)
+                Spacer(Modifier.width(4.dp))
+                Text("بستن ویدئو")
+            }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
+    runCatching { DownloadHistoryStore(context).enqueue(url, fileName) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerMessageBubble(
     message: ChatMessage,
+    replyPreview: ChatMessage?,
     userId: String,
     repository: ChatRepository,
     reactions: Map<String, List<ReactionSummary>>,
@@ -1013,9 +1281,27 @@ private fun MessengerMessageBubble(
                     Spacer(Modifier.width(4.dp))
                     Text("فوروارد شده", color = Color(0xFF6ABBEF), fontSize = 10.sp)
                 }
+                if (replyPreview != null) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                            .padding(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF6ABBEF)))
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text("پاسخ به پیام", color = Color(0xFF6ABBEF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(replyPreview.body, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                }
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
+                    "sticker" -> Text(message.body, fontSize = 46.sp)
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -1027,13 +1313,14 @@ private fun MessengerMessageBubble(
                             )
                         }
                     }
-                    "image" -> {
-                        if (url != null) AsyncImage(
+                    "image", "gif" -> {
+                        if (url != null) AMZAnimatedImage(
                             model = url, contentDescription = "تصویر پیام",
                             modifier = Modifier.widthIn(max = 250.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)).clickable {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                             }
                         ) else CircularProgressIndicator(Modifier.size(22.dp))
+                        if (url != null) TextButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "image.jpg") }) { Icon(Icons.Filled.Download, null); Text("دانلود تصویر") }
                         if (message.body != "تصویر") Text(message.body, Modifier.padding(top = 5.dp))
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
@@ -1047,21 +1334,27 @@ private fun MessengerMessageBubble(
                                 ) {
                                     Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
                                 }
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(message.attachmentName ?: "ویدئو", fontWeight = FontWeight.SemiBold)
                                     Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو") }
                             }
                         }
                     }
                     "voice" -> {
                         if (url != null) {
-                            MessengerInlineAudioPlayer(
-                                url = url!!,
-                                sizeLabel = message.attachmentSize?.let {
-                                    (it / 1024).coerceAtLeast(1).toString().plus(" KB")
-                                } ?: "صوت"
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    MessengerInlineAudioPlayer(
+                                        url = url!!,
+                                        sizeLabel = message.attachmentSize?.let {
+                                            (it / 1024).coerceAtLeast(1).toString().plus(" KB")
+                                        } ?: "صوت"
+                                    )
+                                }
+                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت") }
+                            }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(20.dp))
@@ -1077,7 +1370,7 @@ private fun MessengerMessageBubble(
                             Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) { Icon(Icons.Filled.Download, "بازکردن فایل") }
+                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
                     }
                     else -> Text(if (message.deletedAt != null) "این پیام حذف شد" else message.body, fontSize = 14.sp)
                 }
@@ -1087,7 +1380,12 @@ private fun MessengerMessageBubble(
                     Text(messengerTime(message.createdAt), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (mine) {
                         Spacer(Modifier.width(3.dp))
-                        Icon(Icons.Filled.DoneAll, null, tint = if (read) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        Icon(
+                            if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
+                            null,
+                            tint = if (read) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
@@ -1109,6 +1407,7 @@ private fun MessengerMessageBubble(
 private fun ConversationMembersDialog(item: ConversationItem, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onError: (String) -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>>(emptyList()) }
+    var permissionTarget by remember { mutableStateOf<Pair<Profile, MemberRow>?>(null) }
     LaunchedEffect(item.conversation.id) { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1138,13 +1437,19 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                                                 .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                         }
                                     })
+                                    if (item.myRole == "owner" && member.role == "admin") DropdownMenuItem(
+                                        text = { Text("دسترسی‌های مدیر") },
+                                        onClick = { menu = false; permissionTarget = person to member }
+                                    )
                                     if (item.myRole == "owner") DropdownMenuItem(
                                         text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                runCatching { repo.manageMember(item.conversation.id, person.id, "promote", if (member.role == "admin") "member" else "admin") }
-                                                    .onSuccess { members = repo.getMembers(item.conversation.id) }
+                                                runCatching {
+                                                    if (member.role == "admin") repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
+                                                    else repo.setConversationAdminRole(item.conversation.id, person.id, "admin", mapOf("manage_members" to true, "manage_topics" to true, "manage_invites" to true, "manage_info" to false, "manage_messages" to true))
+                                                }.onSuccess { members = repo.getMembers(item.conversation.id) }
                                                     .onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
                                             }
                                         }
@@ -1158,6 +1463,17 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
     )
+    permissionTarget?.let { (person, member) ->
+        AdminPermissionsDialog(
+            conversationId = item.conversation.id,
+            person = person,
+            member = member,
+            repository = repo,
+            onDismiss = { permissionTarget = null },
+            onSaved = { scope.launch { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members) } },
+            onError = onError
+        )
+    }
 }
 
 @Composable
@@ -1268,8 +1584,12 @@ private fun MessengerPollCard(
     onVote: (String) -> Unit
 ) {
     val denominator = state.totalVotes.coerceAtLeast(1)
+    val showResults = !state.hideResultsUntilVote || state.myOptionIds.isNotEmpty()
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (state.pollType == "quiz") AssistChip(onClick = {}, label = { Text("آزمون") })
+        }
         Spacer(Modifier.height(7.dp))
         state.options.forEach { option ->
             val selected = option.id in state.myOptionIds
@@ -1285,17 +1605,18 @@ private fun MessengerPollCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(option.text, modifier = Modifier.weight(1f), fontSize = 12.sp)
                     if (selected) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                    Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showResults) Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.pollType == "quiz" && state.myOptionIds.isNotEmpty() && option.id == state.correctOptionId) Text("درست", color = Color(0xFF4CAF83), fontSize = 10.sp)
+                    else if (state.pollType == "quiz" && option.id in state.myOptionIds && state.correctOptionId != null) Text("نادرست", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
                 }
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { fraction.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp)
-                )
+                if (showResults) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp))
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.totalVotes} رأی", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (showResults) "${state.totalVotes} رأی" else "نتایج پس از پاسخ نمایش داده می‌شود", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (state.isClosed) Text("بسته شده", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
             else Text(if (state.allowMultiple) "امکان انتخاب چند گزینه" else "یک گزینه", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1306,11 +1627,14 @@ private fun MessengerPollCard(
 @Composable
 private fun CreatePollDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, List<String>, Boolean) -> Unit
+    onCreate: (String, List<String>, Boolean, Boolean, Int, String) -> Unit
 ) {
     var question by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(listOf("", "")) }
     var allowMultiple by remember { mutableStateOf(false) }
+    var quiz by remember { mutableStateOf(false) }
+    var correctPosition by remember { mutableIntStateOf(1) }
+    var explanation by remember { mutableStateOf("") }
     val cleaned = options.map { it.trim() }.filter { it.isNotEmpty() }
     val valid = question.trim().length in 3..300 &&
         cleaned.size in 2..10 &&
@@ -1319,7 +1643,7 @@ private fun CreatePollDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ساخت نظرسنجی") },
+        title = { Text(if (quiz) "ساخت آزمون" else "ساخت نظرسنجی") },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -1358,13 +1682,28 @@ private fun CreatePollDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
-                    Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                    Checkbox(checked = quiz, onCheckedChange = { quiz = it; if (it) allowMultiple = false })
+                    Text("حالت آزمون با پاسخ صحیح", fontSize = 12.sp)
+                }
+                if (quiz) {
+                    Text("پاسخ صحیح را انتخاب کن:", fontSize = 12.sp)
+                    options.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = correctPosition == index + 1, onClick = { correctPosition = index + 1 })
+                            Text(option.ifBlank { "گزینه " + (index + 1) }, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(explanation, { explanation = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("توضیح پاسخ (اختیاری)") })
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
+                        Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple) }) { Text("ارسال نظرسنجی") }
+            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple, quiz, correctPosition.coerceIn(1, cleaned.size.coerceAtLeast(1)), explanation) }) { Text(if (quiz) "ارسال آزمون" else "ارسال نظرسنجی") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
     )
@@ -1375,11 +1714,12 @@ private fun ConversationSettingsDialog(
     item: ConversationItem,
     canEdit: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int) -> Unit
+    onSave: (String, String, Int, Boolean) -> Unit
 ) {
     var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    var requiresApproval by remember(item.conversation.id) { mutableStateOf(item.conversation.requiresInviteApproval) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -1424,6 +1764,15 @@ private fun ConversationSettingsDialog(
                     singleLine = true,
                     readOnly = !canEdit
                 )
+                if (item.conversation.conversationType == "group") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("تأیید عضویت با لینک دعوت", fontSize = 12.sp)
+                            Text("درخواست‌های جدید باید توسط مدیر تأیید شوند.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit)
+                    }
+                }
                 if (!canEdit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -1438,7 +1787,7 @@ private fun ConversationSettingsDialog(
             if (canEdit) {
                 TextButton(
                     enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
-                    onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue, requiresApproval) }
                 ) { Text("ذخیره") }
             } else {
                 TextButton(onClick = onDismiss) { Text("تمام") }

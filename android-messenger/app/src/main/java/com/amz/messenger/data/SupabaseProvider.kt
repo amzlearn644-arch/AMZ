@@ -1,5 +1,6 @@
 package com.amz.messenger.data
 
+import android.content.Context
 import com.amz.messenger.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -8,7 +9,15 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 
 object SupabaseProvider {
+    @Volatile private var applicationContext: Context? = null
+
+    fun initialize(context: Context) {
+        applicationContext = context.applicationContext
+    }
+
     val client by lazy {
+        val appContext = applicationContext
+            ?: error("AMZApplication must initialize SupabaseProvider before the client is accessed.")
         createSupabaseClient(
             supabaseUrl = BuildConfig.SUPABASE_URL,
             supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
@@ -19,7 +28,11 @@ object SupabaseProvider {
             }
             install(Postgrest)
             install(Realtime)
-            install(Storage)
+            install(Storage) {
+                resumable {
+                    cache = AmzResumableUploadCache(appContext)
+                }
+            }
         }
     }
 }

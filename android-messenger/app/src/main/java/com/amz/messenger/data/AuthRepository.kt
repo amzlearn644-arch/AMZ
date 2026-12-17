@@ -1,10 +1,12 @@
 package com.amz.messenger.data
 
 import io.github.jan.supabase.auth.auth
+import android.util.Base64
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
@@ -19,9 +21,22 @@ class AuthRepository {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
         }
-        auth.signInWith(Email) {
-            email = syntheticEmail(username)
-            this.password = password
+        val normalized = username.lowercase()
+        try {
+            auth.signInWith(Email) {
+                email = syntheticEmail(normalized)
+                this.password = password
+            }
+        } catch (_: Exception) {
+            // Compatibility for accounts created by older AMZ builds.
+            try {
+                auth.signInWith(Email) {
+                    email = legacySyntheticEmail(normalized)
+                    this.password = password
+                }
+            } catch (_: Exception) {
+                throw IllegalArgumentException("نام کاربری یا رمز عبور اشتباه است.")
+            }
         }
     }
 
@@ -52,7 +67,9 @@ class AuthRepository {
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
                     val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
-                    throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "ثبت‌نام انجام نشد.")
+                    throw IllegalStateException(
+                        message?.takeIf { it.isNotBlank() } ?: "ثبت‌نام انجام نشد. دوباره تلاش کن."
+                    )
                 }
             } finally {
                 connection.disconnect()
@@ -61,18 +78,60 @@ class AuthRepository {
         signIn(username, password)
     }
 
+    suspend fun awaitSessionInitialization() = auth.awaitInitialization()
+
     suspend fun signOut() = auth.signOut()
 
     fun currentUserId(): String? = auth.currentUserOrNull()?.id
 
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
-    private fun syntheticEmail(username: String) = "${username.lowercase()}@users.amz.chat"
+    suspend fun hasVerifiedMfaFactor(): Boolean =
+        runCatching { getVerifiedMfaFactors().isNotEmpty() }.getOrDefault(false)
 
-    @Serializable
-    private data class RegisterRequest(
-        val username: String,
-        @kotlinx.serialization.SerialName("display_name") val displayName: String,
-        val password: String
-    )
+    suspend fun getVerifiedMfaFactors(): List<MfaFactorOption> =
+        SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+            .filter { it.factorType == "totp" && it.isVerified }
+            .map { MfaFactorOption(it.id, it.friendlyName?.takeIf(String::isNotBlank) ?: "Authenticator") }
+
+    suspend fun requiresMfaChallenge(): Boolean {
+        val token = SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken ?: return false
+        if (!hasVerifiedMfaFactor()) return false
+        val payload = token.split(".").getOrNull(1) ?: return false
+        val decoded = runCatching { String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)) }.getOrDefault("")
+        return runCatching { JSONObject(decoded).optString("aal") != "aal2" }.getOrDefault(false)
+    }
+
+    suspend fun verifyMfaChallenge(code: String, factorId: String? = null): Boolean {
+        val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+        val factor = factors.firstOrNull {
+            it.factorType == "totp" && it.isVerified && (factorId == null || it.id == factorId)
+        } ?: return false
+        val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factor.id)
+        SupabaseProvider.client.auth.mfa.verifyChallenge(
+            factorId = factor.id,
+            challengeId = challenge.id,
+            code = code
+        )
+        return true
+    }
+
+    suspend fun disableMfaFactors() {
+        val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+        factors.forEach { SupabaseProvider.client.auth.mfa.unenroll(factorId = it.id) }
+    }
+
 }
+
+data class MfaFactorOption(val id: String, val name: String)
+
+internal fun syntheticEmail(username: String): String = username.lowercase() + "@users.amz.chat"
+
+private fun legacySyntheticEmail(username: String): String = username.lowercase() + "@amz.local"
+
+@Serializable
+private data class RegisterRequest(
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    val password: String
+)
