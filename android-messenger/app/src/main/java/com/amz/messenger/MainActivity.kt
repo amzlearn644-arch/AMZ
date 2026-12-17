@@ -558,3 +558,55 @@ fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد
     }
     return value
 }
+ 
+
+@Composable
+private fun PhoneNumberSetupScreen(
+    busy: Boolean,
+    error: String?,
+    onSubmit: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    var phone by rememberSaveable { mutableStateOf("") }
+    val valid = phone.matches(Regex("^09[0-9]{9}$"))
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.Phone, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        Text("ثبت شماره تلفن", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "برای ادامهٔ استفاده از Rozhinagram باید شمارهٔ ۱۱ رقمی همراه با 09 ثبت کنی. این شماره برای ورود و همگام‌سازی مخاطبین استفاده می‌شود.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it.filter(Char::isDigit).take(11) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("09xxxxxxxxx") },
+            leadingIcon = { Icon(Icons.Filled.Phone, null) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            isError = phone.isNotEmpty() && !valid
+        )
+        if (phone.isNotEmpty() && !valid) {
+            Text("شماره باید دقیقاً ۱۱ رقم و با 09 شروع شود.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        if (!error.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { onSubmit(phone) }, enabled = valid && !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "در حال ثبت..." else "ثبت و ادامه")
+        }
+        TextButton(onClick = onSignOut) { Text("خروج از حساب") }
+        Spacer(Modifier.height(20.dp))
+        Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    }
+}
