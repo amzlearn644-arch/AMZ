@@ -220,6 +220,7 @@ private fun MessengerRoot() {
             }
             try {
                 runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                    .onSuccess { GlobalRealtimeStatus.connected = true }
                     .onFailure {
                         GlobalRealtimeStatus.connected = false
                         Log.e("AMZ-Realtime", "Global presence subscription failed; REST presence timestamp fallback remains active", it)
