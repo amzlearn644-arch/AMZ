@@ -836,34 +836,146 @@ fun MessengerChatScreen(
             )
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 7.dp, vertical = 6.dp)) {
-                if (pendingOutboxCount > 0) Text("در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار", modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 7.dp, vertical = 6.dp)
+            ) {
+                if (pendingOutboxCount > 0) {
+                    Text(
+                        "در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 10.sp
+                    )
+                }
                 if (replyTo != null) {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(start = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                            Text("پاسخ به پیام", color = Color(0xFF6ABBEF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("پاسخ به پیام", color = Color(0xFF8DB9DC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text(replyTo?.body.orEmpty(), maxLines = 1, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { replyTo = null }) { Icon(Icons.Filled.Close, "لغو پاسخ") }
+                        IconButton(onClick = { replyTo = null }) {
+                            Icon(Icons.Filled.Close, "لغو پاسخ")
+                        }
                     }
                     Spacer(Modifier.height(5.dp))
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showCreatePollDialog = true }, enabled = !busy) {
-                        Icon(Icons.Filled.Poll, null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("نظرسنجی")
+
+                if (messageTtlSeconds > 0L) {
+                    Text(
+                        "حذف خودکار پیام‌های جدید: " + when (messageTtlSeconds) {
+                            60L -> "۱ دقیقه"
+                            3600L -> "۱ ساعت"
+                            86400L -> "۱ روز"
+                            604800L -> "۷ روز"
+                            else -> "$messageTtlSeconds ثانیه"
+                        },
+                        modifier = Modifier.padding(start = 9.dp, bottom = 4.dp),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { emojiVisible = !emojiVisible }) {
+                        Icon(Icons.Outlined.Mood, "ایموجی", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
                     }
-                    Spacer(Modifier.weight(1f))
+
+                    OutlinedTextField(
+                        value = messageText,
+                        onValueChange = { messageText = it },
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(22.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            disabledBorderColor = Color.Transparent,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            cursorColor = Color(0xFF8DB9DC)
+                        )
+                    )
+
                     Box {
-                        IconButton(onClick = { ttlMenuExpanded = true }) {
-                            Icon(
-                                Icons.Filled.Timer,
-                                "زمان حذف خودکار",
-                                tint = if (messageTtlSeconds > 0L) Color(0xFF6ABBEF) else MaterialTheme.colorScheme.onSurfaceVariant
+                        IconButton(onClick = { attachmentMenuExpanded = true }) {
+                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
+                        }
+                        DropdownMenu(
+                            expanded = attachmentMenuExpanded,
+                            onDismissRequest = { attachmentMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("ارسال فایل") },
+                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    attachmentPicker.launch(arrayOf("*/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("ارسال تصویر") },
+                                leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    attachmentPicker.launch(arrayOf("image/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("نظرسنجی") },
+                                leadingIcon = { Icon(Icons.Filled.Poll, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    showCreatePollDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("استیکرها") },
+                                leadingIcon = { Icon(Icons.Outlined.Stars, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    showStickerPicker = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("زمان حذف خودکار") },
+                                leadingIcon = { Icon(Icons.Filled.Timer, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    ttlMenuExpanded = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("زمان‌بندی ارسال") },
+                                leadingIcon = { Icon(Icons.Filled.Schedule, null) },
+                                enabled = messageText.isNotBlank() && !busy,
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    showScheduleDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (silentNextMessage) "غیرفعال‌کردن ارسال بی‌صدا" else "ارسال بی‌صدا") },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                enabled = messageText.isNotBlank() && !busy,
+                                onClick = {
+                                    silentNextMessage = !silentNextMessage
+                                    attachmentMenuExpanded = false
+                                }
                             )
                         }
-                        DropdownMenu(expanded = ttlMenuExpanded, onDismissRequest = { ttlMenuExpanded = false }) {
+                        DropdownMenu(
+                            expanded = ttlMenuExpanded,
+                            onDismissRequest = { ttlMenuExpanded = false }
+                        ) {
                             listOf(
                                 0L to "بدون زمان",
                                 60L to "۱ دقیقه",
@@ -881,45 +993,12 @@ fun MessengerChatScreen(
                             }
                         }
                     }
-                }
-                if (messageTtlSeconds > 0L) {
-                    Text(
-                        "حذف خودکار پیام‌های جدید: " + when (messageTtlSeconds) {
-                            60L -> "۱ دقیقه"
-                            3600L -> "۱ ساعت"
-                            86400L -> "۱ روز"
-                            604800L -> "۷ روز"
-                            else -> "$messageTtlSeconds ثانیه"
-                        },
-                        modifier = Modifier.padding(start = 9.dp, bottom = 4.dp),
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
-                    IconButton(onClick = { showStickerPicker = true }) { Icon(Icons.Filled.Stars, "استیکر", tint = Color(0xFF6ABBEF)) }
-                    IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.AttachFile, "پیوست") }
-                    IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Filled.Image, "تصویر") }
-                    OutlinedTextField(
-                        messageText,
-                        { messageText = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("پیام...", fontSize = 14.sp) },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    if (messageText.isNotBlank()) {
-                        IconButton(onClick = { silentNextMessage = !silentNextMessage }, enabled = !busy) {
-                            Icon(Icons.Filled.NotificationsOff, "ارسال بی‌صدا", tint = if (silentNextMessage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { showScheduleDialog = true }, enabled = !busy) {
-                            Icon(Icons.Filled.Schedule, "زمان‌بندی ارسال", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        IconButton(
-                            enabled = !busy,
-                            onClick = {
-                                val text = messageText
+
+                    IconButton(
+                        enabled = !busy,
+                        onClick = {
+                            if (messageText.isNotBlank()) {
+                                val text = messageText.trim()
                                 val pending = PendingOutgoingMessage(
                                     clientMessageId = UUID.randomUUID().toString(),
                                     conversationId = item.conversation.id,
@@ -930,6 +1009,7 @@ fun MessengerChatScreen(
                                     silent = silentNextMessage,
                                     topicId = activeTopicId
                                 )
+                                activeSendingMessages = activeSendingMessages + pending
                                 messageText = ""
                                 silentNextMessage = false
                                 busy = true
@@ -946,11 +1026,15 @@ fun MessengerChatScreen(
                                             topicId = pending.topicId
                                         )
                                     }
+                                    activeSendingMessages = activeSendingMessages.filterNot {
+                                        it.clientMessageId == pending.clientMessageId
+                                    }
                                     if (sent.isFailure) {
                                         outbox.enqueue(pending)
+                                        pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
+                                        pendingOutboxCount = pendingOutboxMessages.size
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
-                                        pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
                                         onError("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
                                     } else {
                                         replyTo = null
@@ -960,36 +1044,60 @@ fun MessengerChatScreen(
                                     }
                                     busy = false
                                 }
-                            }
-                        ) { Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = Color(0xFF6ABBEF)) }
-                    } else {
-                        IconButton(onClick = {
-                            if (!recording) {
-                                if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                                } else {
-                                    startVoiceRecording(context, onError) { voiceRecorder = it; recording = true }
-                                }
                             } else {
-                                val file = voiceRecorder?.stop()
-                                voiceRecorder = null
-                                recording = false
-                                if (file != null) scope.launch {
-                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }, activeTopicId) }
-                                        .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                        .onSuccess { refresh(); onChanged() }
-                                    file.delete()
+                                if (!recording) {
+                                    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                        audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    } else {
+                                        startVoiceRecording(context, onError) {
+                                            voiceRecorder = it
+                                            recording = true
+                                        }
+                                    }
+                                } else {
+                                    val file = voiceRecorder?.stop()
+                                    voiceRecorder = null
+                                    recording = false
+                                    if (file != null) scope.launch {
+                                        runCatching {
+                                            repository.uploadVoiceFile(
+                                                file,
+                                                item.conversation.id,
+                                                userId,
+                                                messageTtlSeconds.takeIf { it > 0L },
+                                                activeTopicId
+                                            )
+                                        }.onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
+                                            .onSuccess { refresh(); onChanged() }
+                                        file.delete()
+                                    }
                                 }
                             }
-                        }) {
-                            Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, "ضبط پیام صوتی", tint = if (recording) MaterialTheme.colorScheme.error else Color(0xFF6ABBEF))
+                        }
+                    ) {
+                        if (messageText.isNotBlank()) {
+                            Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = Color(0xFF8DB9DC), modifier = Modifier.size(22.dp))
+                        } else {
+                            Icon(
+                                if (recording) Icons.Filled.Stop else Icons.Outlined.Mic,
+                                if (recording) "پایان ضبط" else "ضبط پیام صوتی",
+                                tint = if (recording) MaterialTheme.colorScheme.error else Color(0xFF8FA9BF),
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
+
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it; emojiVisible = false }, { emojiVisible = false })
                 }
-                if (recording) Text("در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                if (recording) {
+                    Text(
+                        "در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 10.sp
+                    )
+                }
             }
         }
     ) { padding ->
