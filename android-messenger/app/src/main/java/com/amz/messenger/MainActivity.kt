@@ -160,7 +160,7 @@ private fun MessengerRoot() {
     var profile by remember { mutableStateOf<Profile?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var mfaRequired by remember { mutableStateOf(false) }
+    
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -186,7 +186,7 @@ private fun MessengerRoot() {
                 runCatching {
                     profile = repository.getProfile(currentUserId)
                     runCatching { repository.cleanupExpiredMedia() }
-                    mfaRequired = auth.requiresMfaChallenge()
+
                 }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
             }
         } else profile = null
@@ -282,13 +282,6 @@ private fun MessengerRoot() {
                 }
             }
         )
-    } else if (mfaRequired) {
-        MfaChallengeScreen(
-            auth = auth,
-            onVerified = { mfaRequired = false },
-            onSignOut = { scope.launch { runCatching { auth.signOut() }; userId = null; mfaRequired = false } },
-            onError = { error = safeUiError(it) }
-        )
     } else {
         MessengerHome(
             userId = userId!!,
@@ -347,12 +340,12 @@ private fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "AMZ",
+                    contentDescription = "Rozhinagram",
                     modifier = Modifier.size(54.dp)
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Rozhinagram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
             Spacer(Modifier.height(22.dp))
