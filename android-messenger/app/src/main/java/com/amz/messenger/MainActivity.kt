@@ -1,6 +1,10 @@
 package com.amz.messenger
 
 import android.os.Bundle
+import android.os.Build
+import android.graphics.Color as SystemBarColor
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -51,6 +55,20 @@ object AMZThemeState {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Keep both system bars visually integrated with the Telegram-like dark surface.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = SystemBarColor.rgb(14, 22, 33)
+        window.navigationBarColor = SystemBarColor.rgb(14, 22, 33)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         setContent { AMZMessengerTheme { AppLockGate { MessengerRoot() } } }
     }
 }
