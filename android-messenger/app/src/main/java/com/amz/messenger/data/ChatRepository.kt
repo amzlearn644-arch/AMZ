@@ -1,5 +1,6 @@
 package com.amz.messenger.data
 
+import com.amz.messenger.messengerPersianDigits
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
@@ -234,7 +235,7 @@ class ChatRepository {
             val peer = members.firstOrNull { it.userId != userId }
             val profile = peer?.let { profiles[it.userId] }
             val title = when (conversation.conversationType) {
-                "direct" -> profile?.displayName ?: profile?.username?.let { "@$it" } ?: "گفتگوی خصوصی"
+                "direct" -> profile?.displayName ?: profile?.username?.let { "\u2066@$it\u2069" } ?: "گفتگوی خصوصی"
                 "channel" -> conversation.title ?: "کانال"
                 else -> conversation.title ?: "گروه"
             }
@@ -246,7 +247,7 @@ class ChatRepository {
             }
             val subtitle = when (conversation.conversationType) {
                 "channel" -> "کانال عمومی"
-                "group" -> "گروه • ${members.size} عضو"
+                "group" -> "گروه • ${messengerPersianDigits(members.size.toString())} عضو"
                 else -> "گفتگوی خصوصی"
             }
             ConversationItem(
@@ -859,8 +860,12 @@ class ChatRepository {
         val ids = messageIds.distinct()
         if (ids.isEmpty()) return emptyMap()
 
-        val delivered = getDeliveredMessageIds(ids)
-        val read = getReadMessageIds(ids)
+        val delivered = ids.chunked(400)
+            .flatMap { getDeliveredMessageIds(it) }
+            .toSet()
+        val read = ids.chunked(400)
+            .flatMap { getReadMessageIds(it) }
+            .toSet()
         return ids.associateWith { id ->
             when {
                 id in read -> MessageDeliveryStatus.READ
