@@ -385,26 +385,11 @@ fun MessengerHome(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    when (tab) {
-                                        MessengerTab.CHATS -> "Rozhinagram"
-                                        MessengerTab.CONTACTS -> "مخاطبین"
-                                        MessengerTab.CALLS -> "تماس‌ها"
-                                        MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
-                                        MessengerTab.SETTINGS -> "تنظیمات"
-                                    },
+                                    if (connectionStatus == "Rozhinagram") "Rozhinagram" else "Connecting…",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
+                                    fontSize = 18.sp,
+                                    maxLines = 1
                                 )
-                                if (tab != MessengerTab.SETTINGS && connectionStatus.isNotBlank() && connectionStatus != "Rozhinagram") {
-                                    Text(
-                                        connectionStatus,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        color = if (connectionStatus == "بدون اتصال" || connectionStatus == "فاقد اینترنت") {
-                                            MaterialTheme.colorScheme.error
-                                        } else messengerAccent
-                                    )
-                                }
                             }
                         }
                     },
