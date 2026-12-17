@@ -207,7 +207,7 @@ fun MessengerChatScreen(
         val incomingIds = latest.filter { it.senderId != userId }.map { it.id }
         val notYetAcknowledged = incomingIds.filterNot { it in deliveredAckIds }
         if (notYetAcknowledged.isNotEmpty()) {
-            runCatching { repository.markDelivered(notYetAcknowledged, userId) }
+            runCatching { repository.markDelivered(notYetAcknowledged) }
                 .onSuccess { deliveredAckIds = deliveredAckIds + notYetAcknowledged }
         }
         deliveredIds = runCatching {
