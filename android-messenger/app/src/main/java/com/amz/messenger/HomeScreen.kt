@@ -839,17 +839,17 @@ private fun MessengerSettings(
             }
             Switch(checked = AMZThemeState.dark, onCheckedChange = { onTheme() })
         }
-        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts, Color(0xFF56A6A0))
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts, Color(0xFF5288C1))
 
         MessengerSettingsSection("حریم خصوصی")
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
-        MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF9B8AC7))
-        MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock, Color(0xFF5AA6A0))
+        MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF5288C1))
+        MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock, Color(0xFF5F9CC8))
         MessengerSettingRow(Icons.Filled.Security, "تأیید دومرحله‌ای", "کد یک‌بارمصرف با برنامه احراز هویت", onMfa, Color(0xFFCC9B5B))
 
         MessengerSettingsSection("اعلان‌ها")
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications, Color(0xFF5288C1))
-        MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF6F9E8D))
+        MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
 
         MessengerSettingsSection("داده و حافظه")
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها", {}, Color(0xFFB58B65))
