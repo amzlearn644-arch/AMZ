@@ -682,6 +682,7 @@ fun MessengerChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.height(56.dp),
                 title = {
                     if (selectedMessageIds.isNotEmpty()) {
                         Text("${selectedMessageIds.size} پیام انتخاب‌شده", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -694,27 +695,30 @@ fun MessengerChatScreen(
                         val peerTyping = typingPresence != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
+                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 32)
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                 Text(when {
                                     item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
+                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن\u200E..." else "در حال نوشتن\u200E..."
                                     peerOnline && canShowPeerLastSeen -> "آنلاین"
                                     canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                     directPeerId != null -> "آخرین بازدید مخفی است"
                                     else -> item.subtitle
                                 }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    connectionStatus,
-                                    fontSize = 9.sp,
-                                    color = when (connectionStatus) {
-                                        "AMZ" -> Color(0xFF4CAF83)
-                                        "فاقد اینترنت" -> MaterialTheme.colorScheme.error
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
+                                // The connected state is intentionally silent; only show a
+                                // Persian reconnect/offline hint while the backend is unavailable.
+                                if (connectionStatus != "AMZ" && connectionStatus.isNotBlank()) {
+                                    Text(
+                                        connectionStatus,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        color = if (connectionStatus == "فاقد اینترنت") {
+                                            MaterialTheme.colorScheme.error
+                                        } else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
