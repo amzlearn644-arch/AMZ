@@ -595,35 +595,50 @@ class ChatRepository {
         conversationId: String,
         question: String,
         options: List<String>,
-        allowMultiple: Boolean
+        allowMultiple: Boolean,
+        topicId: String? = null
     ): String {
         val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
         require(question.trim().length in 3..300) { "پرسش نظرسنجی باید بین ۳ تا ۳۰۰ نویسه باشد." }
         require(cleanOptions.size in 2..10) { "نظرسنجی باید بین ۲ تا ۱۰ گزینه داشته باشد." }
         require(cleanOptions.map { it.lowercase() }.distinct().size == cleanOptions.size) { "گزینه‌های تکراری مجاز نیستند." }
         require(cleanOptions.all { it.length <= 100 }) { "هر گزینه حداکثر ۱۰۰ نویسه می‌تواند باشد." }
+        val inTopic = !topicId.isNullOrBlank()
         return client.postgrest.rpc(
-            "create_message_poll",
+            if (inTopic) "create_message_poll_in_topic" else "create_message_poll",
             buildJsonObject {
                 put("p_conversation_id", conversationId)
                 put("p_question", question.trim())
                 put("p_allow_multiple", allowMultiple)
                 put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
+                if (inTopic) put("p_topic_id", topicId!!)
             }
         ).decodeAs<String>()
     }
 
-    suspend fun createMessageQuiz(conversationId: String, question: String, options: List<String>, correctPosition: Int, explanation: String): String {
+    suspend fun createMessageQuiz(
+        conversationId: String,
+        question: String,
+        options: List<String>,
+        correctPosition: Int,
+        explanation: String,
+        topicId: String? = null
+    ): String {
         val clean = options.map { it.trim() }
         require(question.trim().length in 3..300 && clean.size in 2..10 && clean.all { it.isNotBlank() && it.length <= 100 })
         require(correctPosition in 1..clean.size)
-        return client.postgrest.rpc("create_message_quiz", buildJsonObject {
-            put("p_conversation_id", conversationId)
-            put("p_question", question.trim())
-            put("p_options", buildJsonArray { clean.forEach { add(JsonPrimitive(it)) } })
-            put("p_correct_option_position", correctPosition)
-            put("p_explanation", explanation.take(500))
-        }).decodeAs<String>()
+        val inTopic = !topicId.isNullOrBlank()
+        return client.postgrest.rpc(
+            if (inTopic) "create_message_quiz_in_topic" else "create_message_quiz",
+            buildJsonObject {
+                put("p_conversation_id", conversationId)
+                put("p_question", question.trim())
+                put("p_options", buildJsonArray { clean.forEach { add(JsonPrimitive(it)) } })
+                put("p_correct_option_position", correctPosition)
+                put("p_explanation", explanation.take(500))
+                if (inTopic) put("p_topic_id", topicId!!)
+            }
+        ).decodeAs<String>()
     }
 
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
@@ -807,7 +822,7 @@ class ChatRepository {
         }.decodeList()
     }
 
-    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null, clientMessageId: String = UUID.randomUUID().toString(), displayName: String? = null): ChatMessage {
+    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null, clientMessageId: String = UUID.randomUUID().toString(), displayName: String? = null, topicId: String? = null): ChatMessage {
         val existing = runCatching { db["messages"].select { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
@@ -839,7 +854,8 @@ class ChatRepository {
             body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
             attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
-            expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
+            expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
+            topicId = topicId
         )).decodeSingle()
     }
 
@@ -855,7 +871,7 @@ class ChatRepository {
         return output.toByteArray().takeIf { it.isNotEmpty() } ?: bytes
     }
 
-    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
+    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null, topicId: String? = null): ChatMessage {
         require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
         val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
@@ -870,7 +886,8 @@ class ChatRepository {
                 attachmentName = "voice.m4a",
                 attachmentMime = "audio/mp4",
                 attachmentSize = bytes.size.toLong(),
-                expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
+                expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
+                topicId = topicId
             )
         ).decodeSingle()
     }
