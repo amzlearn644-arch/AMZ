@@ -556,7 +556,17 @@ fun MessengerHome(
         scope.launch { stories = runCatching { repository.getStoriesFeed(userId) }.getOrDefault(stories) }
     }
 
-    if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
+    if (viewingStory != null) MessengerStoryViewer(
+        story = viewingStory!!,
+        userId = userId,
+        repo = repository,
+        onDismiss = { viewingStory = null },
+        onError = onError,
+        onDeleted = { storyId ->
+            stories = stories.filterNot { it.story.id == storyId }
+            viewingStory = null
+        }
+    )
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
     if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
@@ -1049,20 +1059,142 @@ private fun MessengerNewChannel(onDismiss: () -> Unit, onCreate: (String, String
 
 @Composable
 private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (ChatMessage) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var notes by remember { mutableStateOf<List<SavedNote>>(emptyList()) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
-    LaunchedEffect(userId) { messages = runCatching { repository.getSavedMessages(userId) }.getOrDefault(emptyList()) }
-    if (messages.isEmpty()) MessengerEmpty("پیام ذخیره‌شده‌ای نیست", "از منوی پیام‌ها آن‌ها را ذخیره کن.")
-    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-        items(messages, key = { it.id }) { msg ->
-            Row(Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Bookmark, null, tint = messengerAccent)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(msg.body, maxLines = 2)
-                    Text(messengerTime(msg.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var text by remember { mutableStateOf("") }
+    var selectedFile by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
+
+    suspend fun refreshSaved() {
+        notes = repository.getSavedNotes(userId)
+        messages = repository.getSavedMessages(userId)
+    }
+    LaunchedEffect(userId) {
+        runCatching { refreshSaved() }.onFailure { error = it.message ?: "بارگذاری پیام‌های ذخیره‌شده ناموفق بود." }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Bookmark, null, tint = messengerAccent, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider()
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (notes.isEmpty() && messages.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Filled.BookmarkBorder, null, tint = messengerAccent, modifier = Modifier.size(42.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text("هنوز چیزی ذخیره نکرده‌ای")
+                            Text("یادداشت بنویس یا عکس، ویدئو و فایل بفرست.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
-            HorizontalDivider()
+            items(notes, key = { "note-${it.id}" }) { note ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        if (note.body.isNotBlank()) Text(note.body)
+                        if (!note.signedUrl.isNullOrBlank()) {
+                            Spacer(Modifier.height(7.dp))
+                            when {
+                                note.attachmentMime?.startsWith("image/") == true ->
+                                    AMZAnimatedImage(note.signedUrl!!, note.attachmentName ?: "تصویر", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)))
+                                note.attachmentMime?.startsWith("video/") == true ->
+                                    OutlinedButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(note.signedUrl))) }
+                                            .onFailure { error = "بازکردن ویدئو ناموفق بود." }
+                                    }) { Icon(Icons.Filled.PlayArrow, null); Text(note.attachmentName ?: "پخش ویدئو") }
+                                else ->
+                                    OutlinedButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(note.signedUrl), note.attachmentMime ?: "*/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }.onFailure { error = "بازکردن فایل ناموفق بود." }
+                                    }) { Icon(Icons.Filled.AttachFile, null); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
+                            }
+                        }
+                        Text(messengerTime(note.createdAt), modifier = Modifier.align(Alignment.End).padding(top = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            items(messages, key = { "saved-${it.id}" }) { msg ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(msg.body.ifBlank { messengerPreview(msg) }, maxLines = 2)
+                        Text("پیام ذخیره‌شده از گفتگو • ${messengerTime(msg.createdAt)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+            }
+        }
+        if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+        if (selectedFile != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AttachFile, null, tint = messengerAccent)
+                Text(selectedFile?.lastPathSegment?.substringAfterLast('/') ?: "فایل انتخاب شد", modifier = Modifier.weight(1f), maxLines = 1)
+                IconButton(onClick = { selectedFile = null }) { Icon(Icons.Filled.Close, "حذف فایل انتخاب‌شده") }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            IconButton(onClick = { picker.launch("*/*") }, enabled = !busy) {
+                Icon(Icons.Filled.AttachFile, "پیوست فایل", tint = messengerAccent)
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(10000) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("پیامی برای خودت بنویس...") },
+                maxLines = 4,
+                shape = RoundedCornerShape(22.dp)
+            )
+            IconButton(
+                enabled = !busy && (text.isNotBlank() || selectedFile != null),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        runCatching { repository.createSavedNote(context, userId, text, selectedFile) }
+                            .onSuccess {
+                                text = ""
+                                selectedFile = null
+                                runCatching { refreshSaved() }.onFailure { error = "ذخیره شد، اما تازه‌سازی فهرست ناموفق بود." }
+                            }
+                            .onFailure { error = it.message ?: "ذخیره پیام ناموفق بود." }
+                        busy = false
+                    }
+                }
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Send, "ذخیره", tint = messengerAccent)
+            }
         }
     }
 }
@@ -1310,12 +1442,21 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
 }
 
 @Composable
-private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: ChatRepository, onDismiss: () -> Unit, onError: (String) -> Unit) {
+private fun MessengerStoryViewer(
+    story: StoryFeedItem,
+    userId: String,
+    repo: ChatRepository,
+    onDismiss: () -> Unit,
+    onError: (String) -> Unit,
+    onDeleted: (String) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var replyText by remember(story.story.id) { mutableStateOf("") }
     var sendingReply by remember { mutableStateOf(false) }
     var storyReplies by remember(story.story.id) { mutableStateOf<List<StoryReply>>(emptyList()) }
+    var showDeleteConfirm by remember(story.story.id) { mutableStateOf(false) }
+    var deleting by remember(story.story.id) { mutableStateOf(false) }
     LaunchedEffect(story.story.id) {
         if (story.owner.id != userId) repo.viewStory(story.story.id, userId)
         else storyReplies = runCatching { repo.getStoryReplies(story.story.id) }.getOrDefault(emptyList())
@@ -1361,8 +1502,38 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
                 Text("استوری پس از ۲۴ ساعت منقضی می‌شود.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (story.owner.id == userId) {
+                    TextButton(enabled = !deleting, onClick = { showDeleteConfirm = true }) {
+                        Icon(Icons.Filled.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
+                        Text("حذف استوری", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("بستن") }
+            }
+        }
     )
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) showDeleteConfirm = false },
+            title = { Text("حذف استوری؟") },
+            text = { Text("این استوری برای همه حذف می‌شود و دیگر قابل مشاهده نخواهد بود.") },
+            confirmButton = {
+                TextButton(enabled = !deleting, onClick = {
+                    deleting = true
+                    scope.launch {
+                        runCatching { repo.deleteStory(story.story.id, userId) }
+                            .onSuccess { onDeleted(story.story.id) }
+                            .onFailure { onError(it.message ?: "حذف استوری ناموفق بود.") }
+                        deleting = false
+                        showDeleteConfirm = false
+                    }
+                }) { Text(if (deleting) "در حال حذف..." else "حذف") }
+            },
+            dismissButton = { TextButton(enabled = !deleting, onClick = { showDeleteConfirm = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 @Composable
