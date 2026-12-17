@@ -500,7 +500,7 @@ private fun loginColors() = OutlinedTextFieldDefaults.colors(
  * Known Persian validation/status messages remain readable; all other failures
  * are reduced to a short actionable Persian message. Full details stay in Logcat.
  */
-private fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد. لطفاً دوباره تلاش کنید."): String {
+fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد. لطفاً دوباره تلاش کنید."): String {
     val value = raw?.trim().orEmpty()
     if (value.isBlank()) return fallback
     val containsPersian = value.any { it in '\u0600'..'\u06FF' }
