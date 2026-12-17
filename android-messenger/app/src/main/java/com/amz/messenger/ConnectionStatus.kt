@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +15,13 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.realtime
 import com.amz.messenger.data.SupabaseProvider
-import kotlinx.coroutines.delay
 
 /**
- * Shows a short connection hint without leaving a permanent "connecting" label
- * when REST works but the optional Realtime websocket is unavailable.
+ * Reports the real Android network state and Supabase Realtime WebSocket state.
+ *
+ * No timer is used to hide a failed connection: CONNECTED is shown only when
+ * Supabase reports an established WebSocket; CONNECTING only while it is
+ * actually connecting. A disconnected socket is not misreported as online.
  */
 @Composable
 fun rememberAmzConnectionStatus(): String {
@@ -32,8 +33,6 @@ fun rememberAmzConnectionStatus(): String {
     var networkValidated by remember(connectivity) {
         mutableStateOf(hasValidatedInternet(connectivity))
     }
-    var connectedBefore by remember { mutableStateOf(false) }
-    var visibleStatus by remember { mutableStateOf("در حال اتصال…") }
 
     DisposableEffect(connectivity) {
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -42,7 +41,8 @@ fun rememberAmzConnectionStatus(): String {
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                networkValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                networkValidated =
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             }
 
@@ -57,38 +57,12 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
-    // The initial hint has a fixed deadline. Realtime status emissions must not
-    // restart this timer and keep the label visible indefinitely.
-    LaunchedEffect(networkValidated) {
-        if (!networkValidated) {
-            visibleStatus = "بدون اتصال"
-        } else {
-            visibleStatus = "در حال اتصال…"
-            delay(5_000)
-            if (networkValidated && realtimeStatus != Realtime.Status.CONNECTED) {
-                visibleStatus = ""
-            }
-        }
+    return when {
+        !networkValidated -> "بدون اتصال"
+        realtimeStatus == Realtime.Status.CONNECTING -> "در حال اتصال…"
+        realtimeStatus == Realtime.Status.CONNECTED -> "متصل"
+        else -> "اتصال Realtime برقرار نیست"
     }
-
-    LaunchedEffect(realtimeStatus, networkValidated) {
-        when {
-            !networkValidated -> visibleStatus = "بدون اتصال"
-            realtimeStatus == Realtime.Status.CONNECTED -> {
-                connectedBefore = true
-                visibleStatus = ""
-            }
-            connectedBefore -> {
-                visibleStatus = "در حال به‌روزرسانی…"
-                delay(3_000)
-                if (networkValidated && realtimeStatus != Realtime.Status.CONNECTED) {
-                    visibleStatus = ""
-                }
-            }
-        }
-    }
-
-    return visibleStatus
 }
 
 private fun hasValidatedInternet(connectivity: ConnectivityManager): Boolean {
