@@ -42,7 +42,8 @@ fun MessengerFullScreenPage(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
+                        .padding(18.dp),
                     content = content
                 )
             }
