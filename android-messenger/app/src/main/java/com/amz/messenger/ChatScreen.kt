@@ -1809,7 +1809,8 @@ private fun MessengerMessageBubble(
     }
     Column(
         Modifier.fillMaxWidth(),
-        horizontalAlignment = if (mine) Alignment.Start else Alignment.End
+        // Logical end keeps my bubbles on the right in both RTL and LTR locales.
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
     ) {
         Surface(
             modifier = Modifier
