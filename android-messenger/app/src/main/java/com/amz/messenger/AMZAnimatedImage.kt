@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.CachePolicy
 
 @Composable
 fun AMZAnimatedImage(
@@ -26,12 +27,16 @@ fun AMZAnimatedImage(
         val parsed = raw?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val stableKey = when {
             raw == null -> null
-            parsed?.host?.endsWith("supabase.co") == true -> parsed.path?.takeIf(String::isNotBlank) ?: raw
-            else -> raw
+            parsed?.host?.endsWith("supabase.co") == true ->
+                parsed.path?.takeIf(String::isNotBlank)?.let { "${parsed.host}$it" } ?: raw.substringBefore("?")
+            else -> raw.substringBefore("#")
         }
         ImageRequest.Builder(context)
             .data(model)
-            .crossfade(180)
+            .crossfade(120)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .networkCachePolicy(CachePolicy.ENABLED)
             .apply {
                 if (stableKey != null) {
                     memoryCacheKey(stableKey)
