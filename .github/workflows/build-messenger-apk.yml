@@ -57,7 +57,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish APK release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/amz-messenger-v0.6.2-security-ui'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rozhinagram-build-${{ github.run_number }}
