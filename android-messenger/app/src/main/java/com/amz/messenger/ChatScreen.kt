@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -429,21 +430,39 @@ fun MessengerChatScreen(
         // Coalesce event bursts. Message events refresh the open chat and list;
         // receipt events refresh only this chat to avoid repeated full-list reloads.
         val messageJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            events.debounce(300).collect {
-                runCatching { refresh(); onChanged() }
-                    .onFailure { Log.w("AMZ-Realtime", "Message event refresh failed", it) }
+            try {
+                events.debounce(300).collect {
+                    runCatching { refresh(); onChanged() }
+                        .onFailure { Log.w("AMZ-Realtime", "Message event refresh failed", it) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Realtime", "Message event stream stopped safely", error)
             }
         }
         val readReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            readReceiptEvents.debounce(400).collect {
-                runCatching { refresh() }
-                    .onFailure { Log.w("AMZ-Realtime", "Read receipt refresh failed", it) }
+            try {
+                readReceiptEvents.debounce(400).collect {
+                    runCatching { refresh() }
+                        .onFailure { Log.w("AMZ-Realtime", "Read receipt refresh failed", it) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Realtime", "Read receipt stream stopped safely", error)
             }
         }
         val deliveryReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            deliveryReceiptEvents.debounce(400).collect {
-                runCatching { refresh() }
-                    .onFailure { Log.w("AMZ-Realtime", "Delivery receipt refresh failed", it) }
+            try {
+                deliveryReceiptEvents.debounce(400).collect {
+                    runCatching { refresh() }
+                        .onFailure { Log.w("AMZ-Realtime", "Delivery receipt refresh failed", it) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Realtime", "Delivery receipt stream stopped safely", error)
             }
         }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
