@@ -339,7 +339,11 @@ fun MessengerChatScreen(
                 presenceByUser = activeDevices + joins.associateBy { it.deviceId.ifBlank { it.userId } }
             }
         }
-        val mayShareTyping = profile?.typingVisibility == "everyone" || (profile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
+        val directChat = item.conversation.conversationType == "direct"
+        val mayShareTyping = profile?.typingVisibility == "everyone" ||
+            (profile?.typingVisibility == "contacts" && directChat)
+        val mayShareLastSeen = profile?.lastSeenVisibility == "everyone" ||
+            (profile?.lastSeenVisibility == "contacts" && directChat)
         try {
             val accessToken = auth.accessToken()
             if (accessToken.isNullOrBlank()) {
@@ -350,19 +354,30 @@ fun MessengerChatScreen(
             runCatching { channel.subscribe(blockUntilSubscribed = true) }
                 .onFailure { Log.e("AMZ-Realtime", "Chat channel subscription failed; polling fallback stays active", it) }
             val chatDeviceId = UUID.randomUUID().toString()
-            channel.track(ChatPresence(
-                userId = userId,
-                displayName = profile?.displayName ?: "کاربر",
-                typing = false,
-                deviceId = chatDeviceId
-            ))
-            updateTypingPresence = { typing ->
+            if (mayShareLastSeen) {
                 channel.track(ChatPresence(
                     userId = userId,
                     displayName = profile?.displayName ?: "کاربر",
-                    typing = typing && mayShareTyping,
+                    typing = false,
                     deviceId = chatDeviceId
                 ))
+            }
+            updateTypingPresence = { typing ->
+                when {
+                    typing && mayShareTyping -> channel.track(ChatPresence(
+                        userId = userId,
+                        displayName = profile?.displayName ?: "کاربر",
+                        typing = true,
+                        deviceId = chatDeviceId
+                    ))
+                    mayShareLastSeen -> channel.track(ChatPresence(
+                        userId = userId,
+                        displayName = profile?.displayName ?: "کاربر",
+                        typing = false,
+                        deviceId = chatDeviceId
+                    ))
+                    else -> runCatching { channel.untrack() }
+                }
             }
             while (isActive) { delay(4_000); refresh() }
         } finally {
