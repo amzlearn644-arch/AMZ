@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -263,6 +265,19 @@ fun MessengerChatScreen(
                 (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
             )
             autoScrollToLatest = false
+        }
+    }
+
+    val chatDensity = androidx.compose.ui.platform.LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(chatDensity)
+    LaunchedEffect(imeBottom, displayedMessages.size) {
+        if (imeBottom > 0 && displayedMessages.isNotEmpty() && initialMessageId == null) {
+            delay(120)
+            val dateSeparators = displayedMessages.indices.count { index ->
+                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
+            }
+            val topicHeader = if (activeTopicName != null) 1 else 0
+            listState.animateScrollToItem((displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0))
         }
     }
 
@@ -1546,7 +1561,8 @@ private fun MessengerMessageBubble(
     ) {
         Surface(
             modifier = Modifier
-                .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
+                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
+                .animateContentSize()
                 .widthIn(max = maxBubbleWidth)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = bubbleShape,
