@@ -235,7 +235,7 @@ fun MessengerChatScreen(
     }
 
     suspend fun refresh() = refreshMutex.withLock {
-        val latest = runCatching { repository.getMessages(item.conversation.id, userId, pageSize = 100) }
+        var latest = runCatching { repository.getMessages(item.conversation.id, userId, pageSize = 100) }
             .getOrElse {
                 Log.w("AMZ-Chat", "Message refresh failed; showing cached conversation", it)
                 val cached = runCatching {
@@ -246,6 +246,24 @@ fun MessengerChatScreen(
                 if (cached.isNotEmpty()) messages = cached
                 return@withLock
             }
+
+        // A transient empty REST response must never wipe an already visible chat.
+        // Confirm an empty snapshot with a second independent read before clearing
+        // the conversation. If the confirmation request fails, keep the current UI.
+        if (latest.isEmpty() && messages.isNotEmpty()) {
+            delay(450)
+            val confirmation = runCatching {
+                repository.getMessages(item.conversation.id, userId, pageSize = 100)
+            }.getOrNull() ?: run {
+                Log.w("AMZ-Chat", "Ignoring unconfirmed empty message snapshot")
+                return@withLock
+            }
+            if (confirmation.isEmpty()) {
+                latest = emptyList()
+            } else {
+                latest = confirmation
+            }
+        }
 
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
