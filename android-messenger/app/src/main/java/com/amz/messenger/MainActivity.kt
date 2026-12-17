@@ -158,6 +158,7 @@ private fun MessengerRoot() {
     var userId by remember { mutableStateOf<String?>(null) }
     var sessionReady by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<Profile?>(null) }
+    var profileReady by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -174,6 +175,7 @@ private fun MessengerRoot() {
 
     LaunchedEffect(userId) {
         val currentUserId = userId
+        profileReady = false
         if (currentUserId != null) {
             PushRegistration.initialize(appContext)
             val allowed = PushRegistration.registerCurrentDevice(appContext)
@@ -184,10 +186,11 @@ private fun MessengerRoot() {
             } else {
                 runCatching {
                     profile = repository.getProfile(currentUserId)
+                    profileReady = true
                     runCatching { repository.cleanupExpiredMedia() }
                 }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
             }
-        } else profile = null
+        } else { profile = null; profileReady = false }
     }
 
     LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
@@ -270,13 +273,39 @@ private fun MessengerRoot() {
                     busy = false
                 }
             },
-            onRegister = { username, display, password ->
+            onRegister = { username, display, phoneNumber, password ->
                 busy = true
                 scope.launch {
-                    runCatching { auth.register(username, display, password) }
+                    runCatching { auth.register(username, display, phoneNumber, password) }
                         .onSuccess { userId = auth.currentUserId(); error = null }
                         .onFailure { error = safeUiError(it.message, "ثبت‌نام انجام نشد. لطفاً دوباره تلاش کنید.") }
                     busy = false
+                }
+            }
+        )
+    } else if (!profileReady) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (profile?.phoneNumber.isNullOrBlank()) {
+        PhoneNumberSetupScreen(
+            busy = busy,
+            error = error,
+            onSubmit = { phoneNumber ->
+                busy = true
+                scope.launch {
+                    runCatching {
+                        auth.setPhoneNumber(phoneNumber)
+                        repository.getProfile(userId!!)
+                    }.onSuccess { profile = it; error = null }
+                        .onFailure { error = safeUiError(it.message, "ثبت شماره تلفن ناموفق بود.") }
+                    busy = false
+                }
+            },
+            onSignOut = {
+                scope.launch {
+                    runCatching { auth.signOut() }
+                    userId = null
                 }
             }
         )
