@@ -39,6 +39,10 @@ import java.net.URL
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.minutes
 
+private fun persianDigits(value: String): String = value.map { ch ->
+    if (ch in '0'..'9') ('۰'.code + (ch.code - '0'.code)).toChar() else ch
+}.joinToString("")
+
 class ChatRepository {
     private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val client = SupabaseProvider.client
@@ -351,7 +355,7 @@ class ChatRepository {
             }
             val subtitle = when (conversation.conversationType) {
                 "channel" -> "کانال عمومی"
-                "group" -> "گروه • ${messengerPersianDigits(members.size.toString())} عضو"
+                "group" -> "گروه • ${persianDigits(members.size.toString())} عضو"
                 else -> "گفتگوی خصوصی"
             }
             ConversationItem(
