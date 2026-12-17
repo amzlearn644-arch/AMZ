@@ -50,6 +50,9 @@ import kotlinx.coroutines.CoroutineStart
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -223,11 +226,13 @@ private fun MessengerRoot() {
                 }
             }
             try {
-                runCatching { channel.subscribe(blockUntilSubscribed = true) }
-                    .onFailure {
-                        GlobalRealtimeStatus.connected = false
-                        Log.e("AMZ-Realtime", "Global presence subscription failed; REST presence timestamp fallback remains active", it)
-                    }
+                val globalSubscribe = withTimeoutOrNull(5_000) {
+                    runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                }
+                GlobalRealtimeStatus.connected = globalSubscribe?.isSuccess == true
+                if (globalSubscribe == null || globalSubscribe.isFailure) {
+                    Log.w("AMZ-Realtime", "Global realtime did not connect in time; REST presence fallback remains active")
+                }
                 if (mayShareGlobally) runCatching { channel.track(presence) }
                     .onFailure { Log.e("AMZ-Realtime", "Global presence track failed", it) }
                 while (isActive) {
@@ -244,10 +249,12 @@ private fun MessengerRoot() {
                 }
             } finally {
                 GlobalRealtimeStatus.connected = false
-                if (mayShareGlobally) runCatching { channel.untrack() }
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
-                channel.unsubscribe()
+                withContext(NonCancellable) {
+                    if (mayShareGlobally) withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                    withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
+                }
                 GlobalPresenceStore.clear()
             }
         }
