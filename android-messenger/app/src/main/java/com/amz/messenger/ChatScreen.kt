@@ -836,25 +836,42 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                         } else null
                         val peerTyping = typingPresence != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
-                        Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 40)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                androidx.compose.material3.Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-                                Text(when {
-                                    connectionStatus == "بدون اتصال" -> "بدون اتصال"
-                                    item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن\\u200E..." else "در حال نوشتن\\u200E..."
-                                    peerOnline && canShowPeerLastSeen -> "آنلاین"
-                                    canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
-                                    directPeerId != null -> "آخرین بازدید مخفی است"
-                                    else -> item.subtitle
-                                }, fontSize = 10.sp, color = when {
-                                    connectionStatus == "بدون اتصال" -> MaterialTheme.colorScheme.error
-                                    peerTyping -> Color(0xFF4CAF83)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                })
-
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .clickable(enabled = directPeerId != null) { showPeerProfile = true },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MessengerAvatar(if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null, item.title, 42)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                androidx.compose.material3.Text(
+                                    item.title,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    when {
+                                        connectionStatus == "بدون اتصال" || connectionStatus == "فاقد اینترنت" -> connectionStatus
+                                        item.conversation.conversationType == "channel" -> "کانال عمومی"
+                                        peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
+                                        peerOnline && canShowPeerLastSeen -> "آنلاین"
+                                        canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
+                                        directPeerId != null -> "آخرین بازدید مخفی است"
+                                        else -> item.subtitle
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = when {
+                                        connectionStatus == "بدون اتصال" || connectionStatus == "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        peerTyping -> Color(0xFF4CAF83)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
                         }
                     }
