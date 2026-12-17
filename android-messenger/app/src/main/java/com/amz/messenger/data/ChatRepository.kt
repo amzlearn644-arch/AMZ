@@ -34,12 +34,14 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.minutes
 
 class ChatRepository {
+    private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
@@ -107,10 +109,18 @@ class ChatRepository {
             stored.startsWith("http://") || stored.startsWith("https://") -> return profile.copy(avatarUrl = null)
             else -> stored
         }
+        val now = System.currentTimeMillis()
+        signedAvatarCache[path]?.takeIf { it.first > now }?.let { (_, cachedUrl) ->
+            return profile.copy(avatarUrl = cachedUrl)
+        }
         val signed = runCatching {
             client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
         }.onFailure { Log.w("AMZ-Storage", "Avatar signing failed for an authorized profile", it) }
             .getOrNull()
+        if (signed != null) {
+            // Cache for four minutes; leave a safety margin before the 5-minute URL expires.
+            signedAvatarCache[path] = (now + 4 * 60_000L) to signed
+        }
         return profile.copy(avatarUrl = signed)
     }
 
