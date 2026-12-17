@@ -6,8 +6,8 @@
     <!-- Keep all foreground artwork inside the adaptive-icon safe zone. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M29,29h50c5,0 9,4 9,9v24c0,5 -4,9 -9,9H50L37,82V71h-8c-5,0 -9,-4 -9,-9V38c0,-5 4,-9 9,-9z"/>
+        android:pathData="M36,36h36c4,0 7,3 7,7v17c0,4 -3,7 -7,7H51L45,74V67h-9c-4,0 -7,-3 -7,-7V43c0,-4 3,-7 7,-7z"/>
     <path
         android:fillColor="#247CB5"
-        android:pathData="M32,43h44v5H32zM32,55h31v5H32z"/>
+        android:pathData="M39,45h30v4H39zM39,54h22v4H39z"/>
 </vector>
