@@ -206,11 +206,27 @@ class ChatRepository {
         }.decodeList<Profile>().associateBy { it.id }
 
         // A bounded shared message window supplies last-message previews and unread badges.
+        val deletedForMe = runCatching {
+            db["message_deletions"].select {
+                filter { eq("user_id", userId) }
+                limit(2000)
+            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        }.getOrDefault(emptySet())
+
         val recentMessages = db["messages"].select {
             filter { isIn("conversation_id", validIds) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(3000)
-        }.decodeList<ChatMessage>().groupBy { it.conversationId }
+        }.decodeList<ChatMessage>()
+            .filterNot { it.id in deletedForMe }
+            .groupBy { it.conversationId }
+
+        val latestOwnMessageIds = recentMessages.values.mapNotNull { rows ->
+            rows.firstOrNull()?.takeIf { it.senderId == userId }?.id
+        }
+        val messageStatuses = runCatching {
+            getMessageStatuses(latestOwnMessageIds)
+        }.getOrDefault(emptyMap())
 
         val items = memberships.mapNotNull { member ->
             val conversation = conversations[member.conversationId] ?: return@mapNotNull null
@@ -242,6 +258,8 @@ class ChatRepository {
                         (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
                 }?.avatarUrl,
                 lastMessage = lastMessage,
+                lastMessageStatus = lastMessage?.let { messageStatuses[it.id] }
+                    ?: MessageDeliveryStatus.SENT,
                 unreadCount = unread,
                 archived = member.isArchived,
                 muted = member.isMuted,
@@ -829,6 +847,27 @@ class ChatRepository {
             limit(500)
         }.decodeList<MessageDeliveryReceiptRow>()
         return rows.map { it.messageId }.toSet()
+    }
+
+    /**
+     * Single canonical source used by both the conversation list and the open chat.
+     * READ implies DELIVERED; a message without either receipt is SENT.
+     */
+    suspend fun getMessageStatuses(
+        messageIds: List<String>
+    ): Map<String, MessageDeliveryStatus> {
+        val ids = messageIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+
+        val delivered = getDeliveredMessageIds(ids)
+        val read = getReadMessageIds(ids)
+        return ids.associateWith { id ->
+            when {
+                id in read -> MessageDeliveryStatus.READ
+                id in delivered -> MessageDeliveryStatus.DELIVERED
+                else -> MessageDeliveryStatus.SENT
+            }
+        }
     }
 
     suspend fun getReadMessageIds(messageIds: List<String>): Set<String> {
