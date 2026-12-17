@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: amz-messenger-${{ github.ref }}
+  group: rozhinagram-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Rozhinagram-Android
-          path: android-messenger/app/build/outputs/apk/debug/AMZ.apk
+          path: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish APK release
@@ -63,6 +63,6 @@ jobs:
           tag_name: rozhinagram-build-${{ github.run_number }}
           name: Rozhinagram build ${{ github.run_number }}
           generate_release_notes: true
-          files: android-messenger/app/build/outputs/apk/debug/AMZ.apk
+          files: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
