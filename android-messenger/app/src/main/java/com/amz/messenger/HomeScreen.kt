@@ -97,6 +97,11 @@ fun MessengerHome(
             loading = true
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
+                MessageStatusStore.update(
+                    refreshed.mapNotNull { row ->
+                        row.lastMessage?.let { message -> message.id to row.lastMessageStatus }
+                    }.toMap()
+                )
                 conversations = refreshed
                 customFolders = repository.getCustomFolders(userId)
                 selected = selected?.let { current ->
