@@ -22,11 +22,6 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
                 applicationContext, uri, conversation, user, ttl, id, name, topicId
             ) { uploadedBytes, totalBytes ->
                 store.updateProgress(id, uploadedBytes, totalBytes)
-                setProgress(androidx.work.workDataOf(
-                    "progress" to if (totalBytes > 0L) ((uploadedBytes * 100L) / totalBytes).toInt() else 0,
-                    "uploaded_bytes" to uploadedBytes,
-                    "total_bytes" to totalBytes
-                ))
             }
             store.update(id, "completed", 100)
             Result.success()
