@@ -643,7 +643,7 @@ fun MessengerChatScreen(
             canManage = item.myRole == "owner" || item.myRole == "admin",
             onSelect = { topic -> activeTopicId = topic?.id; activeTopicName = topic?.name; showTopicsDialog = false },
             onDismiss = { showTopicsDialog = false },
-            reportChatMessage = reportChatMessage
+            onError = reportChatMessage
         )
     }
     if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, reportChatMessage)
@@ -733,7 +733,7 @@ fun MessengerChatScreen(
                 scope.launch { refresh() }
                 reportChatMessage("پیام فوروارد شد.")
             },
-            reportChatMessage = reportChatMessage
+            onError = reportChatMessage
         )
     }
 
