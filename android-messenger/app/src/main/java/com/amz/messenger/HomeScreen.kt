@@ -767,7 +767,6 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                 }
             }
         }
-        }
     }
 }
 
