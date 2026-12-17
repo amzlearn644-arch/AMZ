@@ -11,8 +11,18 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.storage.UploadStatus
+import io.github.jan.supabase.storage.resumable.ResumableUpload
+import io.ktor.http.ContentType
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.discard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -822,7 +832,17 @@ class ChatRepository {
         }.decodeList()
     }
 
-    suspend fun uploadAttachment(context: Context, uri: Uri, conversationId: String, userId: String, ttlSeconds: Long? = null, clientMessageId: String = UUID.randomUUID().toString(), displayName: String? = null, topicId: String? = null): ChatMessage {
+    suspend fun uploadAttachment(
+        context: Context,
+        uri: Uri,
+        conversationId: String,
+        userId: String,
+        ttlSeconds: Long? = null,
+        clientMessageId: String = UUID.randomUUID().toString(),
+        displayName: String? = null,
+        topicId: String? = null,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): ChatMessage {
         val existing = runCatching { db["messages"].select { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
@@ -847,7 +867,13 @@ class ChatRepository {
         }
         val ext = if (mime.startsWith("image/") && mime != "image/gif") "jpg" else name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/$clientMessageId.$ext"
-        client.storage.from("amz-chat-files").upload(path, bytes)
+        uploadAttachmentResumable(
+            clientMessageId = clientMessageId,
+            storagePath = path,
+            bytes = bytes,
+            contentType = uploadMime,
+            onProgress = onProgress
+        )
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
@@ -857,6 +883,54 @@ class ChatRepository {
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
             topicId = topicId
         )).decodeSingle()
+    }
+
+    private suspend fun uploadAttachmentResumable(
+        clientMessageId: String,
+        storagePath: String,
+        bytes: ByteArray,
+        contentType: String,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit
+    ) {
+        require(bytes.isNotEmpty()) { "فایل خالی است." }
+        val bucket = client.storage.from("amz-chat-files")
+        val source = "amz-attachment-$clientMessageId"
+        val upload: ResumableUpload = bucket.resumable.createOrContinueUpload(
+            channel = { offset ->
+                ByteReadChannel(bytes).also { channel -> channel.discard(offset) }
+            },
+            source = source,
+            size = bytes.size.toLong(),
+            path = storagePath
+        ) {
+            this.contentType = ContentType.parse(contentType)
+        }
+
+        ActiveAttachmentUploads.register(clientMessageId, upload)
+        try {
+            coroutineScope {
+                val progressJob = upload.stateFlow.onEach { state ->
+                    val progress = state.status as? UploadStatus.Progress
+                    if (progress != null) {
+                        onProgress(progress.totalBytesSend, progress.contentLength)
+                    } else if (state.isDone) {
+                        onProgress(bytes.size.toLong(), bytes.size.toLong())
+                    }
+                }.launchIn(this)
+
+                try {
+                    upload.startOrResumeUploading()
+                    upload.stateFlow.first { it.isDone }
+                } catch (cancelled: CancellationException) {
+                    runCatching { upload.pause() }
+                    throw cancelled
+                } finally {
+                    progressJob.cancel()
+                }
+            }
+        } finally {
+            ActiveAttachmentUploads.unregister(clientMessageId, upload)
+        }
     }
 
     private fun compressImage(bytes: ByteArray): ByteArray {
