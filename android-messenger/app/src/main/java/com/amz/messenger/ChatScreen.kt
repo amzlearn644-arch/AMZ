@@ -198,7 +198,7 @@ fun MessengerChatScreen(
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) startVoiceRecording(context, reportChatMessage, { voiceRecorder = it; recording = true })
-        else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
+        else reportChatMessage("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
     suspend fun refresh() = refreshMutex.withLock {
@@ -281,8 +281,8 @@ fun MessengerChatScreen(
             }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
             runCatching {
                 AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
-            }.onSuccess { onError("فایل به صف ارسال پس‌زمینه اضافه شد.") }
-                .onFailure { onError(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
+            }.onSuccess { reportChatMessage("فایل به صف ارسال پس‌زمینه اضافه شد.") }
+                .onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
         }
     }
 
@@ -425,7 +425,7 @@ fun MessengerChatScreen(
             onSave = { updated ->
                 scope.launch {
                     runCatching { repository.editMessage(updated.id, updated.body) }
-                        .onFailure { onError(it.message ?: "ویرایش پیام انجام نشد.") }
+                        .onFailure { reportChatMessage(it.message ?: "ویرایش پیام انجام نشد.") }
                     refresh()
                     editingMessage = null
                 }
@@ -459,14 +459,14 @@ fun MessengerChatScreen(
             onSave = {
                 scope.launch {
                     runCatching { repository.saveMessage(userId, it.id) }
-                        .onFailure { e -> onError(e.message ?: "ذخیره پیام ناموفق بود.") }
+                        .onFailure { e -> reportChatMessage(e.message ?: "ذخیره پیام ناموفق بود.") }
                 }
                 selectedMessage = null
             },
             onDeleteMe = {
                 scope.launch {
                     runCatching { repository.deleteMessageForMe(it.id) }
-                        .onFailure { e -> onError(e.message ?: "حذف پیام ناموفق بود.") }
+                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
                     refresh()
                 }
                 selectedMessage = null
@@ -474,7 +474,7 @@ fun MessengerChatScreen(
             onDeleteAll = {
                 scope.launch {
                     runCatching { repository.deleteMessageForEveryone(it.id) }
-                        .onFailure { e -> onError(e.message ?: "حذف پیام ناموفق بود.") }
+                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
                     refresh()
                 }
                 selectedMessage = null
@@ -482,7 +482,7 @@ fun MessengerChatScreen(
             onPin = {
                 scope.launch {
                     runCatching { repository.pinMessage(it.id, !it.isPinned) }
-                        .onFailure { e -> onError(e.message ?: "سنجاق پیام ناموفق بود.") }
+                        .onFailure { e -> reportChatMessage(e.message ?: "سنجاق پیام ناموفق بود.") }
                     refresh()
                 }
                 selectedMessage = null
@@ -490,7 +490,7 @@ fun MessengerChatScreen(
             onReact = { emoji ->
                 scope.launch {
                     runCatching { repository.toggleReaction(actionTarget.id, userId, emoji) }
-                        .onFailure { e -> onError(e.message ?: "ثبت واکنش ناموفق بود.") }
+                        .onFailure { e -> reportChatMessage(e.message ?: "ثبت واکنش ناموفق بود.") }
                     val updated = runCatching { repository.getReactions(actionTarget.id, userId) }.getOrDefault(emptyList())
                     reactions = reactions + (actionTarget.id to updated)
                 }
@@ -499,7 +499,7 @@ fun MessengerChatScreen(
             onReport = {
                 scope.launch { runCatching { repository.reportUser(userId, it.senderId, it.id, "گزارش پیام") } }
                 selectedMessage = null
-                onError("گزارش پیام ثبت شد.")
+                reportChatMessage("گزارش پیام ثبت شد.")
             }
         )
     }
@@ -525,7 +525,7 @@ fun MessengerChatScreen(
                 TextButton(onClick = {
                     val minutes = scheduleDelayMinutes.toLongOrNull()
                     if (minutes == null || minutes !in 1..43200) {
-                        onError("زمان باید بین ۱ دقیقه تا ۳۰ روز باشد.")
+                        reportChatMessage("زمان باید بین ۱ دقیقه تا ۳۰ روز باشد.")
                     } else {
                         val scheduledAt = Instant.now().plusSeconds(minutes * 60).toString()
                         val body = messageText
@@ -544,8 +544,8 @@ fun MessengerChatScreen(
                                 replyTo = null
                                 draftPreferences.edit().remove(draftKey).apply()
                                 showScheduleDialog = false
-                                onError("پیام برای ${minutes} دقیقهٔ دیگر زمان‌بندی شد.")
-                            }.onFailure { onError(it.message ?: "زمان‌بندی پیام انجام نشد.") }
+                                reportChatMessage("پیام برای ${minutes} دقیقهٔ دیگر زمان‌بندی شد.")
+                            }.onFailure { reportChatMessage(it.message ?: "زمان‌بندی پیام انجام نشد.") }
                             busy = false
                         }
                     }
@@ -563,9 +563,9 @@ fun MessengerChatScreen(
                                     replyTo = null
                                     draftPreferences.edit().remove(draftKey).apply()
                                     showScheduleDialog = false
-                                    onError("پیام هنگام آنلاین‌شدن مخاطب ارسال می‌شود.")
+                                    reportChatMessage("پیام هنگام آنلاین‌شدن مخاطب ارسال می‌شود.")
                                 }
-                                .onFailure { onError(it.message ?: "ثبت ارسال هنگام آنلاین‌شدن ناموفق بود.") }
+                                .onFailure { reportChatMessage(it.message ?: "ثبت ارسال هنگام آنلاین‌شدن ناموفق بود.") }
                             busy = false
                         }
                     }) { Text("هنگام آنلاین‌شدن") }
@@ -581,7 +581,7 @@ fun MessengerChatScreen(
             scope.launch {
                 runCatching { repository.sendSticker(item.conversation.id, userId, sticker, activeTopicId) }
                     .onSuccess { refresh(); onChanged() }
-                    .onFailure { onError(it.message ?: "ارسال استیکر ناموفق بود.") }
+                    .onFailure { reportChatMessage(it.message ?: "ارسال استیکر ناموفق بود.") }
             }
         },
         onDismiss = { showStickerPicker = false }
@@ -599,7 +599,7 @@ fun MessengerChatScreen(
                         showCreatePollDialog = false
                         refresh()
                         onChanged()
-                    }.onFailure { onError(it.message ?: "ساخت نظرسنجی ناموفق بود.") }
+                    }.onFailure { reportChatMessage(it.message ?: "ساخت نظرسنجی ناموفق بود.") }
                     busy = false
                 }
             }
@@ -643,15 +643,15 @@ fun MessengerChatScreen(
             canManage = item.myRole == "owner" || item.myRole == "admin",
             onSelect = { topic -> activeTopicId = topic?.id; activeTopicName = topic?.name; showTopicsDialog = false },
             onDismiss = { showTopicsDialog = false },
-            onError = onError
+            reportChatMessage = reportChatMessage
         )
     }
-    if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, onError)
-    if (showAttachmentTransfers) AttachmentTransfersDialog({ showAttachmentTransfers = false }, onError)
-    if (showChannelAnalytics) ChannelAnalyticsDialog(repository, item.conversation.id, { showChannelAnalytics = false }, onError)
+    if (showJoinRequests) JoinRequestsDialog(repository, item.conversation.id, { showJoinRequests = false }, onChanged, reportChatMessage)
+    if (showAttachmentTransfers) AttachmentTransfersDialog({ showAttachmentTransfers = false }, reportChatMessage)
+    if (showChannelAnalytics) ChannelAnalyticsDialog(repository, item.conversation.id, { showChannelAnalytics = false }, reportChatMessage)
 
     if (showScheduledList) {
-        ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, onError)
+        ScheduledMessagesDialog(repository, item.conversation.id, { showScheduledList = false }, reportChatMessage)
     }
 
     if (showPeerProfile) {
@@ -660,14 +660,14 @@ fun MessengerChatScreen(
             val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && directPeerId != null)
             val canShowLastSeen = person.lastSeenVisibility == "everyone" || (person.lastSeenVisibility == "contacts" && directPeerId != null)
             MessengerPeerProfileDialog(profile = person, showPhoto = canShowPhoto, lastSeen = if (canShowLastSeen) messengerLastSeen(person.lastSeenAt) else "مخفی‌شده",
-                onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); onError("شناسهٔ کاربر کپی شد.") },
+                onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); reportChatMessage("شناسهٔ کاربر کپی شد.") },
                 onDismiss = { showPeerProfile = false })
         } else AlertDialog(onDismissRequest = { showPeerProfile = false }, title = { Text("پروفایل مخاطب") },
             text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("در حال دریافت پروفایل...") } },
             confirmButton = { TextButton(onClick = { showPeerProfile = false }) { Text("بستن") } })
     }
     if (showMembers) {
-        ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
+        ConversationMembersDialog(item, repository, userId, { showMembers = false }, reportChatMessage, onChanged)
     }
 
     if (showConversationSettings) {
@@ -683,8 +683,8 @@ fun MessengerChatScreen(
                     }.onSuccess {
                         showConversationSettings = false
                         onChanged()
-                        onError("تنظیمات گفتگو ذخیره شد.")
-                    }.onFailure { onError(it.message ?: "ذخیره تنظیمات گفتگو ناموفق بود.") }
+                        reportChatMessage("تنظیمات گفتگو ذخیره شد.")
+                    }.onFailure { reportChatMessage(it.message ?: "ذخیره تنظیمات گفتگو ناموفق بود.") }
                 }
             }
         )
@@ -731,9 +731,9 @@ fun MessengerChatScreen(
             onDone = {
                 forwardingMessage = null
                 scope.launch { refresh() }
-                onError("پیام فوروارد شد.")
+                reportChatMessage("پیام فوروارد شد.")
             },
-            onError = onError
+            reportChatMessage = reportChatMessage
         )
     }
 
@@ -792,7 +792,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                             val copied = messages.filter { it.id in selectedMessageIds }.joinToString("\n") { it.body }
                             clipboard.setText(AnnotatedString(copied))
                             selectedMessageIds = emptySet()
-                            onError("متن پیام‌های انتخاب‌شده کپی شد.")
+                            reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
                         }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها") }
                         IconButton(onClick = {
                             val ids = selectedMessageIds.toList()
@@ -803,8 +803,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                 }
                                 selectedMessageIds = emptySet()
                                 refresh()
-                                if (failures == 0) onError("پیام‌های انتخاب‌شده برای شما حذف شدند.")
-                                else onError("حذف بعضی پیام‌ها ناموفق بود.")
+                                if (failures == 0) reportChatMessage("پیام‌های انتخاب‌شده برای شما حذف شدند.")
+                                else reportChatMessage("حذف بعضی پیام‌ها ناموفق بود.")
                             }
                         }) { Icon(Icons.Filled.DeleteOutline, "حذف برای من", tint = MaterialTheme.colorScheme.error) }
                         IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
@@ -828,8 +828,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     menu = false
                                     scope.launch {
                                         runCatching { repository.createInvite(item.conversation.id) }
-                                            .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); onError("لینک دعوت کپی شد.") }
-                                            .onFailure { onError(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
+                                            .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); reportChatMessage("لینک دعوت کپی شد.") }
+                                            .onFailure { reportChatMessage(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
                                     }
                                 }
                             )
@@ -870,7 +870,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     menu = false
                                     scope.launch {
                                         runCatching { repository.blockUser(userId, item.peerId) }
-                                            .onFailure { onError(it.message ?: "مسدودسازی ناموفق بود.") }
+                                            .onFailure { reportChatMessage(it.message ?: "مسدودسازی ناموفق بود.") }
                                         onBack()
                                     }
                                 }
@@ -882,7 +882,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     menu = false
                                     scope.launch {
                                         runCatching { repository.leaveConversation(item.conversation.id, userId) }
-                                            .onFailure { onError(it.message ?: "ترک گفتگو ناموفق بود.") }
+                                            .onFailure { reportChatMessage(it.message ?: "ترک گفتگو ناموفق بود.") }
                                         onBack()
                                     }
                                 }
@@ -1096,7 +1096,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                         pendingOutboxCount = pendingOutboxMessages.size
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
-                                        onError("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
+                                        reportChatMessage("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
                                     } else {
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
@@ -1110,7 +1110,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                         audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                                     } else {
-                                        startVoiceRecording(context, onError) {
+                                        startVoiceRecording(context, reportChatMessage) {
                                             voiceRecorder = it
                                             recording = true
                                         }
@@ -1128,7 +1128,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                                 messageTtlSeconds.takeIf { it > 0L },
                                                 activeTopicId
                                             )
-                                        }.onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
+                                        }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                             .onSuccess { refresh(); onChanged() }
                                         file.delete()
                                     }
@@ -1210,7 +1210,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                     onPollVote = { optionId ->
                         scope.launch {
                             runCatching { repository.voteInPoll(message.id, optionId, userId) }
-                                .onFailure { onError(it.message ?: "ثبت رأی ناموفق بود.") }
+                                .onFailure { reportChatMessage(it.message ?: "ثبت رأی ناموفق بود.") }
                             repository.getPollState(message.id, userId)?.let { updated ->
                                 pollStates = pollStates + (message.id to updated)
                             }
@@ -1219,7 +1219,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                     onReaction = { emoji ->
                         scope.launch {
                             runCatching { repository.toggleReaction(message.id, userId, emoji) }
-                                .onFailure { onError(it.message ?: "ثبت واکنش ناموفق بود.") }
+                                .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
                             reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                         }
                     }
