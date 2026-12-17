@@ -1222,53 +1222,70 @@ private fun MessengerPrivacySettingsDialog(
     var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
     var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
     var busy by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("حریم خصوصی") },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState())
-            ) {
-                PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
-                HorizontalDivider(Modifier.padding(vertical = 7.dp))
-                PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
-                HorizontalDivider(Modifier.padding(vertical = 7.dp))
-                PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
-                HorizontalDivider(Modifier.padding(vertical = 7.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("رسید خواندن پیام‌ها", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = receipts, onCheckedChange = { receipts = it }, colors = amzSwitchColors())
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    Text("حریم خصوصی", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text("چه کسانی اطلاعاتت را ببینند؟", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(12.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("رسید خواندن پیام‌ها", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = receipts, onCheckedChange = { receipts = it }, colors = amzSwitchColors())
+                        }
+                    }
+                    Text(
+                        "«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری. مدیریت استثناهای اختصاصی در به‌روزرسانی بعدی اضافه می‌شود.",
+                        modifier = Modifier.padding(vertical = 14.dp),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f)) { Text("لغو") }
+                    Button(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
+                                    repository.getProfile(userId)
+                                }.onSuccess(onSaved)
+                                    .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات") }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        runCatching {
-                            repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
-                            repository.getProfile(userId)
-                        }.onSuccess(onSaved)
-                            .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
-                        busy = false
-                    }
-                }
-            ) { Text(if (busy) "در حال ذخیره..." else "ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
-    )
+        }
+    }
 }
 
 @Composable
