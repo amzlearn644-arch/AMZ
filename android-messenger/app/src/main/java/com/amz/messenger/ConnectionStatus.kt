@@ -19,9 +19,8 @@ import com.amz.messenger.data.SupabaseProvider
 import kotlinx.coroutines.delay
 
 /**
- * The visible state is based on the actual Supabase Realtime websocket state
- * plus Android's validated-network state. A reachable REST endpoint is not
- * treated as proof that the websocket is connected.
+ * Shows a short connection hint without leaving a permanent "connecting" label
+ * when REST works but the optional Realtime websocket is unavailable.
  */
 @Composable
 fun rememberAmzConnectionStatus(): String {
@@ -58,6 +57,20 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
+    // The initial hint has a fixed deadline. Realtime status emissions must not
+    // restart this timer and keep the label visible indefinitely.
+    LaunchedEffect(networkValidated) {
+        if (!networkValidated) {
+            visibleStatus = "بدون اتصال"
+        } else {
+            visibleStatus = "در حال اتصال…"
+            delay(5_000)
+            if (networkValidated && realtimeStatus != Realtime.Status.CONNECTED) {
+                visibleStatus = ""
+            }
+        }
+    }
+
     LaunchedEffect(realtimeStatus, networkValidated) {
         when {
             !networkValidated -> visibleStatus = "بدون اتصال"
@@ -65,12 +78,9 @@ fun rememberAmzConnectionStatus(): String {
                 connectedBefore = true
                 visibleStatus = ""
             }
-            connectedBefore -> visibleStatus = "در حال به‌روزرسانی…"
-            else -> {
-                visibleStatus = "در حال اتصال…"
-                // REST messaging can already work while the realtime socket is reconnecting.
-                // Do not leave a permanent "connecting" label over a usable chat.
-                delay(8_000)
+            connectedBefore -> {
+                visibleStatus = "در حال به‌روزرسانی…"
+                delay(3_000)
                 if (networkValidated && realtimeStatus != Realtime.Status.CONNECTED) {
                     visibleStatus = ""
                 }
