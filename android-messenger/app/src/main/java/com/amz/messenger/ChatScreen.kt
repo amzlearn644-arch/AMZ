@@ -1135,7 +1135,9 @@ fun MessengerChatScreen(
                     groupFirst = index == 0 ||
                         displayedMessages[index - 1].senderId != message.senderId ||
                         messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt),
-                    groupLast = index == displayedMessages.lastIndex || displayedMessages[index + 1].senderId != message.senderId,
+                    groupLast = index == displayedMessages.lastIndex ||
+                        displayedMessages[index + 1].senderId != message.senderId ||
+                        messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
                     onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
