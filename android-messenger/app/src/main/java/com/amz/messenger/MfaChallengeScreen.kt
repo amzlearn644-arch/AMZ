@@ -12,6 +12,7 @@ import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.MfaFactorOption
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MfaChallengeScreen(auth: AuthRepository, onVerified: () -> Unit, onSignOut: () -> Unit, onError: (String) -> Unit) {
     val scope = rememberCoroutineScope()
