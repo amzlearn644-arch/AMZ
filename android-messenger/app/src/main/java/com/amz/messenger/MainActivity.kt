@@ -338,12 +338,12 @@ private fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "AMZ",
+                    contentDescription = "Rozhinagram",
                     modifier = Modifier.size(54.dp)
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Rozhinagram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
             Spacer(Modifier.height(22.dp))
@@ -465,7 +465,7 @@ private fun LoginScreen(
             title = { Text("بازیابی رمز عبور") },
             text = {
                 Text(
-                    "حساب‌های فعلی AMZ با ایمیل واقعی ثبت‌نام نشده‌اند؛ بنابراین بازیابی ایمیلی هنوز برای آن‌ها فعال نیست."
+                    "حساب‌های فعلی با ایمیل واقعی ثبت‌نام نشده‌اند؛ بنابراین بازیابی ایمیلی هنوز برای آن‌ها فعال نیست."
                 )
             },
             confirmButton = {
