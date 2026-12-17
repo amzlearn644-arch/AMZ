@@ -211,9 +211,10 @@ fun MessengerChatScreen(
                 .onSuccess { deliveredAckIds = deliveredAckIds + notYetAcknowledged }
         }
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
-        if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
+        if (newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
             runCatching { repository.markRead(item.conversation.id, userId) }
-            lastMarkedIncomingMessageId = newestIncomingId
+                .onSuccess { lastMarkedIncomingMessageId = newestIncomingId }
+                .onFailure { Log.w("AMZ-Receipts", "Could not advance the private read cursor", it) }
         }
         val fetchedStatuses = runCatching {
             repository.getMessageStatuses(latest.filter { it.senderId == userId }.map { it.id })
