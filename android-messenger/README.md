@@ -13,7 +13,7 @@ Android messenger built with Kotlin, Jetpack Compose and Supabase.
 - Group forum topics with per-topic message threads, invite approval requests, granular administrator permissions and moderation audit entries.
 - Channel analytics, story audience controls, close-friends lists and story replies.
 - Custom conversation folders.
-- PIN/biometric app lock, Supabase TOTP MFA, active-device registry and revocation checks.
+- PIN/biometric app lock, phone-number sign-in and mandatory phone onboarding, active-device registry and revocation checks.
 - Opt-in phone-contact discovery for accounts with verified phone numbers.
 - FCM notification service and server-side notification dispatcher.
 
