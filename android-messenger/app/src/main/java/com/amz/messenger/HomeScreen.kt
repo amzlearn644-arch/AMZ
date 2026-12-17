@@ -289,7 +289,10 @@ fun MessengerHome(
                         colors = amzSwitchColors()
                     )
                 }
-                Text("AMZ • 0.6.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Column(Modifier.padding(18.dp)) {
+                    Text("Rozhinagram • 0.7.0", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                }
             }
         }
     ) {
@@ -303,7 +306,7 @@ fun MessengerHome(
                             Column {
                                 Text(
                                     when (tab) {
-                                        MessengerTab.CHATS -> "AMZ"
+                                        MessengerTab.CHATS -> "Rozhinagram"
                                         MessengerTab.CONTACTS -> "مخاطبین"
                                         MessengerTab.CALLS -> "تماس‌ها"
                                         MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
