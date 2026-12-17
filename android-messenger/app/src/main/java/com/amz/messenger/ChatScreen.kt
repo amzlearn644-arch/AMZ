@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -214,9 +215,11 @@ fun MessengerChatScreen(
             runCatching { repository.markRead(item.conversation.id, userId) }
             lastMarkedIncomingMessageId = newestIncomingId
         }
-        messageStatuses = runCatching {
+        val fetchedStatuses = runCatching {
             repository.getMessageStatuses(latest.filter { it.senderId == userId }.map { it.id })
         }.getOrDefault(emptyMap())
+        MessageStatusStore.update(fetchedStatuses)
+        messageStatuses = MessageStatusStore.snapshot(latest.filter { it.senderId == userId }.map { it.id })
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
     }
 
@@ -317,8 +320,16 @@ fun MessengerChatScreen(
             table = "messages"
             filter("conversation_id", FilterOperator.EQ, item.conversation.id)
         }
+        val readReceiptEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "message_read_receipts"
+        }
+        val deliveryReceiptEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "message_delivery_receipts"
+        }
         val presenceEvents = channel.presenceChangeFlow()
         val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh(); onChanged() } }
+        val readReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) { readReceiptEvents.collect { refresh(); onChanged() } }
+        val deliveryReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) { deliveryReceiptEvents.collect { refresh(); onChanged() } }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
@@ -330,7 +341,14 @@ fun MessengerChatScreen(
         }
         val mayShareTyping = profile?.typingVisibility == "everyone" || (profile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
         try {
-            channel.subscribe(blockUntilSubscribed = true)
+            val accessToken = auth.accessToken()
+            if (accessToken.isNullOrBlank()) {
+                Log.w("AMZ-Realtime", "Chat channel subscribe skipped: no current access token")
+            } else {
+                channel.updateAuth(accessToken)
+            }
+            runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                .onFailure { Log.e("AMZ-Realtime", "Chat channel subscription failed; polling fallback stays active", it) }
             val chatDeviceId = UUID.randomUUID().toString()
             channel.track(ChatPresence(
                 userId = userId,
@@ -350,7 +368,11 @@ fun MessengerChatScreen(
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
-            messageJob.cancel(); presenceJob.cancel(); channel.unsubscribe()
+            messageJob.cancel()
+            readReceiptJob.cancel()
+            deliveryReceiptJob.cancel()
+            presenceJob.cancel()
+            channel.unsubscribe()
         }
     }
 
@@ -687,13 +709,18 @@ fun MessengerChatScreen(
                     } else {
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val typingPresence = presenceByUser.values.firstOrNull {
-                            it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
-                        }
+                        val canSeePeerTyping = peerProfile?.typingVisibility == "everyone" ||
+
+                            (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
+
+                        val typingPresence = if (canSeePeerTyping) presenceByUser.values.firstOrNull {
+it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
+
+                        } else null
                         val peerTyping = typingPresence != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 32)
+                            MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 40)
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
@@ -837,7 +864,9 @@ fun MessengerChatScreen(
             Column(
                 Modifier.fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 7.dp, vertical = 6.dp)
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 if (pendingOutboxCount > 0) {
                     Text(
@@ -889,9 +918,9 @@ fun MessengerChatScreen(
                     OutlinedTextField(
                         value = messageText,
                         onValueChange = { messageText = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
-                        maxLines = 4,
+                        maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
@@ -1473,7 +1502,7 @@ private fun MessengerMessageBubble(
     }
     Column(
         Modifier.fillMaxWidth(),
-        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+        horizontalAlignment = if (mine) Alignment.Start else Alignment.End
     ) {
         Surface(
             modifier = Modifier
@@ -1528,14 +1557,63 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "image", "gif" -> {
-                        if (url != null) AMZAnimatedImage(
-                            model = url, contentDescription = "تصویر پیام",
-                            modifier = Modifier.widthIn(max = 250.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)).clickable {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                        var imageLoading by remember(message.id) { mutableStateOf(url != null) }
+                        Box(
+                            modifier = Modifier.widthIn(max = configuration.screenWidthDp.dp * .70f)
+                                .heightIn(max = 300.dp).clip(RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (url != null) {
+                                AMZAnimatedImage(
+                                    model = url,
+                                    contentDescription = "تصویر پیام",
+                                    modifier = Modifier.widthIn(max = configuration.screenWidthDp.dp * .70f)
+                                        .heightIn(max = 300.dp).clickable {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                        },
+                                    onLoading = { imageLoading = true },
+                                    onSuccess = { imageLoading = false },
+                                    onError = { imageLoading = false }
+                                )
+                                if (imageLoading) {
+                                    CircularProgressIndicator(
+                                        Modifier.size(24.dp).align(Alignment.Center),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier.align(Alignment.BottomEnd),
+                                    color = Color(0xB9000000),
+                                    shape = RoundedCornerShape(topStart = 9.dp)
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(messengerMessageTime(message.createdAt), fontSize = 9.sp, color = Color.White)
+                                        if (mine) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Icon(
+                                                when (messageStatus) {
+                                                    MessageDeliveryStatus.SENDING -> Icons.Filled.Schedule
+                                                    MessageDeliveryStatus.SENT -> Icons.Filled.Done
+                                                    MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> Icons.Filled.DoneAll
+                                                },
+                                                contentDescription = "وضعیت پیام",
+                                                tint = if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF8FD0FF) else Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                             }
-                        ) else CircularProgressIndicator(Modifier.size(22.dp))
-                        if (url != null) TextButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "image.jpg") }) { Icon(Icons.Filled.Download, null); Text("دانلود تصویر") }
-                        if (message.body != "تصویر") Text(message.body, Modifier.padding(top = 5.dp))
+                        }
+                        if (message.body != "تصویر" && message.body.isNotBlank()) {
+                            Text(message.body, Modifier.padding(top = 5.dp))
+                        }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
                         if (showInlineVideo && url != null) {
@@ -1624,7 +1702,7 @@ private fun MessengerMessageBubble(
                         }
                     }
                 }
-                if (!inlineTextMetadata || emojiOnly) {
+                if ((!inlineTextMetadata || emojiOnly) && message.messageType !in setOf("image", "gif")) {
                     Row(
                         Modifier.align(Alignment.End).padding(top = if (emojiOnly) 1.dp else 2.dp),
                         horizontalArrangement = Arrangement.End,
