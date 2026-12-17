@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -86,6 +88,8 @@ fun MessengerHome(
     var showCloseFriends by remember { mutableStateOf(false) }
     var showContactsSync by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showDataMemory by remember { mutableStateOf(false) }
+    var showAboutApp by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -271,6 +275,14 @@ fun MessengerHome(
                 )
                 Spacer(Modifier.weight(1f))
                 Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Rozhinagram", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("v1.0.0 · Created by Amin", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(
                     Modifier.fillMaxWidth().height(54.dp).clickable { onThemeToggle() }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -416,6 +428,8 @@ fun MessengerHome(
                         onNotifications = { showNotificationSettings = true },
                         onCloseFriends = { showCloseFriends = true },
                         onContacts = { showContactsSync = true },
+                        onDataMemory = { showDataMemory = true },
+                        onAbout = { showAboutApp = true },
                         onTheme = onThemeToggle,
                         onSignOut = { showSignOutConfirm = true }
                     )
@@ -485,6 +499,8 @@ fun MessengerHome(
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
     if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showDataMemory) RozhinagramDataMemoryScreen({ showDataMemory = false })
+    if (showAboutApp) RozhinagramAboutScreen({ showAboutApp = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
@@ -990,6 +1006,8 @@ private fun MessengerSettings(
     onNotifications: () -> Unit,
     onCloseFriends: () -> Unit,
     onContacts: () -> Unit,
+    onDataMemory: () -> Unit,
+    onAbout: () -> Unit,
     onTheme: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -1029,13 +1047,13 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
 
         MessengerSettingsSection("داده و حافظه")
-        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها", {}, Color(0xFFB58B65))
+        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "فضای اشغال‌شده و پاک‌سازی حافظهٔ موقت", onDataMemory, Color(0xFFB58B65))
 
         MessengerSettingsSection("زبان")
-        MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی", { showLanguageInfo = true }, Color(0xFF6B9DD1))
+        MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی و انگلیسی (در حال آماده‌سازی)", { showLanguageInfo = true }, Color(0xFF6B9DD1))
 
         MessengerSettingsSection("درباره")
-        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ ۱٫۰٫۰", {}, Color(0xFF8F9DAA))
+        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخه، سازنده و سازگاری اندروید", onAbout, Color(0xFF8F9DAA))
 
         MessengerSettingsSection("ظاهر")
         Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1056,7 +1074,7 @@ private fun MessengerSettings(
         AlertDialog(
             onDismissRequest = { showLanguageInfo = false },
             title = { Text("زبان برنامه") },
-            text = { Text("زبان فعلی برنامه فارسی است.") },
+            text = { Text("پشتیبانی کامل از انگلیسی هنوز آماده نشده است؛ فعلاً زبان اصلی برنامه فارسی است.") },
             confirmButton = { TextButton(onClick = { showLanguageInfo = false }) { Text("باشه") } }
         )
     }
@@ -1071,6 +1089,101 @@ private fun amzSwitchColors() = SwitchDefaults.colors(
     uncheckedTrackColor = Color(0xFF344453),
     uncheckedBorderColor = Color(0xFF526879)
 )
+
+@Composable
+private fun RozhinagramDataMemoryScreen(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    var mediaBytes by remember { mutableLongStateOf(0L) }
+    var cleared by remember { mutableStateOf(false) }
+    fun measure() {
+        cacheBytes = context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val media = context.getExternalFilesDir(null)
+        mediaBytes = media?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    }
+    LaunchedEffect(Unit) { measure() }
+    fun formatBytes(value: Long): String = when {
+        value >= 1024L * 1024L * 1024L -> String.format("%.2f GB", value / (1024.0 * 1024.0 * 1024.0))
+        value >= 1024L * 1024L -> String.format("%.1f MB", value / (1024.0 * 1024.0))
+        value >= 1024L -> String.format("%.0f KB", value / 1024.0)
+        else -> "$value B"
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    Text("داده و حافظه", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(18.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("فضای ذخیره‌سازی", fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("حافظهٔ موقت")
+                            Text(formatBytes(cacheBytes), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("رسانه‌های محلی برنامه")
+                            Text(formatBytes(mediaBytes), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text("پاک‌سازی فقط فایل‌های موقت را حذف می‌کند؛ پیام‌ها و حساب کاربری دست‌نخورده می‌مانند.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = {
+                    runCatching { context.cacheDir.deleteRecursively(); context.cacheDir.mkdirs() }
+                    measure()
+                    cleared = true
+                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.DeleteSweep, null); Spacer(Modifier.width(8.dp)); Text("پاک‌سازی حافظهٔ موقت") }
+                if (cleared) Text("حافظهٔ موقت پاک‌سازی شد.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RozhinagramAboutScreen(onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    Text("دربارهٔ برنامه", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(24.dp))
+                Surface(Modifier.align(Alignment.CenterHorizontally).size(92.dp), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 12.dp) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Rozhinagram", modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("پیام‌رسان شخصی، سریع و ساده", modifier = Modifier.align(Alignment.CenterHorizontally), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(24.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AboutInfoRow("سازنده", "Amin")
+                        AboutInfoRow("نسخه", "1.0.0")
+                        AboutInfoRow("تاریخ ساخت", "17 December 2026")
+                        AboutInfoRow("حداقل اندروید", "Android 8.0 (API 26)")
+                        AboutInfoRow("نسخهٔ هدف", "Android 16 (API 36)")
+                        AboutInfoRow("فناوری", "Kotlin · Jetpack Compose · Supabase")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("ساخته‌شده با تمرکز بر حریم خصوصی، سرعت و تجربهٔ گفتگو.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 @Composable
 private fun MessengerSettingsSection(title: String) {
