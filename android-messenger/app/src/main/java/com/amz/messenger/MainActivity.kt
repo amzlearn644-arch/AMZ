@@ -88,7 +88,7 @@ class MainActivity : FragmentActivity() {
 private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) {
-        context.getSharedPreferences("amz_ui_preferences", android.content.Context.MODE_PRIVATE)
+        context.getSharedPreferences("rozhinagram_ui_preferences", android.content.Context.MODE_PRIVATE)
     }
     var dark by remember(preferences) {
         mutableStateOf(preferences.getBoolean("dark_theme", true))
@@ -347,12 +347,12 @@ private fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "AMZ",
+                    contentDescription = "Rozhinagram",
                     modifier = Modifier.size(54.dp)
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Rozhinagram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
             Spacer(Modifier.height(22.dp))
