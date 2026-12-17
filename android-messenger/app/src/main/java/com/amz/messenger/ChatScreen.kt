@@ -1641,7 +1641,12 @@ private fun MessengerMessageBubble(
                 else -> Color(0xFF182533)
             },
             contentColor = Color.White,
-            shadowElevation = if (selected && !emojiOnly) 2.dp else 0.dp
+            shadowElevation = when {
+                emojiOnly -> 0.dp
+                selected -> 6.dp
+                else -> 2.dp
+            },
+            tonalElevation = if (mine) 2.dp else 1.dp
         ) {
             Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
