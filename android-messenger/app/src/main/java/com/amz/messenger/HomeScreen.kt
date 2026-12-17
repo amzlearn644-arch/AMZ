@@ -2,6 +2,7 @@ package com.amz.messenger
 
 import android.content.Intent
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -175,6 +176,12 @@ fun MessengerHome(
         )
         if (result == SnackbarResult.ActionPerformed) reload()
         onClearError()
+    }
+
+    BackHandler(enabled = selected != null) {
+        selected = null
+        jumpToMessageId = null
+        reload()
     }
 
     if (selected != null) {
