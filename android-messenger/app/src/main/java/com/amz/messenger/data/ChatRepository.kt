@@ -60,7 +60,7 @@ class ChatRepository {
             result.toList()
         }
         if (phones.isEmpty()) return emptyList()
-        return withContext(Dispatchers.IO) {
+        val syncedProfiles = withContext(Dispatchers.IO) {
             val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/sync-contacts").openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
@@ -89,6 +89,8 @@ class ChatRepository {
                 }
             } finally { connection.disconnect() }
         }
+        // Edge Function results carry storage object paths, not public URLs.
+        resolveAvatars(syncedProfiles)
     }
 
     suspend fun getProfile(userId: String): Profile {
