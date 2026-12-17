@@ -245,12 +245,20 @@ private fun MessengerRoot() {
                 val globalSubscribe = withTimeoutOrNull(5_000) {
                     runCatching { channel.subscribe(blockUntilSubscribed = true) }
                 }
-                GlobalRealtimeStatus.connected = globalSubscribe?.isSuccess == true
-                if (globalSubscribe == null || globalSubscribe.isFailure) {
-                    Log.w("AMZ-Realtime", "Global realtime did not connect in time; REST presence fallback remains active")
+                val presenceSubscribed = globalSubscribe?.isSuccess == true
+                GlobalRealtimeStatus.connected = presenceSubscribed
+                if (!presenceSubscribed) {
+                    Log.w("AMZ-Realtime", "Global realtime did not connect in time; presence tracking is disabled and REST fallback remains active")
                 }
-                if (mayShareGlobally) runCatching { channel.track(presence) }
-                    .onFailure { Log.e("AMZ-Realtime", "Global presence track failed", it) }
+                if (presenceSubscribed && mayShareGlobally) {
+                    try {
+                        channel.track(presence)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (trackError: Exception) {
+                        Log.w("AMZ-Realtime", "Global presence track skipped safely", trackError)
+                    }
+                }
                 while (isActive) {
                     val deviceAllowed = runCatching {
                         repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
@@ -268,7 +276,9 @@ private fun MessengerRoot() {
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
                 withContext(NonCancellable) {
-                    if (mayShareGlobally) withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                    if (globalSubscribe?.isSuccess == true && mayShareGlobally) {
+                        withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                    }
                     withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
                 }
                 GlobalPresenceStore.clear()
