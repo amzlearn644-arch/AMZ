@@ -117,7 +117,7 @@ fun MessengerChatScreen(
     }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
+    val draftPreferences = remember(context) { context.getSharedPreferences("rozhinagram_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
     val encryptedMessageCache = remember(context) { EncryptedMessageCache(context) }
     var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
