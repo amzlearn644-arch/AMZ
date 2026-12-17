@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.*
@@ -337,10 +338,11 @@ private fun LoginScreen(
     error: String?,
     onClear: () -> Unit,
     onLogin: (String, String) -> Unit,
-    onRegister: (String, String, String) -> Unit
+    onRegister: (String, String, String, String) -> Unit
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var displayName by rememberSaveable { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var register by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -394,14 +396,28 @@ private fun LoginScreen(
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = username,
-                        onValueChange = { username = it.trim() },
+                        onValueChange = { value ->
+                            username = if (register) value.filter { it.isLetterOrDigit() || it == '_' }.take(24)
+                            else value.filter { it.isDigit() || it.isLetterOrDigit() || it == '_' }.take(24)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("نام کاربری") },
+                        label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
                         leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
                         colors = loginColors()
                     )
                     if (register) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = phoneNumber,
+                            onValueChange = { phoneNumber = it.filter(Char::isDigit).take(11) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("شماره تلفن الزامی") },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            colors = loginColors()
+                        )
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = displayName,
@@ -444,11 +460,11 @@ private fun LoginScreen(
                     Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
-                            if (register) onRegister(username, displayName, password)
+                            if (register) onRegister(username, displayName, phoneNumber, password)
                             else onLogin(username, password)
                         },
                         enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
-                            (!register || displayName.isNotBlank()),
+                            (!register || (displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
