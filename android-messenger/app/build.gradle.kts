@@ -13,8 +13,8 @@ android {
         applicationId = "com.amz.messenger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.6.2"
+        versionCode = 100
+        versionName = "1.0.0"
     }
 
     buildFeatures {
