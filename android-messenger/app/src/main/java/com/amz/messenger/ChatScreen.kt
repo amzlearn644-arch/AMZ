@@ -173,6 +173,15 @@ fun MessengerChatScreen(
         .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
+    val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
+    var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
+    LaunchedEffect(item.conversation.id) {
+        while (true) {
+            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+                .sortedByDescending { it.createdAt }
+            delay(450)
+        }
+    }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -1182,6 +1191,27 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
 
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
+                }
+                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
+                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        LinearProgressIndicator(
+                            progress = { transfer.progress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(3.dp)
+                        )
+                        if (transfer.totalBytes > 0L) {
+                            Text(
+                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
                 if (recording) {
                     Text(
