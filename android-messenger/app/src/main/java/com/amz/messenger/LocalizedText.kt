@@ -310,6 +310,9 @@ private val faToEn = mapOf(
     "رسانه‌های ذخیره‌شده برای استفادهٔ آفلاین در نسخه‌های بعدی به‌صورت جداگانه مدیریت خواهند شد." to "Media saved for offline use will be managed separately in a future version.",
     "زبان برنامه ذخیره می‌شود و تغییرات بلافاصله اعمال می‌شوند." to "The app language is saved and changes take effect immediately.",
     "پیام‌های AMZ" to "Rozhinagram messages",
+    "ارسال‌شده" to "Sent",
+    "ایموجی‌ها" to "Emoji",
+
     "شماره تلفن یا رمز عبور اشتباه است." to "Incorrect phone number or password.",
     "شماره تلفن باید ۱۱ رقم و با 09 شروع شود." to "The phone number must be 11 digits and start with 09.",
     "شماره تلفن/نام کاربری یا رمز عبور اشتباه است." to "Incorrect phone number/username or password.",
@@ -500,5 +503,11 @@ fun localizeUiText(value: String): String {
     Regex("^حذف خودکار پیام‌های جدید: ?$").matchEntire(value)?.let { return "Auto-delete new messages: " }
     Regex("^در حال نوشتن.*$").matchEntire(value)?.let { return "Typing…" }
     Regex("^گروه • (.+) عضو$").matchEntire(value)?.let { return "Group • ${it.groupValues[1]} members" }
+    Regex("^(.+) پیام انتخاب‌شده$").matchEntire(value)?.let { return "${it.groupValues[1]} selected messages" }
+    Regex("^در حال ارسال پیام صوتی: (.+)٪$").matchEntire(value)?.let { return "Sending voice message: ${it.groupValues[1]}%" }
+    Regex("^ایموجی‌ها · (.+)$").matchEntire(value)?.let { return "Emoji · ${it.groupValues[1]}" }
+    Regex("^(.+) رأی$").matchEntire(value)?.let { return "${it.groupValues[1]} votes" }
+    Regex("^گزینه (.+)$").matchEntire(value)?.let { return "Option ${it.groupValues[1]}" }
+    Regex("^افزودن عکس پروفایل \\((.+)/6\\)$").matchEntire(value)?.let { return "Add profile photo (${it.groupValues[1]}/6)" }
     return value
 }
