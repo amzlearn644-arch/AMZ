@@ -807,6 +807,37 @@ class ChatRepository {
         }
     }
 
+    /**
+     * A device acknowledges delivery as soon as the conversation's messages are
+     * fetched. This is separate from markRead so read receipts can be disabled
+     * without losing the grey double-check delivery state.
+     */
+    suspend fun markDelivered(conversationId: String, userId: String) {
+        val incoming = db["messages"].select {
+            filter { eq("conversation_id", conversationId); neq("sender_id", userId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(100)
+        }.decodeList<ChatMessage>()
+
+        incoming.forEach { message ->
+            runCatching {
+                db["message_delivery_receipts"].insert(buildJsonObject {
+                    put("message_id", message.id)
+                    put("user_id", userId)
+                })
+            }
+        }
+    }
+
+    suspend fun getDeliveredMessageIds(messageIds: List<String>): Set<String> {
+        if (messageIds.isEmpty()) return emptySet()
+        val rows = db["message_delivery_receipts"].select {
+            filter { isIn("message_id", messageIds) }
+            limit(500)
+        }.decodeList<MessageDeliveryReceiptRow>()
+        return rows.map { it.messageId }.toSet()
+    }
+
     suspend fun getReadMessageIds(messageIds: List<String>): Set<String> {
         if (messageIds.isEmpty()) return emptySet()
         val rows = db["message_read_receipts"].select {
