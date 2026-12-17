@@ -20,7 +20,7 @@ fun StickerPickerDialog(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     var selectedPack by remember { mutableStateOf("احساسات") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("استیکرهای AMZ") },
+        title = { Text("استیکرهای Rozhinagram") },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
