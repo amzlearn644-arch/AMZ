@@ -47,6 +47,16 @@ class ChatRepository {
 
     suspend fun syncPhoneContacts(context: Context): List<Profile> {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: error("ورود لازم است.")
+        fun normalizePhone(raw: String): String? {
+            var digits = raw.messengerPersianDigits().filter(Char::isDigit)
+            digits = when {
+                digits.startsWith("0098") -> "0" + digits.drop(4)
+                digits.startsWith("98") && digits.length == 12 -> "0" + digits.drop(2)
+                digits.startsWith("9") && digits.length == 10 -> "0" + digits
+                else -> digits
+            }
+            return digits.takeIf { it.matches(Regex("^09[0-9]{9}$")) }
+        }
         val phones = withContext(Dispatchers.IO) {
             val result = linkedSetOf<String>()
             context.contentResolver.query(
@@ -56,7 +66,7 @@ class ChatRepository {
             )?.use { cursor ->
                 val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                 while (cursor.moveToNext() && result.size < 2000) {
-                    cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+                    cursor.getString(index)?.let(::normalizePhone)?.let { result.add(it) }
                 }
             }
             result.toList()
