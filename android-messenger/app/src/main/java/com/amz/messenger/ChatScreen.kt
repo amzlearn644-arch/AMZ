@@ -2086,7 +2086,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
             HorizontalDivider(Modifier.padding(vertical = 14.dp))
             Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(6.dp))
-            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            androidx.compose.material3.Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         HorizontalDivider(Modifier.padding(vertical = 14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
