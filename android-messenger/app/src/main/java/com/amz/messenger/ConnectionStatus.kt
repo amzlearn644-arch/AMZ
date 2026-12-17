@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.realtime
 import com.amz.messenger.data.SupabaseProvider
+import kotlinx.coroutines.delay
 
 /**
  * The visible state is based on the actual Supabase Realtime websocket state
@@ -58,14 +59,22 @@ fun rememberAmzConnectionStatus(): String {
     }
 
     LaunchedEffect(realtimeStatus, networkValidated) {
-        visibleStatus = when {
-            !networkValidated -> "بدون اتصال"
+        when {
+            !networkValidated -> visibleStatus = "بدون اتصال"
             realtimeStatus == Realtime.Status.CONNECTED -> {
                 connectedBefore = true
-                ""
+                visibleStatus = ""
             }
-            connectedBefore -> "در حال به‌روزرسانی…"
-            else -> "در حال اتصال…"
+            connectedBefore -> visibleStatus = "در حال به‌روزرسانی…"
+            else -> {
+                visibleStatus = "در حال اتصال…"
+                // REST messaging can already work while the realtime socket is reconnecting.
+                // Do not leave a permanent "connecting" label over a usable chat.
+                delay(8_000)
+                if (networkValidated && realtimeStatus != Realtime.Status.CONNECTED) {
+                    visibleStatus = ""
+                }
+            }
         }
     }
 
