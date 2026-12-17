@@ -18,9 +18,6 @@ Deno.serve(async (req: Request) => {
   const contentLength = Number(req.headers.get("content-length") ?? "0");
   if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
 
-  const contentLength = Number(req.headers.get("content-length") ?? "0");
-  if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
-
   let input: { username?: string; display_name?: string; phone_number?: string; password?: string };
   try { input = await req.json(); }
   catch { return json({ message: "درخواست نامعتبر است." }, 400); }
