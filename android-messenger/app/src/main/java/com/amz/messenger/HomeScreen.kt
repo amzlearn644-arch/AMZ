@@ -117,7 +117,12 @@ fun MessengerHome(
         val channel = SupabaseProvider.client.channel("amz:chat-list:$userId") {
             isPrivate = true
         }
-        auth.accessToken()?.let { channel.updateAuth(it) }
+        val chatListToken = auth.accessToken()
+        if (chatListToken.isNullOrBlank()) {
+            Log.w("AMZ-Realtime", "Chat-list subscription has no access token")
+        } else {
+            channel.updateAuth(chatListToken)
+        }
         val messageEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
             table = "messages"
         }
