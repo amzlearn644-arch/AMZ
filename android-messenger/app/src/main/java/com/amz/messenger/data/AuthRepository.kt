@@ -71,7 +71,12 @@ class AuthRepository {
     fun accessToken(): String? = auth.currentSessionOrNull()?.accessToken
 
     suspend fun hasVerifiedMfaFactor(): Boolean =
-        runCatching { SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser().any { it.factorType == "totp" } }.getOrDefault(false)
+        runCatching { getVerifiedMfaFactors().isNotEmpty() }.getOrDefault(false)
+
+    suspend fun getVerifiedMfaFactors(): List<MfaFactorOption> =
+        SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
+            .filter { it.factorType == "totp" && it.isVerified }
+            .map { MfaFactorOption(it.id, it.friendlyName?.takeIf(String::isNotBlank) ?: "Authenticator") }
 
     suspend fun requiresMfaChallenge(): Boolean {
         val token = SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken ?: return false
@@ -81,9 +86,11 @@ class AuthRepository {
         return runCatching { JSONObject(decoded).optString("aal") != "aal2" }.getOrDefault(false)
     }
 
-    suspend fun verifyMfaChallenge(code: String): Boolean {
+    suspend fun verifyMfaChallenge(code: String, factorId: String? = null): Boolean {
         val factors = SupabaseProvider.client.auth.mfa.retrieveFactorsForCurrentUser()
-        val factor = factors.firstOrNull { it.factorType == "totp" } ?: return false
+        val factor = factors.firstOrNull {
+            it.factorType == "totp" && it.isVerified && (factorId == null || it.id == factorId)
+        } ?: return false
         val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factor.id)
         SupabaseProvider.client.auth.mfa.verifyChallenge(
             factorId = factor.id,
@@ -99,6 +106,8 @@ class AuthRepository {
     }
 
 }
+
+data class MfaFactorOption(val id: String, val name: String)
 
 private fun syntheticEmail(username: String): String = username.lowercase() + "@amz.local"
 
