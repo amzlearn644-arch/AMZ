@@ -48,7 +48,7 @@ fun rememberAmzConnectionStatus(): String {
 
     fun checkBackend() {
         if (!hasValidatedInternet()) {
-            status = "فاقد اینترنت"
+            status = "بدون اتصال"
             hadWorkingBackend = false
             recoveringConnection = true
             return
@@ -94,7 +94,7 @@ fun rememberAmzConnectionStatus(): String {
             override fun onLost(network: Network) {
                 scope.launch {
                     if (!hasValidatedInternet()) {
-                        status = "فاقد اینترنت"
+                        status = "بدون اتصال"
                         hadWorkingBackend = false
                         recoveringConnection = true
                     } else checkBackend()
@@ -112,7 +112,7 @@ fun rememberAmzConnectionStatus(): String {
 
     LaunchedEffect(backendReachable) {
         status = when {
-            !hasValidatedInternet() -> "فاقد اینترنت"
+            !hasValidatedInternet() -> "بدون اتصال"
             backendReachable -> "AMZ"
             recoveringConnection -> "در حال به‌روزرسانی\u200E..."
             else -> "در حال اتصال\u200E..."
