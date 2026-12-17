@@ -1,6 +1,7 @@
 package com.amz.messenger.data
 
 import com.amz.messenger.messengerPersianDigits
+import android.util.Log
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
@@ -11,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.storage.UploadStatus
 import io.github.jan.supabase.storage.resumable.ResumableUpload
@@ -89,8 +91,29 @@ class ChatRepository {
         }
     }
 
-    suspend fun getProfile(userId: String): Profile =
-        db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
+    suspend fun getProfile(userId: String): Profile {
+        val profile = client.postgrest.rpc("get_profile_view", buildJsonObject {
+            put("p_user_id", userId)
+        }).decodeSingle<Profile>()
+        return resolveAvatar(profile)
+    }
+
+    private suspend fun resolveAvatar(profile: Profile): Profile {
+        val stored = profile.avatarUrl?.takeIf { it.isNotBlank() } ?: return profile
+        val path = when {
+            "/amz-avatars/" in stored -> stored.substringAfter("/amz-avatars/").substringBefore('?')
+            stored.startsWith("http://") || stored.startsWith("https://") -> return profile.copy(avatarUrl = null)
+            else -> stored
+        }
+        val signed = runCatching {
+            client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
+        }.onFailure { Log.w("AMZ-Storage", "Avatar signing failed for an authorized profile", it) }
+            .getOrNull()
+        return profile.copy(avatarUrl = signed)
+    }
+
+    private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
+        profiles.map { resolveAvatar(it) }
 
     suspend fun updateLastSeen(userId: String) {
         db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
@@ -145,24 +168,23 @@ class ChatRepository {
         }
         val path = "$userId/${UUID.randomUUID()}.$ext"
         client.storage.from("amz-avatars").upload(path, bytes)
-        val publicUrl = "${com.amz.messenger.BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/$path"
-        db["profiles"].update({ set("avatar_url", publicUrl) }) { filter { eq("id", userId) } }
-        return publicUrl
+        db["profiles"].update({ set("avatar_url", path) }) { filter { eq("id", userId) } }
+        return client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
     }
 
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.isBlank()) return emptyList()
-        return db["profiles"].select {
+        return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
             filter { ilike("username", "%$clean%") }
             limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList()
+        }.decodeList<Profile>())
     }
 
     suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
-        return db["messages"].select {
+        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 100).toLong())
@@ -172,7 +194,7 @@ class ChatRepository {
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
-        return db["conversations"].select {
+        return db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
             filter {
                 eq("conversation_type", "channel")
                 eq("is_public", true)
@@ -185,36 +207,38 @@ class ChatRepository {
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
         // Fetch related rows in batches instead of issuing 4-5 sequential requests per chat.
-        val memberships = db["conversation_members"].select {
+        val memberships = db["conversation_members"].select(columns = Columns.raw("conversation_id,user_id,role,joined_at,last_read_at,is_archived,is_muted,joined_via_invite,admin_permissions")) {
             filter { eq("user_id", userId) }
         }.decodeList<MemberRow>().filter { includeArchived || !it.isArchived }
         if (memberships.isEmpty()) return emptyList()
 
         val conversationIds = memberships.map { it.conversationId }.distinct()
-        val conversations = db["conversations"].select {
+        val conversations = db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
             filter { isIn("id", conversationIds) }
         }.decodeList<Conversation>().associateBy { it.id }
         val validIds = conversationIds.filter { it in conversations }
         if (validIds.isEmpty()) return emptyList()
 
-        val allMembers = db["conversation_members"].select {
+        val allMembers = db["conversation_members"].select(columns = Columns.raw("conversation_id,user_id,role,joined_at,last_read_at,is_archived,is_muted,joined_via_invite,admin_permissions")) {
             filter { isIn("conversation_id", validIds) }
         }.decodeList<MemberRow>().groupBy { it.conversationId }
         val peerIds = allMembers.values.flatten().asSequence()
             .filter { it.userId != userId }.map { it.userId }.distinct().toList()
-        val profiles = if (peerIds.isEmpty()) emptyMap() else db["profiles"].select {
-            filter { isIn("id", peerIds) }
-        }.decodeList<Profile>().associateBy { it.id }
+        val profiles = if (peerIds.isEmpty()) emptyMap() else resolveAvatars(
+            db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
+                filter { isIn("id", peerIds) }
+            }.decodeList<Profile>()
+        ).associateBy { it.id }
 
         // A bounded shared message window supplies last-message previews and unread badges.
         val deletedForMe = runCatching {
-            db["message_deletions"].select {
+            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
                 filter { eq("user_id", userId) }
                 limit(2000)
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
         }.getOrDefault(emptySet())
 
-        val recentMessages = db["messages"].select {
+        val recentMessages = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { isIn("conversation_id", validIds) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(3000)
@@ -273,12 +297,12 @@ class ChatRepository {
 
     suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
         val deletedForMe = runCatching {
-            db["message_deletions"].select {
+            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
                 filter { eq("user_id", userId) }
                 limit(500)
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
         }.getOrDefault(emptySet())
-        return db["messages"].select {
+        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 500).toLong())
@@ -287,14 +311,14 @@ class ChatRepository {
 
     suspend fun getMessagesByIds(messageIds: List<String>): Map<String, ChatMessage> {
         if (messageIds.isEmpty()) return emptyMap()
-        return db["messages"].select {
+        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { isIn("id", messageIds) }
             limit(200)
         }.decodeList<ChatMessage>().associateBy { it.id }
     }
 
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
-        db["messages"].select {
+        db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId); eq("is_pinned", true) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(30)
@@ -356,7 +380,10 @@ class ChatRepository {
 
     suspend fun getProfilesByIds(userIds: List<String>): List<Profile> {
         if (userIds.isEmpty()) return emptyList()
-        return db["profiles"].select { filter { isIn("id", userIds.distinct()) }; limit(userIds.size.toLong()) }.decodeList()
+        return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
+            filter { isIn("id", userIds.distinct()) }
+            limit(userIds.size.toLong())
+        }.decodeList<Profile>())
     }
 
     suspend fun setInviteApproval(conversationId: String, enabled: Boolean) {
@@ -390,14 +417,14 @@ class ChatRepository {
     }
 
     suspend fun getMembers(conversationId: String): List<Pair<Profile, MemberRow>> {
-        val members = db["conversation_members"].select {
+        val members = db["conversation_members"].select(columns = Columns.raw("conversation_id,user_id,role,joined_at,last_read_at,is_archived,is_muted,joined_via_invite,admin_permissions")) {
             filter { eq("conversation_id", conversationId) }
         }.decodeList<MemberRow>()
         if (members.isEmpty()) return emptyList()
 
         // One profile query for the whole group; avoid N+1 network requests on large groups.
         val userIds = members.map { it.userId }.distinct()
-        val profilesById = db["profiles"].select {
+        val profilesById = db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
             filter { isIn("id", userIds) }
             limit(userIds.size.toLong())
         }.decodeList<Profile>().associateBy { it.id }
@@ -457,7 +484,7 @@ class ChatRepository {
             inserted = true
         }.onFailure { insertError ->
             val alreadyStored = runCatching {
-                db["messages"].select { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
+                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
                     .decodeList<ChatMessage>().isNotEmpty()
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
@@ -522,7 +549,7 @@ class ChatRepository {
     }
 
     suspend fun getCustomFolders(userId: String): List<CustomChatFolder> =
-        db["user_chat_folders"].select {
+        db["user_chat_folders"].select(columns = Columns.raw("id,user_id,name,icon,conversation_types,include_muted,sort_order")) {
             filter { eq("user_id", userId) }
             order("sort_order", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(30)
@@ -544,7 +571,7 @@ class ChatRepository {
     }
 
     suspend fun getNotificationPreferences(userId: String): NotificationPreferences =
-        db["push_notification_preferences"].select { filter { eq("user_id", userId) } }
+        db["push_notification_preferences"].select(columns = Columns.raw("user_id,messages_enabled,groups_enabled,channels_enabled,stories_enabled,preview_enabled")) { filter { eq("user_id", userId) } }
             .decodeList<NotificationPreferences>().firstOrNull() ?: NotificationPreferences(userId)
 
     suspend fun saveNotificationPreferences(preferences: NotificationPreferences) {
@@ -575,7 +602,7 @@ class ChatRepository {
     }
 
     suspend fun getConversationTopics(conversationId: String): List<ConversationTopic> =
-        db["conversation_topics"].select {
+        db["conversation_topics"].select(columns = Columns.raw("id,conversation_id,name,description,icon_emoji,created_by,created_at,is_closed,poll_type,correct_option_id,explanation,hide_results_until_vote")) {
             filter { eq("conversation_id", conversationId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(100)
@@ -606,7 +633,7 @@ class ChatRepository {
         }).decodeAs<String>()
 
     suspend fun getScheduledMessages(conversationId: String): List<ScheduledMessage> =
-        db["scheduled_messages"].select {
+        db["scheduled_messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,send_at,created_at,send_when_online,sent_at,cancelled_at")) {
             filter {
                 eq("conversation_id", conversationId)
                 gt("send_at", Instant.now().toString())
@@ -715,7 +742,7 @@ class ChatRepository {
     }
 
     suspend fun getMessageEditHistory(messageId: String): List<MessageEditHistory> =
-        db["message_edit_history"].select {
+        db["message_edit_history"].select(columns = Columns.raw("message_id,editor_id,old_body,new_body,edited_at")) {
             filter { eq("message_id", messageId) }
             order("edited_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(30)
@@ -755,21 +782,21 @@ class ChatRepository {
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
-        val saved = db["saved_messages"].select {
+        val saved = db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
             filter { eq("user_id", userId) }
             order("saved_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
         }.decodeList<SavedMessageRow>()
         return saved.mapNotNull { row ->
             runCatching {
-                db["messages"].select { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
+                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
             }.getOrNull()
         }
     }
 
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
         val existing = runCatching {
-            db["message_reactions"].select {
+            db["message_reactions"].select(columns = Columns.raw("message_id,user_id,emoji,created_at")) {
                 filter { eq("message_id", messageId); eq("user_id", userId); eq("emoji", emoji) }
                 limit(1)
             }.decodeList<MessageReactionRow>().firstOrNull()
@@ -786,7 +813,7 @@ class ChatRepository {
     }
 
     suspend fun getReactions(messageId: String, userId: String): List<ReactionSummary> {
-        val rows = db["message_reactions"].select {
+        val rows = db["message_reactions"].select(columns = Columns.raw("message_id,user_id,emoji,created_at")) {
             filter { eq("message_id", messageId) }; limit(200)
         }.decodeList<MessageReactionRow>()
         return rows.groupBy { it.emoji }.map { (emoji, items) ->
@@ -796,7 +823,7 @@ class ChatRepository {
 
     suspend fun getReactionsForMessages(messageIds: List<String>, userId: String): Map<String, List<ReactionSummary>> {
         if (messageIds.isEmpty()) return emptyMap()
-        val rows = db["message_reactions"].select {
+        val rows = db["message_reactions"].select(columns = Columns.raw("message_id,user_id,emoji,created_at")) {
             filter { isIn("message_id", messageIds) }
             limit(2000)
         }.decodeList<MessageReactionRow>()
@@ -808,22 +835,12 @@ class ChatRepository {
     }
 
     suspend fun markRead(conversationId: String, userId: String) {
-        val now = Instant.now().toString()
-        db["conversation_members"].update({ set("last_read_at", now) }) {
-            filter { eq("conversation_id", conversationId); eq("user_id", userId) }
-        }
-        val unread = runCatching {
-            db["messages"].select {
-                filter { eq("conversation_id", conversationId); neq("sender_id", userId) }
-                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-                limit(100)
-            }.decodeList<ChatMessage>()
-        }.getOrDefault(emptyList())
-        unread.forEach { message ->
-            runCatching { db["message_read_receipts"].insert(buildJsonObject {
-                put("message_id", message.id); put("user_id", userId)
-            }) }
-        }
+        // The server checks conversation membership and the account's receipt
+        // preference, advances last_read_at and upserts receipts for every
+        // incoming message in the conversation.
+        client.postgrest.rpc("mark_conversation_read", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        })
     }
 
     /**
@@ -843,7 +860,7 @@ class ChatRepository {
 
     suspend fun getDeliveredMessageIds(messageIds: List<String>): Set<String> {
         if (messageIds.isEmpty()) return emptySet()
-        val rows = db["message_delivery_receipts"].select {
+        val rows = db["message_delivery_receipts"].select(columns = Columns.raw("message_id,user_id,delivered_at")) {
             filter { isIn("message_id", messageIds) }
             limit(500)
         }.decodeList<MessageDeliveryReceiptRow>()
@@ -877,7 +894,7 @@ class ChatRepository {
 
     suspend fun getReadMessageIds(messageIds: List<String>): Set<String> {
         if (messageIds.isEmpty()) return emptySet()
-        val rows = db["message_read_receipts"].select {
+        val rows = db["message_read_receipts"].select(columns = Columns.raw("message_id,user_id,read_at")) {
             filter { isIn("message_id", messageIds) }; limit(500)
         }.decodeList<MessageReadReceiptRow>()
         return rows.map { it.messageId }.toSet()
@@ -893,7 +910,7 @@ class ChatRepository {
     suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> {
         val clean = query.trim()
         if (clean.isBlank()) return emptyList()
-        return db["messages"].select {
+        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId); ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(50)
@@ -911,7 +928,7 @@ class ChatRepository {
         topicId: String? = null,
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ChatMessage {
-        val existing = runCatching { db["messages"].select { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
+        val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
         val name = displayName?.take(100) ?: runCatching {
@@ -1061,7 +1078,7 @@ class ChatRepository {
     }
 
     suspend fun getStoriesFeed(currentUserId: String): List<StoryFeedItem> {
-        val stories = db["stories"].select {
+        val stories = db["stories"].select(columns = Columns.raw("id,user_id,body,media_path,media_mime,created_at,expires_at,audience,allowed_user_ids,replies_enabled")) {
             filter { gt("expires_at", Instant.now().toString()) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
@@ -1069,13 +1086,13 @@ class ChatRepository {
         if (stories.isEmpty()) return emptyList()
 
         val userIds = stories.map { it.userId }.distinct()
-        val profiles = db["profiles"].select {
+        val profiles = resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
             filter { isIn("id", userIds) }
             limit(userIds.size.toLong())
-        }.decodeList<Profile>().associateBy { it.id }
+        }.decodeList<Profile>()).associateBy { it.id }
 
         val viewed = runCatching {
-            db["story_views"].select {
+            db["story_views"].select(columns = Columns.raw("story_id,viewer_id,viewed_at")) {
                 filter { eq("viewer_id", currentUserId) }; limit(500)
             }.decodeList<StoryViewRow>().map { it.storyId }.toSet()
         }.getOrDefault(emptySet())
@@ -1090,7 +1107,7 @@ class ChatRepository {
     }
 
     suspend fun getStoryCloseFriends(ownerId: String): List<Profile> {
-        val rows = db["story_close_friends"].select { filter { eq("owner_id", ownerId) }; limit(500) }
+        val rows = db["story_close_friends"].select(columns = Columns.raw("owner_id,friend_id")) { filter { eq("owner_id", ownerId) }; limit(500) }
             .decodeList<kotlinx.serialization.json.JsonObject>()
         val ids = rows.mapNotNull { it["friend_id"]?.toString()?.trim('"') }
         return getProfilesByIds(ids)
@@ -1115,7 +1132,7 @@ class ChatRepository {
     }
 
     suspend fun getStoryReplies(storyId: String): List<StoryReply> =
-        db["story_replies"].select {
+        db["story_replies"].select(columns = Columns.raw("id,story_id,sender_id,body,created_at")) {
             filter { eq("story_id", storyId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(100)
