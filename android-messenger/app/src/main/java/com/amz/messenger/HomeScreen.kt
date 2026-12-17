@@ -151,6 +151,12 @@ fun MessengerHome(
                 })
                 HorizontalDivider()
                 DrawerButton(
+                    icon = Icons.Filled.ChatBubble,
+                    label = "گفتگوها",
+                    selected = tab == MessengerTab.CHATS,
+                    onClick = { tab = MessengerTab.CHATS; folder = MessengerFolder.ALL; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
                     icon = Icons.Filled.GroupAdd,
                     label = "گروه جدید",
                     selected = false,
@@ -233,6 +239,7 @@ fun MessengerHome(
                                     when (tab) {
                                         MessengerTab.CHATS -> "AMZ"
                                         MessengerTab.CONTACTS -> "مخاطبین"
+                                        MessengerTab.CALLS -> "تماس‌ها"
                                         MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
                                         MessengerTab.SETTINGS -> "تنظیمات"
                                     },
@@ -531,7 +538,7 @@ private fun MessengerFolders(
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(folder.label, fontSize = 12.sp)
-                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                        if (unread > 0) Badge { Text(messengerPersianDigits(if (unread > 99) "99+" else unread.toString())) }
                     }
                 }
             )
@@ -714,7 +721,7 @@ private fun MessengerNewChat(
             Column {
                 if (group) {
                     OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("نام گروه") })
-                    Text("انتخاب اعضا: ".plus(selected.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("انتخاب اعضا: ".plus(messengerPersianDigits(selected.size.toString())), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(query, {
                     query = it
@@ -731,7 +738,7 @@ private fun MessengerNewChat(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName, fontSize = 13.sp)
-                                Text("@".plus(person.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(messengerUsername(person.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (group) Checkbox(checked, { selected = if (it) selected + person else selected.filterNot { p -> p.id == person.id } })
                         }
