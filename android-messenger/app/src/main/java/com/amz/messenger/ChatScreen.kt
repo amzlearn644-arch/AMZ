@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -94,6 +95,9 @@ fun MessengerChatScreen(
     onChanged: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    BackHandler {
+        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
+    }
     val chatSnackbarHostState = remember(item.conversation.id) { SnackbarHostState() }
     var chatRetryRequested by remember(item.conversation.id) { mutableStateOf(false) }
     val reportChatMessage: (String) -> Unit = { rawMessage ->
@@ -1150,7 +1154,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                 }
 
                 AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ messageText += it; emojiVisible = false }, { emojiVisible = false })
+                    MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
                 if (recording) {
                     Text(
@@ -1543,6 +1547,7 @@ private fun MessengerMessageBubble(
                 .widthIn(max = maxBubbleWidth)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = bubbleShape,
+            contentColor = if (mine) Color.White else MaterialTheme.colorScheme.onSurface,
             color = when {
                 emojiOnly -> Color.Transparent
                 selected -> Color(0xFF355F83)
