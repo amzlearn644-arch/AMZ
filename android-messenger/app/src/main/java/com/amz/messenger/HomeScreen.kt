@@ -419,22 +419,21 @@ private fun DrawerButton(
     )
 }
 
+private fun unreadFolderProjection(conversations: List<ConversationItem>): List<FolderUnreadItem> =
+    conversations.map { item ->
+        FolderUnreadItem(
+            conversationType = item.conversation.conversationType,
+            unreadCount = item.unreadCount,
+            archived = item.archived,
+            muted = item.muted
+        )
+    }
+
 private fun folderUnreadCount(conversations: List<ConversationItem>, folder: MessengerFolder): Int =
-    conversations.asSequence().filter { item ->
-        when (folder) {
-            MessengerFolder.ALL -> !item.archived
-            MessengerFolder.PRIVATE -> item.conversation.conversationType == "direct" && !item.archived
-            MessengerFolder.GROUPS -> item.conversation.conversationType == "group" && !item.archived
-            MessengerFolder.CHANNELS -> item.conversation.conversationType == "channel" && !item.archived
-            MessengerFolder.ARCHIVED -> item.archived
-        }
-    }.sumOf { it.unreadCount }
+    countStandardFolderUnread(unreadFolderProjection(conversations), StandardFolderType.valueOf(folder.name))
 
 private fun customFolderUnreadCount(conversations: List<ConversationItem>, folder: CustomChatFolder): Int =
-    conversations.asSequence().filter { item ->
-        item.conversation.conversationType in folder.conversationTypes &&
-            (folder.includeMuted || !item.muted) && !item.archived
-    }.sumOf { it.unreadCount }
+    countCustomFolderUnread(unreadFolderProjection(conversations), folder.conversationTypes, folder.includeMuted)
 
 @Composable
 private fun MessengerFolders(
