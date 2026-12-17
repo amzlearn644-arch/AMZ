@@ -172,8 +172,7 @@ fun MessengerChatScreen(
     var searchText by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
-    var readIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var deliveredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var messageStatuses by remember { mutableStateOf<Map<String, MessageDeliveryStatus>>(emptyMap()) }
     var deliveredAckIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var emojiVisible by remember { mutableStateOf(false) }
     var showStickerPicker by remember { mutableStateOf(false) }
@@ -210,15 +209,14 @@ fun MessengerChatScreen(
             runCatching { repository.markDelivered(notYetAcknowledged) }
                 .onSuccess { deliveredAckIds = deliveredAckIds + notYetAcknowledged }
         }
-        deliveredIds = runCatching {
-            repository.getDeliveredMessageIds(latest.filter { it.senderId == userId }.map { it.id })
-        }.getOrDefault(emptySet())
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
             runCatching { repository.markRead(item.conversation.id, userId) }
             lastMarkedIncomingMessageId = newestIncomingId
         }
-        readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
+        messageStatuses = runCatching {
+            repository.getMessageStatuses(latest.filter { it.senderId == userId }.map { it.id })
+        }.getOrDefault(emptyMap())
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
     }
 
@@ -1129,9 +1127,11 @@ fun MessengerChatScreen(
                     userId = userId,
                     repository = repository,
                     reactions = reactions,
-                    read = message.id in readIds,
-                    delivered = message.id in deliveredIds,
-                    sending = localPendingMessages.any { it.id == message.id },
+                    messageStatus = if (localPendingMessages.any { it.id == message.id }) {
+                        MessageDeliveryStatus.SENDING
+                    } else {
+                        messageStatuses[message.id] ?: MessageDeliveryStatus.SENT
+                    },
                     groupFirst = index == 0 ||
                         displayedMessages[index - 1].senderId != message.senderId ||
                         messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt),
@@ -1429,9 +1429,7 @@ private fun MessengerMessageBubble(
     userId: String,
     repository: ChatRepository,
     reactions: Map<String, List<ReactionSummary>>,
-    read: Boolean,
-    delivered: Boolean,
-    sending: Boolean,
+    messageStatus: MessageDeliveryStatus,
     groupFirst: Boolean,
     groupLast: Boolean,
     selected: Boolean,
@@ -1612,10 +1610,10 @@ private fun MessengerMessageBubble(
                                             append("  ")
                                             append(
                                                 when {
-                                                    sending -> "◷"
-                                                    read -> "✓✓"
-                                                    delivered -> "✓✓"
-                                                    else -> "✓"
+                                                    MessageDeliveryStatus.SENDING -> "◷"
+                                                    MessageDeliveryStatus.READ -> "✓✓"
+                                                    MessageDeliveryStatus.DELIVERED -> "✓✓"
+                                                    MessageDeliveryStatus.SENT -> "✓"
                                                 }
                                             )
                                         }
@@ -1648,16 +1646,16 @@ private fun MessengerMessageBubble(
                         if (mine) {
                             Spacer(Modifier.width(3.dp))
                             when {
-                                sending -> Icon(
+                                messageStatus == MessageDeliveryStatus.SENDING -> Icon(
                                     Icons.Filled.Schedule,
                                     contentDescription = "در حال ارسال",
                                     tint = timeColor,
                                     modifier = Modifier.size(13.dp)
                                 )
-                                read || delivered -> Icon(
+                                messageStatus == MessageDeliveryStatus.READ || messageStatus == MessageDeliveryStatus.DELIVERED -> Icon(
                                     Icons.Filled.DoneAll,
-                                    contentDescription = if (read) "خوانده‌شده" else "تحویل‌شده",
-                                    tint = if (read) Color(0xFF63B8F4) else timeColor,
+                                    contentDescription = if (messageStatus == MessageDeliveryStatus.READ) "خوانده‌شده" else "تحویل‌شده",
+                                    tint = if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 else -> Icon(
