@@ -904,6 +904,7 @@ class ChatRepository {
             path = storagePath
         ) {
             this.contentType = ContentType.parse(contentType)
+            upsert = true
         }
 
         ActiveAttachmentUploads.register(clientMessageId, upload)
@@ -921,6 +922,7 @@ class ChatRepository {
                 try {
                     upload.startOrResumeUploading()
                     upload.stateFlow.first { it.isDone }
+                    onProgress(bytes.size.toLong(), bytes.size.toLong())
                 } catch (cancelled: CancellationException) {
                     runCatching { upload.pause() }
                     throw cancelled
