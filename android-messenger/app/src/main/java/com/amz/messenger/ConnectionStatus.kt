@@ -38,7 +38,6 @@ fun rememberAmzConnectionStatus(): String {
     var hadWorkingBackend by remember { mutableStateOf(false) }
     var recoveringConnection by remember { mutableStateOf(false) }
     var backendReachable by remember { mutableStateOf(false) }
-    val realtimeConnected = GlobalRealtimeStatus.connected
 
     fun hasValidatedInternet(): Boolean {
         val network = connectivity.activeNetwork ?: return false
