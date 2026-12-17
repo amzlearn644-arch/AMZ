@@ -812,13 +812,14 @@ class ChatRepository {
      * fetched. This is separate from markRead so read receipts can be disabled
      * without losing the grey double-check delivery state.
      */
-    suspend fun markDelivered(messageIds: List<String>, userId: String) {
-        messageIds.distinct().take(100).forEach { messageId ->
-            db["message_delivery_receipts"].upsert(buildJsonObject {
-                put("message_id", messageId)
-                put("user_id", userId)
-            })
-        }
+    suspend fun markDelivered(messageIds: List<String>) {
+        val ids = messageIds.distinct().take(100)
+        if (ids.isEmpty()) return
+        client.postgrest.rpc("acknowledge_messages_delivered", buildJsonObject {
+            putJsonArray("p_message_ids") {
+                ids.forEach { add(JsonPrimitive(it)) }
+            }
+        })
     }
 
     suspend fun getDeliveredMessageIds(messageIds: List<String>): Set<String> {
