@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -108,6 +109,12 @@ fun MessengerChatScreen(
             )
             if (result == SnackbarResult.ActionPerformed) chatRetryRequested = true
         }
+    }
+    BackHandler(enabled = true) {
+        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet()
+        else if (emojiVisible) emojiVisible = false
+        else if (showPeerProfile) showPeerProfile = false
+        else onBack()
     }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -1645,7 +1652,7 @@ private fun MessengerMessageBubble(
                             }
                         }
                         if (message.body != "تصویر" && message.body.isNotBlank()) {
-                            Text(message.body, Modifier.padding(top = 5.dp))
+                            Text(message.body, Modifier.padding(top = 5.dp), color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
@@ -1731,7 +1738,7 @@ private fun MessengerMessageBubble(
                                 fontSize = 14.sp
                             )
                         } else {
-                            Text(message.body, fontSize = 14.sp)
+                            Text(message.body, fontSize = 14.sp, color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
