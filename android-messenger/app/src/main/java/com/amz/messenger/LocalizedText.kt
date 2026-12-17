@@ -306,6 +306,11 @@ private val faToEn = mapOf(
     "دستگاه‌های ثبت‌شده برای حساب تو. با لغو یک دستگاه، دسترسی برنامه در اجرای بعدی آن مسدود می‌شود." to "Devices registered to your account. Revoking a device blocks app access the next time it runs.",
     "دستگاهی ثبت نشده است." to "No devices are registered.",
     "آخرین فعالیت: " to "Last active: ", "این دستگاه" to "This device",
+    "این بخش فقط فایل‌های موقت و قابل‌بازسازی را پاک می‌کند؛ پیام‌ها، حساب کاربری و تنظیمات حذف نمی‌شوند." to "This only clears temporary, rebuildable files. Your messages, account and settings will not be deleted.",
+    "رسانه‌های ذخیره‌شده برای استفادهٔ آفلاین در نسخه‌های بعدی به‌صورت جداگانه مدیریت خواهند شد." to "Media saved for offline use will be managed separately in a future version.",
+    "زبان برنامه ذخیره می‌شود و تغییرات بلافاصله اعمال می‌شوند." to "The app language is saved and changes take effect immediately.",
+    "پیام‌های AMZ" to "Rozhinagram messages",
+
     "دسترسی دستگاه لغو شد." to "Device access revoked.",
     "لغو دستگاه ناموفق بود." to "Could not revoke device access.",
     "تازه‌سازی فهرست" to "Refresh list",
