@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -1996,35 +1998,46 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
 
 @Composable
 private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("پروفایل مخاطب") },
-        text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 86)
-                Spacer(Modifier.height(10.dp))
-                Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                    IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    Text("اطلاعات مخاطب", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
-                if (!profile.bio.isNullOrBlank()) {
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Start))
-                    Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(7.dp))
-                    Text("آخرین بازدید", fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(lastSeen, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(Modifier.height(24.dp))
+                    MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 116)
+                    Spacer(Modifier.height(14.dp))
+                    Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                        IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+                    }
+                    Card(Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("دربارهٔ من", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(7.dp))
+                            Text(profile.bio?.takeIf { it.isNotBlank() } ?: "توضیحی ثبت نشده است.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(10.dp))
+                            Text("آخرین بازدید", fontSize = 13.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text(lastSeen, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
-    )
+        }
+    }
 }
 
 @Composable
