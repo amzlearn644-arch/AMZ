@@ -46,6 +46,7 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -241,11 +242,12 @@ private fun MessengerRoot() {
                     GlobalPresenceStore.applyChange(joins, leaves)
                 }
             }
+            var presenceSubscribed = false
             try {
                 val globalSubscribe = withTimeoutOrNull(5_000) {
                     runCatching { channel.subscribe(blockUntilSubscribed = true) }
                 }
-                val presenceSubscribed = globalSubscribe?.isSuccess == true
+                presenceSubscribed = globalSubscribe?.isSuccess == true
                 GlobalRealtimeStatus.connected = presenceSubscribed
                 if (!presenceSubscribed) {
                     Log.w("AMZ-Realtime", "Global realtime did not connect in time; presence tracking is disabled and REST fallback remains active")
@@ -276,7 +278,7 @@ private fun MessengerRoot() {
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
                 withContext(NonCancellable) {
-                    if (globalSubscribe?.isSuccess == true && mayShareGlobally) {
+                    if (presenceSubscribed && mayShareGlobally) {
                         withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
                     }
                     withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
