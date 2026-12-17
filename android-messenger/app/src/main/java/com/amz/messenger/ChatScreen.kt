@@ -208,7 +208,7 @@ fun MessengerChatScreen(
         val notYetAcknowledged = incomingIds.filterNot { it in deliveredAckIds }
         if (notYetAcknowledged.isNotEmpty()) {
             runCatching { repository.markDelivered(notYetAcknowledged, userId) }
-            deliveredAckIds = deliveredAckIds + notYetAcknowledged
+                .onSuccess { deliveredAckIds = deliveredAckIds + notYetAcknowledged }
         }
         deliveredIds = runCatching {
             repository.getDeliveredMessageIds(latest.filter { it.senderId == userId }.map { it.id })
@@ -1010,6 +1010,7 @@ fun MessengerChatScreen(
                                     topicId = activeTopicId
                                 )
                                 activeSendingMessages = activeSendingMessages + pending
+                                autoScrollToLatest = true
                                 messageText = ""
                                 silentNextMessage = false
                                 busy = true
@@ -1131,7 +1132,9 @@ fun MessengerChatScreen(
                     read = message.id in readIds,
                     delivered = message.id in deliveredIds,
                     sending = localPendingMessages.any { it.id == message.id },
-                    groupFirst = index == 0 || displayedMessages[index - 1].senderId != message.senderId,
+                    groupFirst = index == 0 ||
+                        displayedMessages[index - 1].senderId != message.senderId ||
+                        messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt),
                     groupLast = index == displayedMessages.lastIndex || displayedMessages[index + 1].senderId != message.senderId,
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
