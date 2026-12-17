@@ -370,6 +370,13 @@ data class MessageReadReceiptRow(
     @SerialName("read_at") val readAt: String = ""
 )
 
+@Serializable
+data class MessageDeliveryReceiptRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("delivered_at") val deliveredAt: String = ""
+)
+
 
 @Serializable
 data class ChatPresence(
