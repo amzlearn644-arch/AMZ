@@ -180,10 +180,17 @@ fun MessengerChatScreen(
     val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
     var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
     LaunchedEffect(item.conversation.id) {
-        while (true) {
-            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
-                .sortedByDescending { it.createdAt }
-            delay(450)
+        // Transfer history is disk-backed: keep file I/O off the UI thread.
+        while (isActive) {
+            val snapshot = runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    attachmentTransferStore.all()
+                        .filter { it.conversationId == item.conversation.id }
+                        .sortedByDescending { it.createdAt }
+                }
+            }.getOrNull()
+            if (snapshot != null) conversationTransfers = snapshot
+            delay(1_500)
         }
     }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
@@ -226,13 +233,34 @@ fun MessengerChatScreen(
     }
 
     suspend fun refresh() = refreshMutex.withLock {
-        val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrElse { val cached = encryptedMessageCache.read(item.conversation.id); if (cached.isNotEmpty()) messages = cached; return@withLock }
-        encryptedMessageCache.write(item.conversation.id, latest)
+        val latest = runCatching { repository.getMessages(item.conversation.id, userId, pageSize = 100) }
+            .getOrElse {
+                Log.w("AMZ-Chat", "Message refresh failed; showing cached conversation", it)
+                val cached = runCatching {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        encryptedMessageCache.read(item.conversation.id)
+                    }
+                }.getOrNull().orEmpty()
+                if (cached.isNotEmpty()) messages = cached
+                return@withLock
+            }
+
+        // Cache I/O is best-effort and must not cancel the chat refresh.
+        runCatching {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                encryptedMessageCache.write(item.conversation.id, latest)
+            }
+        }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+
         runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
             .onSuccess { replyPreviews = it }
+            .onFailure { Log.w("AMZ-Chat", "Reply previews unavailable", it) }
+
+        // Avoid a burst of one network request per historical poll on chat entry.
         val refreshedPolls = mutableMapOf<String, PollUiState>()
-        latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
-            runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
+        latest.asReversed().asSequence().filter { it.messageType == "poll" }.take(20).forEach { pollMessage ->
+            runCatching { repository.getPollState(pollMessage.id, userId) }
+                .getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
         }
         pollStates = refreshedPolls
         runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
@@ -790,7 +818,8 @@ fun MessengerChatScreen(
         snackbarHost = { SnackbarHost(chatSnackbarHostState) },
         topBar = {
             TopAppBar(
-                modifier = Modifier.height(56.dp),
+                // Keep the full Material app-bar height; 56dp compressed the header on IME resize.
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                 title = {
                     if (selectedMessageIds.isNotEmpty()) {
                         Text("${selectedMessageIds.size} پیام انتخاب‌شده", fontWeight = FontWeight.Bold, fontSize = 15.sp)
