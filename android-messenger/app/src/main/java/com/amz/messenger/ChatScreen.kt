@@ -401,7 +401,9 @@ fun MessengerChatScreen(
                         pending.body,
                         pending.replyTo,
                         ttlSeconds = pending.ttlSeconds,
-                        clientMessageId = pending.clientMessageId
+                        clientMessageId = pending.clientMessageId,
+                        silent = pending.silent,
+                        topicId = pending.topicId
                     )
                 }.isSuccess
                 if (sent) {
