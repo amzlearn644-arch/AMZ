@@ -16,11 +16,18 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         val topicId = inputData.getString(TOPIC_ID)?.takeIf { it.isNotBlank() }
         val store = AttachmentTransferStore(applicationContext)
         return try {
-            store.update(id, "uploading", 5)
-            setProgress(androidx.work.workDataOf("progress" to 5))
-            ChatRepository().uploadAttachment(applicationContext, uri, conversation, user, ttl, id, name, topicId)
+            store.update(id, "uploading", 0)
+            ChatRepository().uploadAttachment(
+                applicationContext, uri, conversation, user, ttl, id, name, topicId
+            ) { uploadedBytes, totalBytes ->
+                store.updateProgress(id, uploadedBytes, totalBytes)
+                setProgress(androidx.work.workDataOf(
+                    "progress" to if (totalBytes > 0L) ((uploadedBytes * 100L) / totalBytes).toInt() else 0,
+                    "uploaded_bytes" to uploadedBytes,
+                    "total_bytes" to totalBytes
+                ))
+            }
             store.update(id, "completed", 100)
-            setProgress(androidx.work.workDataOf("progress" to 100))
             Result.success()
         } catch (e: Throwable) {
             store.update(id, if (runAttemptCount >= 3) "failed" else "retrying", 0, e.message)
