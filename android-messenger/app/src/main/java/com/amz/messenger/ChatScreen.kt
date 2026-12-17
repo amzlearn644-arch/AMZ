@@ -1449,10 +1449,8 @@ private fun MessengerMessageBubble(
         !emojiOnly
     val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
-    val statusTextColor = when {
-        read -> Color(0xFF63B8F4)
-        else -> timeColor
-    }
+    val statusTextColor =
+        if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
     val bubbleShape = if (mine) {
         RoundedCornerShape(
             topStart = if (groupFirst) 17.dp else 6.dp,
@@ -1609,7 +1607,7 @@ private fun MessengerMessageBubble(
                                         withStyle(SpanStyle(fontSize = 9.sp, color = statusTextColor)) {
                                             append("  ")
                                             append(
-                                                when {
+                                                when (messageStatus) {
                                                     MessageDeliveryStatus.SENDING -> "◷"
                                                     MessageDeliveryStatus.READ -> "✓✓"
                                                     MessageDeliveryStatus.DELIVERED -> "✓✓"
