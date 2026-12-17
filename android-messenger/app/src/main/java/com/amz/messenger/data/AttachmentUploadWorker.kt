@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 
 class AttachmentUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -29,6 +30,8 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
             }
             store.update(id, "completed", 100)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Throwable) {
             store.update(id, if (runAttemptCount >= 3) "failed" else "retrying", 0, e.message)
             if (runAttemptCount >= 3) Result.failure() else Result.retry()
