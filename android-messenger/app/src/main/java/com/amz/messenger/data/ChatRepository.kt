@@ -1159,6 +1159,71 @@ class ChatRepository {
         ).decodeSingle()
     }
 
+    suspend fun getSavedNotes(userId: String): List<SavedNote> {
+        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+            filter { eq("user_id", userId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(500)
+        }.decodeList<SavedNote>()
+        return notes.map { note ->
+            val signed = note.attachmentPath?.let { path ->
+                runCatching { client.storage.from("amz-saved-notes").createSignedUrl(path, 15.minutes) }.getOrNull()
+            }
+            note.copy(signedUrl = signed)
+        }
+    }
+
+    suspend fun createSavedNote(context: Context, userId: String, body: String, uri: Uri? = null): SavedNote {
+        val cleanBody = body.trim()
+        require(cleanBody.length <= 10000) { "متن حداکثر ۱۰۰۰۰ نویسه است." }
+        require(cleanBody.isNotEmpty() || uri != null) { "متن یا فایلی برای ذخیره وارد کن." }
+        var path: String? = null
+        var name: String? = null
+        var mime: String? = null
+        var size: Long? = null
+        if (uri != null) {
+            mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
+            }
+            require(bytes.isNotEmpty()) { "فایل خالی است." }
+            require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم فایل ۵۰ مگابایت است." }
+            name = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()?.take(120) ?: uri.lastPathSegment?.substringAfterLast('/')?.take(120) ?: "attachment"
+            val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+            path = "$userId/${UUID.randomUUID()}.$ext"
+            client.storage.from("amz-saved-notes").upload(path!!, bytes) {
+                contentType = ContentType.parse(mime!!)
+            }
+            size = bytes.size.toLong()
+        }
+        return try {
+            val inserted = db["saved_notes"].insert(NewSavedNote(userId, cleanBody, path, name, mime, size)).decodeSingle<SavedNote>()
+            val signed = inserted.attachmentPath?.let { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }
+            inserted.copy(signedUrl = signed)
+        } catch (error: Throwable) {
+            path?.let { runCatching { client.storage.from("amz-saved-notes").delete(it) } }
+            throw error
+        }
+    }
+
+    suspend fun deleteStory(storyId: String, userId: String) {
+        val owned = db["stories"].select(columns = Columns.raw("id,user_id,media_path")) {
+            filter { eq("id", storyId); eq("user_id", userId) }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+            ?: error("این استوری پیدا نشد یا متعلق به شما نیست.")
+        val mediaPath = owned["media_path"]?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
+        db["stories"].delete { filter { eq("id", storyId); eq("user_id", userId) } }
+        if (mediaPath != null) {
+            runCatching { client.storage.from("amz-stories").delete(mediaPath) }
+                .onFailure { Log.w("AMZ-Story", "Story media cleanup failed after deleting story row", it) }
+        }
+    }
+
     suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String, audience: String = "everyone", repliesEnabled: Boolean = true): Story {
         var path: String? = null
         var mime: String? = null
