@@ -196,6 +196,7 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -1130,17 +1131,20 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     voiceRecorder = null
                                     recording = false
                                     if (file != null) scope.launch {
+                                        voiceUploadProgress = 0L to file.length()
                                         runCatching {
                                             repository.uploadVoiceFile(
-                                                file,
-                                                item.conversation.id,
-                                                userId,
-                                                messageTtlSeconds.takeIf { it > 0L },
-                                                activeTopicId
+                                                file = file,
+                                                conversationId = item.conversation.id,
+                                                userId = userId,
+                                                ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                                                topicId = activeTopicId,
+                                                onProgress = { uploaded, total -> voiceUploadProgress = uploaded to total }
                                             )
                                         }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                             .onSuccess { refresh(); onChanged() }
                                         file.delete()
+                                        voiceUploadProgress = null
                                     }
                                 }
                             }
@@ -1168,6 +1172,13 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
+                }
+                voiceUploadProgress?.let { (sent, total) ->
+                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                    }
                 }
             }
         }
