@@ -27,16 +27,20 @@ Deno.serve(async (req: Request) => {
   const contentLength = Number(req.headers.get("content-length") ?? "0");
   if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
 
-  let input: { username?: string; display_name?: string; password?: string };
+  let input: { username?: string; display_name?: string; password?: string; phone_number?: string };
   try { input = await req.json(); }
   catch { return json({ message: "درخواست نامعتبر است." }, 400); }
 
   const username = (input.username ?? "").trim().toLowerCase();
   const displayName = (input.display_name ?? username).trim().slice(0, 40);
   const password = input.password ?? "";
+  const phoneNumber = (input.phone_number ?? "").trim();
 
   if (!/^[a-z0-9_]{3,24}$/.test(username)) {
     return json({ message: "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد." }, 400);
+  }
+  if (!/^09[0-9]{9}$/.test(phoneNumber)) {
+    return json({ message: "شماره موبایل باید ۱۱ رقم و با 09 شروع شود." }, 400);
   }
   if (password.length < 8 || password.length > 128) {
     return json({ message: "رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد." }, 400);
@@ -58,7 +62,7 @@ Deno.serve(async (req: Request) => {
       email,
       password,
       email_confirm: true,
-      user_metadata: { username, display_name: displayName || username },
+      user_metadata: { username, display_name: displayName || username, phone_number: phoneNumber },
     }),
   });
 
@@ -66,7 +70,7 @@ Deno.serve(async (req: Request) => {
     const data = await response.json().catch(() => ({}));
     const message = String(data.msg ?? data.message ?? "");
     if (response.status === 422 || response.status === 409 || /already|exists|registered/i.test(message)) {
-      return json({ message: "این نام کاربری قبلاً ثبت شده است." }, 409);
+      return json({ message: "این نام کاربری یا شماره موبایل قبلاً ثبت شده است." }, 409);
     }
     return json({ message: "ساخت حساب انجام نشد. دوباره تلاش کن." }, response.status >= 500 ? 503 : 400);
   }
