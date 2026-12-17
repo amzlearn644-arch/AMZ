@@ -29,7 +29,10 @@ class LocalizedTextTest {
         assertEquals("Message scheduled in 15 minutes.", localizeUiText("پیام برای 15 دقیقهٔ دیگر زمان‌بندی شد."))
         assertEquals("Today at 10:30", localizeUiText("امروز ساعت 10:30"))
         assertEquals("Queued: 3 messages • automatic retry", localizeUiText("در صف ارسال: 3 پیام • تلاش مجدد خودکار"))
-        assertEquals("60 seconds", localizeUiText("60 ثانیه"))
+        assertEquals("60 seconds", localizeUiText("۶۰ ثانیه"))
+        assertEquals("Sending voice message: 75%", localizeUiText("در حال ارسال پیام صوتی: ۷۵٪"))
+        assertEquals("Option 2", localizeUiText("گزینه ۲"))
+        assertEquals("Group • 4 members", localizeUiText("گروه • ۴ عضو"))
     }
 
     @Test
