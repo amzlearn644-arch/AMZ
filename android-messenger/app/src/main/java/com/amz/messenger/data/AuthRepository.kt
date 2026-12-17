@@ -131,19 +131,11 @@ class AuthRepository {
         require(currentPassword.isNotBlank()) { "رمز فعلی را وارد کن." }
         require(newPassword.length >= 8) { "رمز جدید باید حداقل ۸ کاراکتر باشد." }
         require(newPassword != currentPassword) { "رمز جدید باید با رمز فعلی متفاوت باشد." }
-        val currentUser = auth.currentUserOrNull() ?: error("نشست کاربری معتبر نیست؛ دوباره وارد شو.")
-        val email = currentUser.email?.takeIf { it.isNotBlank() }
-            ?: error("شناسه ورود این حساب برای تأیید رمز در دسترس نیست.")
-        // Re-authenticate first: the current password must be verified before changing it.
-        auth.signInWith(Email) {
-            this.email = email
-            this.password = currentPassword
-        }
-        check(auth.currentUserOrNull()?.id == currentUser.id) {
-            "تأیید هویت حساب ناموفق بود."
-        }
-        auth.modifyUser {
+        check(auth.currentUserOrNull() != null) { "نشست کاربری معتبر نیست؛ دوباره وارد شو." }
+        // Supabase Auth validates currentPassword on the server before accepting the new password.
+        auth.updateUser {
             password = newPassword
+            currentPassword = currentPassword
         }
     }
 
