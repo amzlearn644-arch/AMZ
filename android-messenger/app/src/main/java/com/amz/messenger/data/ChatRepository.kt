@@ -102,6 +102,65 @@ class ChatRepository {
         return resolveAvatar(profile)
     }
 
+    suspend fun getProfilePhotos(userId: String): List<ProfilePhoto> {
+        val records = db["profile_photos"].select {
+            filter { eq("user_id", userId) }
+        }.decodeList<ProfilePhoto>().sortedBy { it.position }
+        return records.map { photo ->
+            val signed = runCatching {
+                client.storage.from("amz-avatars").createSignedUrl(photo.storagePath, 5.minutes)
+            }.getOrNull()
+            photo.copy(signedUrl = signed)
+        }
+    }
+
+    suspend fun addProfilePhoto(userId: String, uri: Uri, context: Context): ProfilePhoto {
+        val existing = getProfilePhotos(userId)
+        require(existing.size < 6) { "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی." }
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
+            "فرمت تصویر پروفایل پشتیبانی نمی‌شود."
+        }
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("تصویر قابل خواندن نیست.")
+        }
+        require(bytes.size <= 5 * 1024 * 1024) { "حداکثر حجم هر عکس پروفایل ۵ مگابایت است." }
+        val extension = when (mime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/avif" -> "avif"
+            else -> "jpg"
+        }
+        val position = (0..5).first { slot -> existing.none { it.position == slot } }
+        val path = "$userId/gallery/\${UUID.randomUUID()}.$extension"
+        client.storage.from("amz-avatars").upload(path, bytes)
+        try {
+            db["profile_photos"].insert(buildJsonObject {
+                put("user_id", userId)
+                put("storage_path", path)
+                put("position", position)
+            })
+        } catch (error: Throwable) {
+            runCatching { client.storage.from("amz-avatars").delete(path) }
+            throw error
+        }
+        val saved = db["profile_photos"].select {
+            filter { eq("user_id", userId); eq("storage_path", path) }
+        }.decodeSingle<ProfilePhoto>()
+        val signed = client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
+        return saved.copy(signedUrl = signed)
+    }
+
+    suspend fun deleteProfilePhoto(userId: String, photoId: String) {
+        val photo = getProfilePhotos(userId).firstOrNull { it.id == photoId }
+            ?: error("عکس پروفایل پیدا نشد.")
+        client.storage.from("amz-avatars").delete(photo.storagePath)
+        db["profile_photos"].delete {
+            filter { eq("id", photoId); eq("user_id", userId) }
+        }
+    }
+
     private suspend fun resolveAvatar(profile: Profile): Profile {
         val stored = profile.avatarUrl?.takeIf { it.isNotBlank() } ?: return profile
         val path = when {
