@@ -22,7 +22,7 @@ class AMZApplication : Application() {
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("rozhi-image-cache").toOkioPath())
+                    .directory(filesDir.resolve("rozhi-image-cache").toOkioPath())
                     .maxSizeBytes(250L * 1024L * 1024L)
                     .build()
             }
