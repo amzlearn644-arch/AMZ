@@ -382,6 +382,17 @@ private val faToEn = mapOf(
     "رد" to "Decline", "عضو جدید تأیید شد." to "New member approved.",
     "تأیید درخواست ناموفق بود." to "Could not approve request.", "تأیید" to "Approve",
     "دسترسی این دستگاه توسط حساب لغو شده است." to "This device's access has been revoked by the account.",
+    "زمان‌بندی ارسال" to "Schedule message",
+    "  ویرایش‌شده" to "  Edited",
+    "  زمان‌دار" to "  Scheduled",
+    "ویرایش‌شده " to "Edited ",
+    "زمان‌دار " to "Scheduled ",
+    "اعضای گفتگو • " to "Chat members • ",
+    "همگام‌سازی انجام شد؛ " to "Sync complete; ",
+    " مخاطب در Rozhinagram پیدا شد." to " contacts found on Rozhinagram.",
+    "برای ادامهٔ استفاده از Rozhinagram باید شمارهٔ ۱۱ رقمی همراه با 09 ثبت کنی. این شماره برای ورود و همگام‌سازی مخاطبین استفاده می‌شود." to "To continue using Rozhinagram, add your 11-digit phone number starting with 09. It is used for sign-in and contact matching.",
+    "پیام\u200E..." to "Message…"
+,
     "تأیید دومرحله‌ای" to "Two-step verification",
     "کد برنامه احراز هویت را وارد کن." to "Enter the code from your authenticator app.",
     "عامل احراز هویت" to "Authentication factor",
@@ -435,5 +446,11 @@ fun localizeUiText(value: String): String {
     }
     Regex("^امروز ساعت (.+)$").matchEntire(value)?.let { return "Today at ${it.groupValues[1]}" }
     Regex("^دیروز ساعت (.+)$").matchEntire(value)?.let { return "Yesterday at ${it.groupValues[1]}" }
+    Regex("^در صف ارسال: (.+) پیام • تلاش مجدد خودکار$").matchEntire(value)?.let {
+        return "Queued: ${it.groupValues[1]} messages • automatic retry"
+    }
+    Regex("^(.+) ثانیه$").matchEntire(value)?.let { return "${it.groupValues[1]} seconds" }
+    Regex("^حذف خودکار پیام‌های جدید: ?$").matchEntire(value)?.let { return "Auto-delete new messages: " }
+    Regex("^در حال نوشتن.*$").matchEntire(value)?.let { return "Typing…" }
     return value
 }
