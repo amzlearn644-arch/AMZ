@@ -466,12 +466,18 @@ fun MessengerChatScreen(
             }
         }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            presenceEvents.collect { action ->
-                val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
-                val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
-                val departedDeviceKeys = leaves.map { it.deviceId.ifBlank { it.userId } }.toSet()
-                val activeDevices = presenceByUser - departedDeviceKeys
-                presenceByUser = activeDevices + joins.associateBy { it.deviceId.ifBlank { it.userId } }
+            try {
+                presenceEvents.collect { action ->
+                    val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
+                    val leaves = runCatching { action.decodeLeavesAs<ChatPresence>() }.getOrDefault(emptyList())
+                    val departedDeviceKeys = leaves.map { it.deviceId.ifBlank { it.userId } }.toSet()
+                    val activeDevices = presenceByUser - departedDeviceKeys
+                    presenceByUser = activeDevices + joins.associateBy { it.deviceId.ifBlank { it.userId } }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Realtime", "Presence stream stopped safely", error)
             }
         }
         val directChat = item.conversation.conversationType == "direct"
@@ -479,22 +485,34 @@ fun MessengerChatScreen(
             (profile?.typingVisibility == "contacts" && directChat)
         val mayShareLastSeen = profile?.lastSeenVisibility == "everyone" ||
             (profile?.lastSeenVisibility == "contacts" && directChat)
+        var presenceSubscribed = false
+        suspend fun trackPresenceSafely(presence: ChatPresence) {
+            if (!presenceSubscribed) return
+            try {
+                channel.track(presence)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Realtime", "Presence track skipped safely", error)
+            }
+        }
         try {
             val accessToken = auth.accessToken()
             if (accessToken.isNullOrBlank()) {
-                Log.w("AMZ-Realtime", "Chat channel subscribe skipped: no current access token")
+                Log.w("AMZ-Realtime", "Chat channel subscribe skipped: no current access token; REST polling remains active")
             } else {
                 channel.updateAuth(accessToken)
-            }
-            val subscribeResult = withTimeoutOrNull(5_000) {
-                runCatching { channel.subscribe(blockUntilSubscribed = true) }
-            }
-            if (subscribeResult == null || subscribeResult.isFailure) {
-                Log.w("AMZ-Realtime", "Realtime did not connect in time; REST polling fallback stays active")
+                val subscribeResult = withTimeoutOrNull(5_000) {
+                    runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                }
+                presenceSubscribed = subscribeResult?.isSuccess == true
+                if (!presenceSubscribed) {
+                    Log.w("AMZ-Realtime", "Realtime subscribe failed or timed out; presence disabled and REST polling fallback stays active")
+                }
             }
             val chatDeviceId = UUID.randomUUID().toString()
-            if (mayShareLastSeen) {
-                channel.track(ChatPresence(
+            if (presenceSubscribed && mayShareLastSeen) {
+                trackPresenceSafely(ChatPresence(
                     userId = userId,
                     displayName = profile?.displayName ?: "کاربر",
                     typing = false,
@@ -503,19 +521,28 @@ fun MessengerChatScreen(
             }
             updateTypingPresence = { typing ->
                 when {
-                    typing && mayShareTyping -> channel.track(ChatPresence(
+                    !presenceSubscribed -> Unit
+                    typing && mayShareTyping -> trackPresenceSafely(ChatPresence(
                         userId = userId,
                         displayName = profile?.displayName ?: "کاربر",
                         typing = true,
                         deviceId = chatDeviceId
                     ))
-                    mayShareLastSeen -> channel.track(ChatPresence(
+                    mayShareLastSeen -> trackPresenceSafely(ChatPresence(
                         userId = userId,
                         displayName = profile?.displayName ?: "کاربر",
                         typing = false,
                         deviceId = chatDeviceId
                     ))
-                    else -> runCatching { channel.untrack() }
+                    else -> {
+                        try {
+                            channel.untrack()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Log.w("AMZ-Realtime", "Presence untrack skipped safely", error)
+                        }
+                    }
                 }
             }
             // REST fallback is deliberately slower; Realtime events keep active chats live.
@@ -528,7 +555,9 @@ fun MessengerChatScreen(
             presenceJob.cancel()
             // Realtime shutdown must never hold the navigation coroutine indefinitely.
             withContext(NonCancellable) {
-                withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                if (presenceSubscribed) {
+                    withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                }
                 withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
             }
         }
