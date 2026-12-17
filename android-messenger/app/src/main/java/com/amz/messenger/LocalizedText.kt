@@ -328,7 +328,6 @@ private val faToEn = mapOf(
     "دربارهٔ من حداکثر ۱۶۰ نویسه است." to "About me must be 160 characters or fewer.",
     "حداکثر حجم تصویر پروفایل ۵ مگابایت است." to "Profile image must be 5 MB or smaller.",
     "گفتگوی خصوصی" to "Private chat", "کانال" to "Channel", "گروه" to "Group",
-    "گروه • ${persianDigits(members.size.toString())} عضو" to "Group • ${persianDigits(members.size.toString())} members",
     "عنوان گفتگو باید بین ۲ تا ۶۰ نویسه باشد." to "Chat title must be 2–60 characters.",
     "توضیحات حداکثر ۵۰۰ نویسه است." to "Description must be 500 characters or fewer.",
     "محدودیت ارسال باید بین صفر تا ۳۶۰۰ ثانیه باشد." to "The sending interval must be between 0 and 3600 seconds.",
@@ -500,5 +499,6 @@ fun localizeUiText(value: String): String {
     Regex("^(.+) ثانیه$").matchEntire(value)?.let { return "${it.groupValues[1]} seconds" }
     Regex("^حذف خودکار پیام‌های جدید: ?$").matchEntire(value)?.let { return "Auto-delete new messages: " }
     Regex("^در حال نوشتن.*$").matchEntire(value)?.let { return "Typing…" }
+    Regex("^گروه • (.+) عضو$").matchEntire(value)?.let { return "Group • ${it.groupValues[1]} members" }
     return value
 }
