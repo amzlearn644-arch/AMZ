@@ -173,9 +173,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 private fun MessengerRoot() {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
-    val connectionStatus = rememberAmzConnectionStatus()
     val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf<String?>(null) }
+    val connectionStatus = rememberAmzConnectionStatus(repository, userId)
     var sessionReady by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var profileReady by remember { mutableStateOf(false) }
