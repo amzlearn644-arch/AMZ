@@ -397,7 +397,8 @@ fun MessengerChatScreen(
                 channel.updateAuth(accessToken)
             }
             runCatching { channel.subscribe(blockUntilSubscribed = true) }
-                .onFailure { Log.e("AMZ-Realtime", "Chat channel subscription failed; polling fallback stays active", it) }
+                .onSuccess { GlobalRealtimeStatus.connected = true }
+                .onFailure { GlobalRealtimeStatus.connected = false; Log.e("AMZ-Realtime", "Chat channel subscription failed; polling fallback stays active", it) }
             val chatDeviceId = UUID.randomUUID().toString()
             if (mayShareLastSeen) {
                 channel.track(ChatPresence(
