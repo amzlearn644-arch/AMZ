@@ -174,8 +174,8 @@ fun MessengerHome(
         val message = initialError?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         val isFailure = Regex("ناموفق|انجام نشد|خطا|دوباره تلاش").containsMatchIn(message)
         val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = if (isFailure) "تلاش مجدد" else null,
+            message = localizeUiText(message),
+            actionLabel = if (isFailure) localizeUiText("تلاش مجدد") else null,
             withDismissAction = true,
             duration = if (isFailure) SnackbarDuration.Indefinite else SnackbarDuration.Short
         )
@@ -685,7 +685,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
             Text("استوری‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Icon(
                 if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "جمع‌کردن استوری‌ها" else "نمایش استوری‌ها",
+                contentDescription = localizeUiText(if (expanded) "جمع‌کردن استوری‌ها" else "نمایش استوری‌ها"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -705,7 +705,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                             Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = "افزودن استوری", tint = messengerAccent, modifier = Modifier.size(27.dp))
+                            Icon(Icons.Filled.Add, contentDescription = localizeUiText("افزودن استوری"), tint = messengerAccent, modifier = Modifier.size(27.dp))
                         }
                         Spacer(Modifier.height(3.dp))
                         Text("استوری من", fontSize = 10.sp, maxLines = 1)
@@ -770,7 +770,7 @@ private fun MessengerBottomBar(
                     ) {
                         Icon(
                             icon,
-                            contentDescription = label,
+                            contentDescription = localizeUiText(label),
                             tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(19.dp)
                         )
