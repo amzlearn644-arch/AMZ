@@ -792,7 +792,7 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
                     Icon(
                         when (item.lastMessage?.messageType) {
                             "video" -> Icons.Filled.Videocam
-                            "gif" -> Icons.Filled.Gif
+                            "gif" -> Icons.Filled.Image
                             else -> Icons.Filled.Image
                         },
                         contentDescription = null,
