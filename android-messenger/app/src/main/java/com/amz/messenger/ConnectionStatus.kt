@@ -33,7 +33,7 @@ fun rememberAmzConnectionStatus(): String {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     }
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("در حال اتصال\\u200E...") }
+    var status by remember { mutableStateOf("در حال اتصال\u200E...") }
     val checking = remember { AtomicBoolean(false) }
     var hadWorkingBackend by remember { mutableStateOf(false) }
     var recoveringConnection by remember { mutableStateOf(false) }
@@ -55,7 +55,7 @@ fun rememberAmzConnectionStatus(): String {
             return
         }
         if (!checking.compareAndSet(false, true)) return
-        status = if (hadWorkingBackend || recoveringConnection) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
+        status = if (hadWorkingBackend || recoveringConnection) "در حال به‌روزرسانی\u200E..." else "در حال اتصال\u200E..."
         scope.launch {
             val reachable = withContext(Dispatchers.IO) {
                 runCatching {
@@ -73,7 +73,7 @@ fun rememberAmzConnectionStatus(): String {
                 }.getOrDefault(false)
             }
             backendReachable = reachable
-            status = if (reachable && GlobalRealtimeStatus.connected) "AMZ" else "در حال اتصال\\u200E..."
+            status = if (reachable && GlobalRealtimeStatus.connected) "AMZ" else "در حال اتصال\u200E..."
             hadWorkingBackend = reachable
             recoveringConnection = false
             checking.set(false)
@@ -113,8 +113,8 @@ fun rememberAmzConnectionStatus(): String {
         status = when {
             !hasValidatedInternet() -> "فاقد اینترنت"
             backendReachable && realtimeConnected -> "AMZ"
-            recoveringConnection -> "در حال به‌روزرسانی\\u200E..."
-            else -> "در حال اتصال\\u200E..."
+            recoveringConnection -> "در حال به‌روزرسانی\u200E..."
+            else -> "در حال اتصال\u200E..."
         }
     }
 
