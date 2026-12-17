@@ -226,7 +226,17 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var recordingElapsedMs by remember { mutableLongStateOf(0L) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
+    LaunchedEffect(recording) {
+        if (recording) {
+            val startedAt = System.currentTimeMillis()
+            while (recording) {
+                recordingElapsedMs = System.currentTimeMillis() - startedAt
+                delay(100)
+            }
+        } else recordingElapsedMs = 0L
+    }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) startVoiceRecording(context, reportChatMessage, { voiceRecorder = it; recording = true })
@@ -1215,6 +1225,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     voiceRecorder = null
                                     recording = false
                                     if (file != null) scope.launch {
+                                        busy = true
+                                        reportChatMessage("در حال ارسال پیام صوتی…")
                                         runCatching {
                                             repository.uploadVoiceFile(
                                                 file,
@@ -1224,8 +1236,11 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                                 activeTopicId
                                             )
                                         }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                            .onSuccess { refresh(); onChanged() }
+                                            .onSuccess { refresh(); onChanged(); reportChatMessage("پیام صوتی ارسال شد.") }
                                         file.delete()
+                                        busy = false
+                                    } else {
+                                        reportChatMessage("ضبط خیلی کوتاه بود؛ کمی بیشتر صحبت کن و دوباره بفرست.")
                                     }
                                 }
                             }
@@ -1247,12 +1262,26 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
-                if (recording) {
-                    Text(
-                        "در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.",
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 10.sp
-                    )
+                AnimatedVisibility(recording) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.FiberManualRecord, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("در حال ضبط", color = MaterialTheme.colorScheme.error, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(messengerPlaybackTime(recordingElapsedMs), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        LinearProgressIndicator(Modifier.width(76.dp).height(3.dp))
+                        IconButton(onClick = {
+                            voiceRecorder?.cancel()
+                            voiceRecorder = null
+                            recording = false
+                            reportChatMessage("ضبط پیام صوتی لغو شد.")
+                        }) { Icon(Icons.Filled.DeleteOutline, "لغو ضبط", tint = MaterialTheme.colorScheme.error) }
+                    }
                 }
             }
         }
