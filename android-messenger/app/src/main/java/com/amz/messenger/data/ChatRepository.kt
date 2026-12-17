@@ -133,7 +133,7 @@ class ChatRepository {
             else -> "jpg"
         }
         val position = (0..5).first { slot -> existing.none { it.position == slot } }
-        val path = "$userId/gallery/\${UUID.randomUUID()}.$extension"
+        val path = "$userId/gallery/${UUID.randomUUID()}.$extension"
         client.storage.from("amz-avatars").upload(path, bytes)
         try {
             db["profile_photos"].insert(buildJsonObject {
