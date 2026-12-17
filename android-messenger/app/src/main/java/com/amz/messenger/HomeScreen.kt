@@ -564,7 +564,7 @@ private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     ) {
         MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 60)
         Spacer(Modifier.height(10.dp))
-        Text(profile?.displayName ?: "حساب Rozhinagram", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        androidx.compose.material3.Text(profile?.displayName ?: localizeUiText("حساب Rozhinagram"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(messengerUsername(profile?.username.orEmpty()), color = Color(0xFFB6D1E5), fontSize = 12.sp)
         if (!profile?.bio.isNullOrBlank()) {
             Text(profile?.bio.orEmpty(), color = Color(0xFFD6E5F0), fontSize = 12.sp)
@@ -644,7 +644,7 @@ private fun MessengerFolders(
                 { onSelectCustom(folder.id) },
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(folder.name, fontSize = 12.sp)
+                        androidx.compose.material3.Text(folder.name, fontSize = 12.sp)
                         if (unread > 0) UnreadCounter(unread, muted = false)
                     }
                 }
@@ -724,7 +724,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                             MessengerAvatar(story.owner.avatarUrl, story.owner.displayName, 50)
                         }
                         Spacer(Modifier.height(3.dp))
-                        Text(story.owner.displayName.take(10), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.material3.Text(story.owner.displayName.take(10), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -803,7 +803,7 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                androidx.compose.material3.Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = messengerAccent, modifier = Modifier.size(15.dp))
                 if (item.muted) Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
             }
@@ -896,7 +896,7 @@ private fun MessengerContacts(repository: ChatRepository, conversations: List<Co
                     MessengerAvatar(if (canShowPhoto) person.avatarUrl else null, person.displayName, 45)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(person.displayName, fontWeight = FontWeight.SemiBold)
+                        androidx.compose.material3.Text(person.displayName, fontWeight = FontWeight.SemiBold)
                         Text(messengerUsername(person.username), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Filled.Chat, null, tint = messengerAccent)
@@ -944,7 +944,7 @@ private fun MessengerNewChat(
                             MessengerAvatar(if (person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" })) person.avatarUrl else null, person.displayName, 36)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(person.displayName, fontSize = 13.sp)
+                                androidx.compose.material3.Text(person.displayName, fontSize = 13.sp)
                                 Text(messengerUsername(person.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (group) Checkbox(checked, { selected = if (it) selected + person else selected.filterNot { p -> p.id == person.id } })
@@ -1029,7 +1029,7 @@ private fun MessengerSettings(
             MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 58)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(profile?.displayName ?: "حساب کاربری", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                androidx.compose.material3.Text(profile?.displayName ?: localizeUiText("حساب کاربری"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(messengerUsername(profile?.username.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Text("ویرایش پروفایل", color = messengerAccent, fontSize = 11.sp)
             }
@@ -1258,7 +1258,7 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MessengerAvatar(story.owner.avatarUrl, story.owner.displayName, 35)
                 Spacer(Modifier.width(8.dp))
-                Column { Text(story.owner.displayName); Text(messengerTime(story.story.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column { androidx.compose.material3.Text(story.owner.displayName); Text(messengerTime(story.story.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         },
         text = {
@@ -1271,11 +1271,11 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
                             .onFailure { onError("بازکردن ویدئو ناموفق بود.") }
                     }) { Icon(Icons.Filled.PlayArrow, null); Text("پخش ویدئو") }
                 }
-                if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(story.story.body) }
+                if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); androidx.compose.material3.Text(story.story.body) }
                 if (story.owner.id == userId && storyReplies.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("پاسخ‌ها", style = MaterialTheme.typography.titleSmall)
-                    storyReplies.forEach { reply -> Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                    storyReplies.forEach { reply -> androidx.compose.material3.Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
                 }
                 if (story.owner.id != userId && story.story.repliesEnabled) {
                     Spacer(Modifier.height(10.dp))
@@ -1464,7 +1464,7 @@ private fun MessengerSearchDialog(
                                 MessengerAvatar(if (showPhoto) person.avatarUrl else null, person.displayName, 36)
                                 Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(person.displayName)
+                                    androidx.compose.material3.Text(person.displayName)
                                     Text(messengerUsername(person.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1477,8 +1477,8 @@ private fun MessengerSearchDialog(
                                 Column(
                                     Modifier.fillMaxWidth().clickable { onMessage(message) }.padding(vertical = 7.dp)
                                 ) {
-                                    Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    Text(messengerPreview(message), maxLines = 2, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    androidx.compose.material3.Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    androidx.compose.material3.Text(messengerPreview(message), maxLines = 2, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     HorizontalDivider(Modifier.padding(top = 6.dp))
                                 }
                             }
@@ -1493,7 +1493,7 @@ private fun MessengerSearchDialog(
                                 Icon(Icons.Filled.Campaign, null, tint = messengerAccent)
                                 Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(channel.title ?: "کانال بدون نام", fontWeight = FontWeight.SemiBold)
+                                    androidx.compose.material3.Text(channel.title ?: localizeUiText("کانال بدون نام"), fontWeight = FontWeight.SemiBold)
                                     Text(channel.description.orEmpty().ifBlank { "کانال عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                 }
                                 Text(
