@@ -1160,6 +1160,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                             .onSuccess { refresh(); onChanged() }
                                         file.delete()
                                         voiceUploadProgress = null
+                                    } else {
+                                        reportChatMessage("ضبط ویس خیلی کوتاه بود یا ضبط صدا با خطا روبه‌رو شد. دوباره تلاش کن.")
                                     }
                                 }
                             }
