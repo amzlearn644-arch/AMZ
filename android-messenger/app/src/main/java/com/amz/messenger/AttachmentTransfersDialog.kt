@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,10 +17,12 @@ import androidx.compose.ui.unit.dp
 import com.amz.messenger.data.AttachmentTransfer
 import com.amz.messenger.data.AttachmentTransferStore
 import com.amz.messenger.data.DownloadHistoryStore
+import kotlinx.coroutines.launch
 
 @Composable
 fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val store = remember { AttachmentTransferStore(context) }
     var transfers by remember { mutableStateOf(store.all().sortedByDescending { it.createdAt }) }
     val downloadStore = remember { DownloadHistoryStore(context) }
@@ -41,20 +44,57 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                 Text(when (transfer.status) {
                                     "completed" -> "کامل"
                                     "uploading" -> "در حال ارسال"
+                                    "paused" -> "متوقف‌شده"
                                     "retrying" -> "تلاش مجدد"
                                     "failed" -> "ناموفق"
                                     "cancelled" -> "لغو شده"
                                     else -> "در صف"
                                 }, style = MaterialTheme.typography.labelSmall)
                             }
-                            if (transfer.status == "uploading") LinearProgressIndicator(progress = { transfer.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                            if (transfer.status == "uploading" || transfer.status == "paused") {
+                                LinearProgressIndicator(
+                                    progress = { transfer.progress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (transfer.totalBytes > 0L) {
+                                    Text(
+                                        "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB  •  ${transfer.progress}%",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
                             if (!transfer.error.isNullOrBlank()) Text(transfer.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                 if (transfer.status == "failed" || transfer.status == "cancelled") {
-                                    TextButton(onClick = { store.retry(transfer.id); transfers = store.all().sortedByDescending { it.createdAt } }) { Icon(Icons.Filled.Refresh, null); Text("تلاش مجدد") }
+                                    TextButton(onClick = {
+                                        store.retry(transfer.id)
+                                        transfers = store.all().sortedByDescending { it.createdAt }
+                                    }) { Icon(Icons.Filled.Refresh, null); Text("تلاش مجدد") }
                                 }
-                                if (transfer.status == "queued" || transfer.status == "uploading" || transfer.status == "retrying") {
-                                    TextButton(onClick = { store.cancel(transfer.id); transfers = store.all().sortedByDescending { it.createdAt }; onError("انتقال لغو شد.") }) { Icon(Icons.Filled.Close, null); Text("لغو") }
+                                if (transfer.status == "paused") {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            store.resume(transfer.id)
+                                            transfers = store.all().sortedByDescending { it.createdAt }
+                                        }
+                                    }) { Icon(Icons.Filled.PlayArrow, null); Text("ادامه") }
+                                }
+                                if (transfer.status == "uploading") {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            store.pause(transfer.id)
+                                            transfers = store.all().sortedByDescending { it.createdAt }
+                                        }
+                                    }) { Icon(Icons.Filled.Pause, null); Text("مکث") }
+                                }
+                                if (transfer.status == "queued" || transfer.status == "uploading" || transfer.status == "paused" || transfer.status == "retrying") {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            store.cancel(transfer.id)
+                                            transfers = store.all().sortedByDescending { it.createdAt }
+                                            onError("انتقال لغو شد.")
+                                        }
+                                    }) { Icon(Icons.Filled.Close, null); Text("لغو") }
                                 }
                             }
                             HorizontalDivider()
