@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,7 +39,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +99,10 @@ fun MessengerChatScreen(
     val outbox = remember(context) { OutgoingOutbox(context) }
     val encryptedMessageCache = remember(context) { EncryptedMessageCache(context) }
     var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
+    var pendingOutboxMessages by remember(item.conversation.id) {
+        mutableStateOf(outbox.pendingFor(item.conversation.id))
+    }
+    var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
@@ -108,13 +117,34 @@ fun MessengerChatScreen(
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
     var ttlMenuExpanded by remember { mutableStateOf(false) }
+    var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduleDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var showScheduledList by remember(item.conversation.id) { mutableStateOf(false) }
     var showTopicsDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var activeTopicId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var activeTopicName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
-    val displayedMessages = messages.filter { activeTopicId == null || it.topicId == activeTopicId }
+    val localPendingMessages = (pendingOutboxMessages + activeSendingMessages)
+        .distinctBy { it.clientMessageId }
+        .map { pending ->
+            ChatMessage(
+                id = pending.clientMessageId,
+                conversationId = pending.conversationId,
+                senderId = pending.senderId,
+                body = pending.body,
+                createdAt = Instant.ofEpochMilli(pending.queuedAt).toString(),
+                replyTo = pending.replyTo,
+                expiresAt = pending.ttlSeconds?.let {
+                    Instant.ofEpochMilli(pending.queuedAt).plusSeconds(it).toString()
+                },
+                isSilent = pending.silent,
+                topicId = pending.topicId
+            )
+        }
+    val displayedMessages = (messages + localPendingMessages)
+        .distinctBy { it.id }
+        .filter { activeTopicId == null || it.topicId == activeTopicId }
+        .sortedBy { it.createdAt }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
@@ -143,6 +173,8 @@ fun MessengerChatScreen(
     var searchResults by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
     var readIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var deliveredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var deliveredAckIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var emojiVisible by remember { mutableStateOf(false) }
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -167,8 +199,20 @@ fun MessengerChatScreen(
         runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
             .onSuccess { reactions = it }
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
-        val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
+        val totalItems = listState.layoutInfo.totalItemsCount
+        val shouldFollow = initialMessageId == null &&
+            (totalItems == 0 || lastVisible >= (totalItems - 3).coerceAtLeast(0))
         messages = latest
+
+        val incomingIds = latest.filter { it.senderId != userId }.map { it.id }
+        val notYetAcknowledged = incomingIds.filterNot { it in deliveredAckIds }
+        if (notYetAcknowledged.isNotEmpty()) {
+            runCatching { repository.markDelivered(notYetAcknowledged, userId) }
+            deliveredAckIds = deliveredAckIds + notYetAcknowledged
+        }
+        deliveredIds = runCatching {
+            repository.getDeliveredMessageIds(latest.filter { it.senderId == userId }.map { it.id })
+        }.getOrDefault(emptySet())
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
             runCatching { repository.markRead(item.conversation.id, userId) }
@@ -178,24 +222,28 @@ fun MessengerChatScreen(
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
     }
 
-    LaunchedEffect(messages.size, autoScrollToLatest) {
-        if (autoScrollToLatest && messages.isNotEmpty() && initialMessageId == null) {
-            val dateSeparators = messages.indices.count { index ->
-                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+    LaunchedEffect(displayedMessages.size, autoScrollToLatest, activeTopicId) {
+        if (autoScrollToLatest && displayedMessages.isNotEmpty() && initialMessageId == null) {
+            val dateSeparators = displayedMessages.indices.count { index ->
+                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
-            listState.animateScrollToItem(messages.lastIndex + dateSeparators)
+            val topicHeader = if (activeTopicName != null) 1 else 0
+            listState.animateScrollToItem(
+                (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
+            )
             autoScrollToLatest = false
         }
     }
 
     var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
-    LaunchedEffect(initialMessageId, messages) {
-        val targetIndex = initialMessageId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
+    LaunchedEffect(initialMessageId, displayedMessages) {
+        val targetIndex = initialMessageId?.let { id -> displayedMessages.indexOfFirst { it.id == id } } ?: -1
         if (!didJumpToSearchResult && targetIndex >= 0) {
             val separatorCount = (0..targetIndex).count { index ->
-                index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
-            listState.animateScrollToItem(targetIndex + separatorCount)
+            val topicHeader = if (activeTopicName != null) 1 else 0
+            listState.animateScrollToItem(targetIndex + separatorCount + topicHeader)
             didJumpToSearchResult = true
         }
     }
@@ -232,6 +280,7 @@ fun MessengerChatScreen(
     LaunchedEffect(item.conversation.id, userId) {
         while (isActive) {
             val queued = outbox.pendingFor(item.conversation.id)
+            pendingOutboxMessages = queued
             pendingOutboxCount = queued.size
             for (pending in queued) {
                 val sent = runCatching {
@@ -246,11 +295,13 @@ fun MessengerChatScreen(
                 }.isSuccess
                 if (sent) {
                     outbox.remove(pending.clientMessageId)
+                    pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
                     refresh()
                     onChanged()
                 }
             }
-            pendingOutboxCount = outbox.pendingFor(item.conversation.id).size
+            pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
+            pendingOutboxCount = pendingOutboxMessages.size
             delay(5_000)
         }
     }
