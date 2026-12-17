@@ -29,7 +29,7 @@ fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onErro
         scope.launch {
             loading = true
             runCatching { repository.syncPhoneContacts(context) }
-                .onSuccess { matches = it; hasSynced = true; onError("همگام‌سازی انجام شد؛ " + it.size + " مخاطب در AMZ پیدا شد.") }
+                .onSuccess { matches = it; hasSynced = true; onError("همگام‌سازی انجام شد؛ " + it.size + " مخاطب در Rozhinagram پیدا شد.") }
                 .onFailure { onError(it.message ?: "همگام‌سازی مخاطبین ناموفق بود.") }
             loading = false
         }
@@ -37,35 +37,28 @@ fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onErro
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) sync() else onError("برای همگام‌سازی، مجوز مخاطبین لازم است.")
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("همگام‌سازی مخاطبین") },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                Text("با اجازهٔ تو، شماره‌های دفترچه تلفن برای پیدا کردن حساب‌هایی که شمارهٔ تأییدشده دارند به سرور AMZ فرستاده می‌شوند. شماره‌ها در فهرست مخاطبین AMZ ذخیره نمی‌شوند؛ فقط حساب‌های منطبق برگردانده می‌شوند.")
-                Spacer(Modifier.height(10.dp))
-                if (loading) CircularProgressIndicator()
-                else if (hasSynced && matches.isEmpty()) Text("هیچ مخاطب دارای شمارهٔ تأییدشده در AMZ پیدا نشد.")
-                LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(matches, key = { it.id }) { person ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(person.avatarUrl, person.displayName, 38)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(person.displayName)
-                                Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+    MessengerFullScreenPage("همگام‌سازی مخاطبین", onDismiss) {
+        Text("با اجازهٔ تو، شماره‌های دفترچه تلفن برای پیدا کردن حساب‌هایی که شمارهٔ تأییدشده دارند به سرور ارسال می‌شوند. شماره‌ها در فهرست مخاطبین ذخیره نمی‌شوند؛ فقط حساب‌های منطبق برگردانده می‌شوند.")
+        Spacer(Modifier.height(12.dp))
+        if (loading) CircularProgressIndicator()
+        else if (hasSynced && matches.isEmpty()) Text("هیچ مخاطب دارای شمارهٔ تأییدشده‌ای پیدا نشد.")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(matches, key = { it.id }) { person ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MessengerAvatar(person.avatarUrl, person.displayName, 42)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(person.displayName)
+                        Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                HorizontalDivider()
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !loading, onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) sync()
-                else permission.launch(Manifest.permission.READ_CONTACTS)
-            }) { Text(if (loading) "در حال بررسی..." else "شروع همگام‌سازی") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
-    )
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(enabled = !loading, modifier = Modifier.fillMaxWidth(), onClick = {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) sync()
+            else permission.launch(Manifest.permission.READ_CONTACTS)
+        }) { Text(if (loading) "در حال بررسی..." else "شروع همگام‌سازی") }
+    }
 }
