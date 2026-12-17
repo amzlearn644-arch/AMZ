@@ -20,6 +20,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1917,27 +1920,63 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 
 @Composable
 private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
-    val emojis = listOf("🙂","😀","😂","🤣","🥰","😍","😘","😎","🤔","😢","😭","😡","👍","👎","❤️","💙","🔥","👏","🙏","🎉","💯","✅","❌","🤝")
-    Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
-        Column(Modifier.padding(6.dp)) {
+    val packs = remember {
+        linkedMapOf(
+            "لبخندها" to "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 🥹",
+            "احساسات" to "😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🫣 🤭 🫢 🤫 🤥 😶 😐 😑 😬 🫠 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕",
+            "دست‌ها" to "👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🫶",
+            "قلب‌ها" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🩷 🩵 🩶 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ❤️‍🔥 ❤️‍🩹",
+            "طبیعت" to "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐻‍❄️ 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🦄 🐝 🦋 🐢 🐬 🐳 🌸 🌹 🌻 🌈 ⭐ 🌙 ☀️ 🔥 💧 ❄️",
+            "خوراکی" to "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥦 🥕 🌽 🍞 🧀 🍕 🍔 🍟 🌭 🍿 🍩 🍪 🎂 🍰 🍫 🍬 ☕ 🧋",
+            "فعالیت" to "⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🏸 🥊 🏆 🎮 🎯 🎲 🎨 🎤 🎧 🎼 🎹 🥁 🎸 🚗 ✈️ 🚀 🚲 🏖️ 🏕️",
+            "نمادها" to "💯 💢 💥 💫 💦 💨 🕳️ 💬 👁️‍🗨️ 💤 💭 🗯️ 💣 💌 🔔 🔕 🎵 🎶 ➕ ➖ ✖️ ➗ ♻️ ⚠️ 🚫 ✅ ❌ ❓ ❗ 💡 🔒 🔑"
+        ).mapValues { it.value.split(" ") }
+    }
+    var selectedPack by rememberSaveable { mutableStateOf("لبخندها") }
+    var search by rememberSaveable { mutableStateOf("") }
+    val emojis = packs[selectedPack].orEmpty().filter { search.isBlank() || it.contains(search) }
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 5.dp).height(280.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 8.dp
+    ) {
+        Column(Modifier.fillMaxSize().padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("ایموجی‌ها", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
             }
-            emojis.chunked(7).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    row.forEach { emoji ->
-                        Box(Modifier.weight(1f).clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Text(emoji, fontSize = 23.sp)
-                        }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                singleLine = true,
+                placeholder = { Text("جستجوی ایموجی") }
+            )
+            if (search.isBlank()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = 5.dp)) {
+                    items(packs.keys.toList()) { pack ->
+                        FilterChip(selected = selectedPack == pack, onClick = { selectedPack = pack }, label = { Text(pack, fontSize = 10.sp) })
                     }
-                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 38.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(vertical = 3.dp)
+            ) {
+                items(emojis) { emoji ->
+                    Box(
+                        Modifier.fillMaxWidth().clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text(emoji, fontSize = 24.sp) }
                 }
             }
         }
     }
 }
+
 @Composable
 private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
