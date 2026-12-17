@@ -69,6 +69,7 @@ object AMZThemeState {
 
 object AMZLanguageState {
     var language by mutableStateOf("fa")
+    var setLanguage: (String) -> Unit = {}
     val isEnglish: Boolean get() = language == "en"
 }
 
@@ -112,6 +113,7 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
             .apply()
     }
     AMZLanguageState.language = language
+    AMZLanguageState.setLanguage = { language = if (it == "en") "en" else "fa" }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
 
