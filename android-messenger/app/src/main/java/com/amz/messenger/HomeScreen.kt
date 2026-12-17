@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1305,6 +1306,8 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     var visibility by remember { mutableStateOf(profile.lastSeenVisibility) }
     var avatarUrl by remember { mutableStateOf(profile.avatarUrl) }
     var busy by remember { mutableStateOf(false) }
+    var photos by remember { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
+    var galleryBusy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repo.updateAvatar(userId, uri, context) }
@@ -1312,13 +1315,50 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
         }
     }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            galleryBusy = true
+            runCatching { repo.addProfilePhoto(userId, uri, context) }
+                .onSuccess { photos = (photos + it).sortedBy { photo -> photo.position } }
+                .onFailure { onError(it.message ?: "افزودن عکس پروفایل ناموفق بود.") }
+            galleryBusy = false
+        }
+    }
+    LaunchedEffect(userId) { photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(emptyList()) }
 
     MessengerFullScreenPage("ویرایش پروفایل", onDismiss) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             MessengerAvatar(avatarUrl, name, 112)
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس پروفایل") }
+            OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس اصلی پروفایل") }
         }
+        Spacer(Modifier.height(18.dp))
+        Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            photos.forEach { photo ->
+                Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        MessengerAvatar(photo.signedUrl, name, 64)
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    runCatching { repo.deleteProfilePhoto(userId, photo.id) }
+                                        .onSuccess { photos = photos.filterNot { it.id == photo.id } }
+                                        .onFailure { onError(it.message ?: "حذف عکس ناموفق بود.") }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
+                        ) { Icon(Icons.Filled.Close, "حذف عکس", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp)) }
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            enabled = photos.size < 6 && !galleryBusy,
+            onClick = { galleryPicker.launch("image/*") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (galleryBusy) "در حال افزودن..." else "افزودن عکس پروفایل (${photos.size}/6)") }
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(
             value = name,
