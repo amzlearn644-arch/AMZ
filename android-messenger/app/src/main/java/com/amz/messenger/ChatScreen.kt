@@ -76,6 +76,7 @@ import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
@@ -414,7 +415,6 @@ fun MessengerChatScreen(
     LaunchedEffect(item.conversation.id) {
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
-        auth.accessToken()?.let { channel.updateAuth(it) }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
             table = "messages"
             filter("conversation_id", FilterOperator.EQ, item.conversation.id)
@@ -426,9 +426,26 @@ fun MessengerChatScreen(
             table = "message_delivery_receipts"
         }
         val presenceEvents = channel.presenceChangeFlow()
-        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh(); onChanged() } }
-        val readReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) { readReceiptEvents.collect { refresh(); onChanged() } }
-        val deliveryReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) { deliveryReceiptEvents.collect { refresh(); onChanged() } }
+        // Coalesce event bursts. Message events refresh the open chat and list;
+        // receipt events refresh only this chat to avoid repeated full-list reloads.
+        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.debounce(300).collect {
+                runCatching { refresh(); onChanged() }
+                    .onFailure { Log.w("AMZ-Realtime", "Message event refresh failed", it) }
+            }
+        }
+        val readReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            readReceiptEvents.debounce(400).collect {
+                runCatching { refresh() }
+                    .onFailure { Log.w("AMZ-Realtime", "Read receipt refresh failed", it) }
+            }
+        }
+        val deliveryReceiptJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            deliveryReceiptEvents.debounce(400).collect {
+                runCatching { refresh() }
+                    .onFailure { Log.w("AMZ-Realtime", "Delivery receipt refresh failed", it) }
+            }
+        }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
@@ -482,7 +499,8 @@ fun MessengerChatScreen(
                     else -> runCatching { channel.untrack() }
                 }
             }
-            while (isActive) { delay(4_000); refresh() }
+            // REST fallback is deliberately slower; Realtime events keep active chats live.
+            while (isActive) { delay(10_000); runCatching { refresh() } }
         } finally {
             updateTypingPresence = {}
             messageJob.cancel()
@@ -860,7 +878,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                 )
                                 Text(
                                     when {
-                                        connectionStatus == "بدون اتصال" || connectionStatus == "فاقد اینترنت" -> connectionStatus
+                                        connectionStatus != "Rozhinagram" -> "Connecting…"
                                         item.conversation.conversationType == "channel" -> "کانال عمومی"
                                         peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
                                         peerOnline && canShowPeerLastSeen -> "آنلاین"
@@ -873,7 +891,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     color = when {
-                                        connectionStatus == "بدون اتصال" || connectionStatus == "فاقد اینترنت" -> MaterialTheme.colorScheme.error
+                                        connectionStatus != "Rozhinagram" -> MaterialTheme.colorScheme.error
                                         peerTyping -> Color(0xFF4CAF83)
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     }
