@@ -18,7 +18,7 @@ class AuthRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun signIn(identifier: String, password: String) {
-        val normalized = identifier.trim()
+        val normalized = identifier.trim().map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
         if (normalized.matches(Regex("^09[0-9]{9}$"))) {
             try {
                 auth.signInWith(Email) {
@@ -56,7 +56,8 @@ class AuthRepository {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
         }
-        require(phoneNumber.matches(Regex("^09[0-9]{9}$"))) {
+        val normalizedPhone = phoneNumber.map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
+        require(normalizedPhone.matches(Regex("^09[0-9]{9}$"))) {
             "شماره تلفن باید دقیقاً ۱۱ رقم و با 09 شروع شود."
         }
         require(password.length >= 8) { "رمز عبور باید حداقل ۸ کاراکتر باشد." }
@@ -74,7 +75,7 @@ class AuthRepository {
                 connection.setRequestProperty("Authorization", "Bearer " + com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 val payload = json.encodeToString(
                     RegisterRequest.serializer(),
-                    RegisterRequest(username.lowercase(), displayName.ifBlank { username }, phoneNumber, password)
+                    RegisterRequest(username.lowercase(), displayName.ifBlank { username }, normalizedPhone, password)
                 )
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
@@ -88,11 +89,12 @@ class AuthRepository {
                 connection.disconnect()
             }
         }
-        signIn(phoneNumber, password)
+        signIn(normalizedPhone, password)
     }
 
     suspend fun setPhoneNumber(phoneNumber: String) {
-        require(phoneNumber.matches(Regex("^09[0-9]{9}$"))) {
+        val normalizedPhone = phoneNumber.map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
+        require(normalizedPhone.matches(Regex("^09[0-9]{9}$"))) {
             "شماره تلفن باید دقیقاً ۱۱ رقم و با 09 شروع شود."
         }
         val token = auth.currentSessionOrNull()?.accessToken
@@ -108,7 +110,7 @@ class AuthRepository {
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 connection.setRequestProperty("Authorization", "Bearer " + token)
-                val payload = JSONObject().put("phone_number", phoneNumber).toString()
+                val payload = JSONObject().put("phone_number", normalizedPhone).toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
