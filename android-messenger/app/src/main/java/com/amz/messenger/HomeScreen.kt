@@ -1416,45 +1416,67 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
 private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onSaved: (Profile) -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(profile.displayName) }
-    var bio by remember { mutableStateOf(profile.bio.orEmpty()) }
-    var visibility by remember { mutableStateOf(profile.lastSeenVisibility) }
-    var avatarUrl by remember { mutableStateOf(profile.avatarUrl) }
+    var name by remember(profile.id) { mutableStateOf(profile.displayName) }
+    var bio by remember(profile.id) { mutableStateOf(profile.bio.orEmpty()) }
+    var visibility by remember(profile.id) { mutableStateOf(profile.lastSeenVisibility) }
+    var avatarUrl by remember(profile.id) { mutableStateOf(profile.avatarUrl) }
     var busy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
+            busy = true
             runCatching { repo.updateAvatar(userId, uri, context) }
                 .onSuccess { avatarUrl = it }
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
+            busy = false
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("ویرایش پروفایل") },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MessengerAvatar(avatarUrl, name, 56)
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس") }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    Text("ویرایش پروفایل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
-                OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
-                OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("دربارهٔ من") }, minLines = 2)
-                Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MessengerAvatar(avatarUrl, name, 112)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) {
+                        Icon(Icons.Filled.AddPhotoAlternate, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("افزودن عکس پروفایل")
+                    }
+                    Text("نام نمایشی", modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 5.dp), fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(name, { name = it.take(40) }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("نام شما") })
+                    Text("دربارهٔ من", modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 5.dp), fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("بیوگرافی") }, minLines = 3, maxLines = 5)
+                    Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", modifier = Modifier.fillMaxWidth().padding(top = 12.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f), enabled = !busy) { Text("انصراف") }
+                    Button(
+                        enabled = !busy && name.trim().length in 2..40,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching { repo.updateProfile(userId, name, bio, visibility) }
+                                    .onSuccess {
+                                        runCatching { repo.getProfile(userId) }
+                                            .onSuccess(onSaved)
+                                            .onFailure { onError(it.message ?: "پروفایل خوانده نشد.") }
+                                    }
+                                    .onFailure { onError(it.message ?: "ذخیره پروفایل ناموفق بود.") }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات") }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    runCatching { repo.updateProfile(userId, name, bio, visibility) }
-                        .onSuccess { runCatching { repo.getProfile(userId) }.onSuccess(onSaved).onFailure { onError(it.message ?: "پروفایل خوانده نشد.") } }
-                        .onFailure { onError(it.message ?: "ذخیره پروفایل ناموفق بود.") }
-                    busy = false
-                }
-            }) { Text(if (busy) "ذخیره..." else "ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
