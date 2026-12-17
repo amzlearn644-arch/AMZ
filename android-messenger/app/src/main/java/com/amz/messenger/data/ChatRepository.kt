@@ -603,7 +603,8 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        if (inserted) runCatching { dispatchPushNotification(clientMessageId) }
+        // Push notifications are intentionally disabled for this build.
+        // Do not block the first message send on an external notification request.
 
     }
 
