@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.amz.messenger.data.SupabaseProvider
 import com.amz.messenger.data.AuthRepository
+import com.amz.messenger.data.MfaFactorOption
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.mfa.FactorType
 import kotlinx.coroutines.launch
@@ -23,16 +24,31 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(false) }
+    var factors by remember { mutableStateOf<List<MfaFactorOption>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { enabled = runCatching { AuthRepository().hasVerifiedMfaFactor() }.getOrDefault(false) }
+    suspend fun refreshFactors() {
+        factors = runCatching { AuthRepository().getVerifiedMfaFactors() }.getOrDefault(emptyList())
+        enabled = factors.isNotEmpty()
+    }
+
+    suspend fun beginEnrollment(backup: Boolean) {
+        val response = SupabaseProvider.client.auth.mfa.enroll(
+            factorType = FactorType.TOTP,
+            friendlyName = if (backup) "AMZ Backup Authenticator" else "AMZ Authenticator"
+        )
+        factorId = response.id
+        qrSvg = response.data.qrCode
+    }
+
+    LaunchedEffect(Unit) { refreshFactors() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("تأیید دومرحله‌ای") },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Text("با برنامه‌هایی مانند Google Authenticator یا Aegis یک کد یک‌بارمصرف بساز. بازیابی حساب بدون دسترسی به عامل پشتیبان ممکن نیست؛ یک عامل پشتیبان امن ثبت کن.")
+                Text("یک برنامه احراز هویت ثبت کن. برای پشتیبان، می‌توانی یک برنامه یا دستگاه دوم را هم ثبت کنی؛ هر عامل مستقل، کد یک‌بارمصرف خودش را دارد.")
                 if (qrSvg.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     AndroidView(
@@ -42,24 +58,28 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                     )
                     OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("کد ۶ رقمی برنامه") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
-                if (enabled) Text("تأیید دومرحله‌ای فعال است.", color = MaterialTheme.colorScheme.primary)
+                if (enabled) {
+                    Text("تأیید دومرحله‌ای فعال است؛ ${factors.size} عامل تأییدشده ثبت شده.", color = MaterialTheme.colorScheme.primary)
+                    factors.forEach { factor ->
+                        Text("• ${factor.name}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (factors.size == 1) Text("پیشنهاد: یک عامل دوم روی دستگاه یا برنامهٔ جدا ثبت کن.", style = MaterialTheme.typography.bodySmall)
+                }
                 if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
-            if (qrSvg.isBlank() && !enabled) {
+            if (qrSvg.isBlank() && (!enabled || factors.size < 2)) {
                 TextButton(enabled = !loading, onClick = {
                     loading = true
                     scope.launch {
-                        runCatching {
-                            val response = SupabaseProvider.client.auth.mfa.enroll(factorType = FactorType.TOTP)
-                            val (id, _, qr) = response.data
-                            factorId = id
-                            qrSvg = qr
-                        }.onFailure { error = it.message ?: "شروع ثبت‌نام دومرحله‌ای ناموفق بود." }
+                        runCatching { beginEnrollment(backup = enabled) }
+                            .onFailure { error = it.message ?: "شروع ثبت‌نام دومرحله‌ای ناموفق بود." }
                         loading = false
                     }
-                }) { Text(if (loading) "در حال آماده‌سازی..." else "فعال‌سازی دومرحله‌ای") }
+                }) {
+                    Text(if (loading) "در حال آماده‌سازی..." else if (enabled) "افزودن عامل پشتیبان" else "فعال‌سازی دومرحله‌ای")
+                }
             } else if (qrSvg.isNotBlank()) {
                 TextButton(enabled = code.length == 6 && !loading, onClick = {
                     loading = true
@@ -67,13 +87,14 @@ fun MfaSettingsDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
                         runCatching {
                             val challenge = SupabaseProvider.client.auth.mfa.createChallenge(factorId = factorId)
                             SupabaseProvider.client.auth.mfa.verifyChallenge(factorId = factorId, challengeId = challenge.id, code = code)
-                            enabled = true
                             qrSvg = ""
+                            factorId = ""
                             code = ""
+                            refreshFactors()
                         }.onFailure { error = it.message ?: "تأیید کد ناموفق بود." }
                         loading = false
                     }
-                }) { Text("تأیید و فعال‌سازی") }
+                }) { Text("تأیید و ثبت عامل") }
             } else {
                 TextButton(onClick = onDismiss) { Text("تمام") }
             }
