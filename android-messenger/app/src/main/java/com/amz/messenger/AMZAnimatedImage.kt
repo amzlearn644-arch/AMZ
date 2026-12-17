@@ -5,9 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import coil3.gif.GifDecoder
 
 @Composable
 fun AMZAnimatedImage(
@@ -20,9 +18,7 @@ fun AMZAnimatedImage(
     onError: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val loader = remember(context) {
-        ImageLoader.Builder(context).components { add(GifDecoder.Factory()) }.build()
-    }
+    val loader = remember(context) { (context.applicationContext as AMZApplication).imageLoader }
     AsyncImage(
         model = model,
         contentDescription = contentDescription,
