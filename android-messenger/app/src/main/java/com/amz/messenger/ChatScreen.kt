@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -269,11 +270,14 @@ fun MessengerChatScreen(
         }
     }
 
-    LaunchedEffect(imeBottom) {
+    LaunchedEffect(imeBottom, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
-            kotlinx.coroutines.delay(80)
+            // Wait for the IME resize and LazyColumn's new layout before scrolling.
+            kotlinx.coroutines.delay(140)
             val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(lastItem)
+            if (listState.layoutInfo.totalItemsCount > 0) {
+                listState.animateScrollToItem(lastItem)
+            }
         }
     }
 
@@ -1243,7 +1247,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
         if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp).imeNestedScroll(),
             contentPadding = PaddingValues(vertical = 9.dp),
             verticalArrangement = Arrangement.Bottom
         ) {
