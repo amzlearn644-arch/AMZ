@@ -204,13 +204,13 @@ fun MessengerHome(
     AnimatedContent(
         targetState = selected != null,
         transitionSpec = {
-            if (targetState) {
+            (if (targetState) {
                 (slideInHorizontally(tween(230)) { it / 5 } + fadeIn(tween(230))) togetherWith
                     (slideOutHorizontally(tween(170)) { -it / 8 } + fadeOut(tween(170)))
             } else {
                 (slideInHorizontally(tween(230)) { -it / 5 } + fadeIn(tween(230))) togetherWith
                     (slideOutHorizontally(tween(170)) { it / 8 } + fadeOut(tween(170)))
-            }.using(SizeTransform(clip = false))
+            }).using(SizeTransform(clip = false))
         },
         label = "home-chat-navigation"
     ) { showingChat ->
