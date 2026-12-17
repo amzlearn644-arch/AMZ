@@ -57,7 +57,7 @@ fun MessengerDataStoragePage(onDismiss: () -> Unit) {
     var refreshing by remember { mutableStateOf(true) }
     var cleared by remember { mutableStateOf(false) }
 
-    fun calculateCacheSize(): Long = listOfNotNull(context.cacheDir, context.externalCacheDir)
+    fun calculateCacheSize(): Long = listOfNotNull(context.cacheDir, context.externalCacheDir, File(context.filesDir, "rozhinagram_media_cache"))
         .sumOf { root -> if (root.exists()) root.walkTopDown().filter(File::isFile).sumOf(File::length) else 0L }
 
     LaunchedEffect(Unit) {
@@ -85,6 +85,7 @@ fun MessengerDataStoragePage(onDismiss: () -> Unit) {
             onClick = {
                 context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                 context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                File(context.filesDir, "rozhinagram_media_cache").listFiles()?.forEach { it.deleteRecursively() }
                 cacheBytes = calculateCacheSize()
                 cleared = true
             },
