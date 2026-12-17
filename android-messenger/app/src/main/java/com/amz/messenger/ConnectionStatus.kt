@@ -72,7 +72,7 @@ fun rememberAmzConnectionStatus(): String {
                 }.getOrDefault(false)
             }
             backendReachable = reachable
-            status = if (reachable && GlobalRealtimeStatus.connected) "AMZ" else "در حال اتصال\u200E..."
+            status = if (reachable) "AMZ" else if (hadWorkingBackend) "در حال به‌روزرسانی\\u200E..." else "در حال اتصال\\u200E..."
             hadWorkingBackend = reachable
             recoveringConnection = false
             checking.set(false)
@@ -108,12 +108,12 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
-    LaunchedEffect(realtimeConnected, backendReachable) {
+    LaunchedEffect(backendReachable) {
         status = when {
             !hasValidatedInternet() -> "فاقد اینترنت"
-            backendReachable && realtimeConnected -> "AMZ"
-            recoveringConnection -> "در حال به‌روزرسانی\u200E..."
-            else -> "در حال اتصال\u200E..."
+            backendReachable -> "AMZ"
+            recoveringConnection -> "در حال به‌روزرسانی\\u200E..."
+            else -> "در حال اتصال\\u200E..."
         }
     }
 
