@@ -92,7 +92,7 @@ class ChatRepository {
             } finally { connection.disconnect() }
         }
         // Edge Function results carry storage object paths, not public URLs.
-        resolveAvatars(syncedProfiles)
+        return resolveAvatars(syncedProfiles)
     }
 
     suspend fun getProfile(userId: String): Profile {
