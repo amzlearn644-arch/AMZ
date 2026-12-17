@@ -693,8 +693,18 @@ class ChatRepository {
         db["push_notification_preferences"].upsert(preferences)
     }
 
-    suspend fun getMyDevices(): List<DeviceRegistration> =
-        client.postgrest.rpc("list_my_devices").decodeList()
+    suspend fun getMyDevices(): List<DeviceRegistration> {
+        // A device can have multiple active registration rows after reinstall/re-login.
+        // Show one row per physical app device, keeping its most recently active record.
+        return client.postgrest.rpc("list_my_devices")
+            .decodeList<DeviceRegistration>()
+            .groupBy { it.deviceId.trim() }
+            .values
+            .mapNotNull { registrations ->
+                registrations.maxByOrNull { it.lastActiveAt }
+            }
+            .sortedByDescending { it.lastActiveAt }
+    }
 
     suspend fun revokeDevice(deviceId: String, currentDeviceId: String): Boolean =
         client.postgrest.rpc("revoke_my_device", buildJsonObject {
