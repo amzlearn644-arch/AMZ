@@ -115,6 +115,13 @@ class ChatRepository {
         return resolveAvatar(profile)
     }
 
+    /** Confirms the authenticated REST/RPC path used by messaging is reachable. */
+    suspend fun checkMessagingBackend(userId: String) {
+        client.postgrest.rpc("get_profile_view", buildJsonObject {
+            put("p_user_id", userId)
+        }).decodeSingle<Profile>()
+    }
+
     suspend fun getProfilePhotos(userId: String): List<ProfilePhoto> {
         val records = db["profile_photos"].select {
             filter { eq("user_id", userId) }
