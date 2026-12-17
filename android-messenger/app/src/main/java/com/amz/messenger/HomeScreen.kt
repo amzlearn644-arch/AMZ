@@ -1154,7 +1154,7 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("اجازه پاسخ به استوری", modifier = Modifier.weight(1f), fontSize = 12.sp)
-                    Switch(checked = repliesEnabled, onCheckedChange = { repliesEnabled = it })
+                    Switch(checked = repliesEnabled, onCheckedChange = { repliesEnabled = it }, colors = amzSwitchColors())
                 }
                 if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             }
@@ -1165,7 +1165,7 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
                 scope.launch {
                     runCatching { repo.createStory(context, uri, text, userId, audience, repliesEnabled) }
                         .onSuccess { onDone() }
-                        .onFailure { error = it.message ?: "ارسال استوری ناموفق بود." }
+                        .onFailure { error = safeUiError(it.message, "ارسال استوری ناموفق بود. لطفاً دوباره تلاش کنید.") }
                     busy = false
                 }
             }) { Text(if (busy) "در حال ارسال..." else "انتشار") }
