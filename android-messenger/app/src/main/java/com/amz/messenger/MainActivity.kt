@@ -57,7 +57,16 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun AMZMessengerTheme(content: @Composable () -> Unit) {
-    var dark by rememberSaveable { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("amz_ui_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var dark by remember(preferences) {
+        mutableStateOf(preferences.getBoolean("dark_theme", true))
+    }
+    SideEffect {
+        preferences.edit().putBoolean("dark_theme", dark).apply()
+    }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
     val colors = if (dark) darkColorScheme(
