@@ -741,25 +741,19 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                             Column {
                                 Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                 Text(when {
+                                    connectionStatus == "بدون اتصال" -> "بدون اتصال"
                                     item.conversation.conversationType == "channel" -> "کانال عمومی"
-                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن\u200E..." else "در حال نوشتن\u200E..."
+                                    peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: "یکی از اعضا"} در حال نوشتن\\u200E..." else "در حال نوشتن\\u200E..."
                                     peerOnline && canShowPeerLastSeen -> "آنلاین"
                                     canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                     directPeerId != null -> "آخرین بازدید مخفی است"
                                     else -> item.subtitle
-                                }, fontSize = 10.sp, color = if (peerTyping) Color(0xFF4CAF83) else MaterialTheme.colorScheme.onSurfaceVariant)
-                                // The connected state is intentionally silent; only show a
-                                // Persian reconnect/offline hint while the backend is unavailable.
-                                if (connectionStatus != "AMZ" && connectionStatus.isNotBlank()) {
-                                    Text(
-                                        connectionStatus,
-                                        fontSize = 9.sp,
-                                        maxLines = 1,
-                                        color = if (connectionStatus == "بدون اتصال") {
-                                            MaterialTheme.colorScheme.error
-                                        } else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                }, fontSize = 10.sp, color = when {
+                                    connectionStatus == "بدون اتصال" -> MaterialTheme.colorScheme.error
+                                    peerTyping -> Color(0xFF4CAF83)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                })
+
                             }
                         }
                     }
