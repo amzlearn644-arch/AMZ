@@ -1213,35 +1213,72 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                 silentNextMessage = false
                                 busy = true
                                 scope.launch {
-                                    val sent = runCatching {
-                                        repository.sendText(
-                                            pending.conversationId,
-                                            pending.senderId,
-                                            pending.body,
-                                            pending.replyTo,
-                                            ttlSeconds = pending.ttlSeconds,
-                                            clientMessageId = pending.clientMessageId,
-                                            silent = pending.silent,
-                                            topicId = pending.topicId
-                                        )
+                                    var confirmedSent = false
+                                    try {
+                                        val sendError = try {
+                                            repository.sendText(
+                                                pending.conversationId,
+                                                pending.senderId,
+                                                pending.body,
+                                                pending.replyTo,
+                                                ttlSeconds = pending.ttlSeconds,
+                                                clientMessageId = pending.clientMessageId,
+                                                silent = pending.silent,
+                                                topicId = pending.topicId
+                                            )
+                                            null
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            error
+                                        }
+
+                                        activeSendingMessages = activeSendingMessages.filterNot {
+                                            it.clientMessageId == pending.clientMessageId
+                                        }
+
+                                        if (sendError != null) {
+                                            val queued = runCatching { outbox.enqueue(pending) }
+                                            if (queued.isSuccess) {
+                                                pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
+                                                pendingOutboxCount = pendingOutboxMessages.size
+                                                Log.w("AMZ-Chat", "Message queued after send failure", sendError)
+                                                reportChatMessage("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
+                                            } else {
+                                                Log.e("AMZ-Chat", "Could not persist failed outgoing message", queued.exceptionOrNull())
+                                                activeSendingMessages = activeSendingMessages + pending
+                                                reportChatMessage("ارسال پیام ناموفق بود؛ لطفاً دوباره تلاش کن.")
+                                            }
+                                        } else {
+                                            confirmedSent = true
+                                            replyTo = null
+                                            runCatching { draftPreferences.edit().remove(draftKey).apply() }
+                                            runCatching { refresh() }
+                                                .onFailure { Log.w("AMZ-Chat", "Post-send refresh failed", it) }
+                                            runCatching { onChanged() }
+                                                .onFailure { Log.w("AMZ-Chat", "Post-send conversation update failed", it) }
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Throwable) {
+                                        Log.e("AMZ-Chat", "Unexpected error in outgoing message flow", error)
+                                        if (!confirmedSent) {
+                                            val queued = runCatching { outbox.enqueue(pending) }
+                                            if (queued.isSuccess) {
+                                                activeSendingMessages = activeSendingMessages.filterNot {
+                                                    it.clientMessageId == pending.clientMessageId
+                                                }
+                                                pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
+                                                pendingOutboxCount = pendingOutboxMessages.size
+                                                reportChatMessage("پیام در صف ارسال ذخیره شد و دوباره تلاش می‌شود.")
+                                            } else {
+                                                activeSendingMessages = activeSendingMessages + pending
+                                                reportChatMessage("ارسال پیام کامل نشد؛ پیام در همین صفحه نگه داشته شده است.")
+                                            }
+                                        }
+                                    } finally {
+                                        busy = false
                                     }
-                                    activeSendingMessages = activeSendingMessages.filterNot {
-                                        it.clientMessageId == pending.clientMessageId
-                                    }
-                                    if (sent.isFailure) {
-                                        outbox.enqueue(pending)
-                                        pendingOutboxMessages = outbox.pendingFor(item.conversation.id)
-                                        pendingOutboxCount = pendingOutboxMessages.size
-                                        replyTo = null
-                                        draftPreferences.edit().remove(draftKey).apply()
-                                        reportChatMessage("پیام در صف ارسال ذخیره شد و با وصل‌شدن اینترنت دوباره ارسال می‌شود.")
-                                    } else {
-                                        replyTo = null
-                                        draftPreferences.edit().remove(draftKey).apply()
-                                        refresh()
-                                        onChanged()
-                                    }
-                                    busy = false
                                 }
                             } else {
                                 if (!recording) {
