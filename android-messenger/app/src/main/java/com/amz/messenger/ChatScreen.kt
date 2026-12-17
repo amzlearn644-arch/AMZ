@@ -1987,36 +1987,35 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
     }
 }
 @Composable
-private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("پروفایل مخاطب") },
-        text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 86)
-                Spacer(Modifier.height(10.dp))
-                Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                    IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
-                }
-                if (!profile.bio.isNullOrBlank()) {
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Start))
-                    Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(7.dp))
-                    Text("آخرین بازدید", fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(lastSeen, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+private @Composable
+fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+    MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
+            Spacer(Modifier.height(16.dp))
+            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
-    )
+        }
+        if (!profile.bio.isNullOrBlank()) {
+            HorizontalDivider(Modifier.padding(vertical = 14.dp))
+            Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        }
+        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(9.dp))
+            Text("آخرین بازدید", fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(lastSeen, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به گفتگو") }
+    }
 }
 
 @Composable
