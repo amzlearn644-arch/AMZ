@@ -153,7 +153,7 @@ fun MessengerLanguagePage(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
                     .clickable {
                         selected = code
-                        AMZLanguageState.language = code
+                        AMZLanguageState.setLanguage(code)
                         prefs.edit().putString("app_language", code).apply()
                     }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
