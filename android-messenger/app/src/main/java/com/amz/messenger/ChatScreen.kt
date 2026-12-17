@@ -14,6 +14,8 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1686,16 +1688,7 @@ private fun MessengerMessageBubble(
                                         Text(messengerMessageTime(message.createdAt), fontSize = 9.sp, color = Color.White)
                                         if (mine) {
                                             Spacer(Modifier.width(4.dp))
-                                            Icon(
-                                                when (messageStatus) {
-                                                    MessageDeliveryStatus.SENDING -> Icons.Filled.Schedule
-                                                    MessageDeliveryStatus.SENT -> Icons.Filled.Done
-                                                    MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> Icons.Filled.DoneAll
-                                                },
-                                                contentDescription = "وضعیت پیام",
-                                                tint = if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF8FD0FF) else Color.White,
-                                                modifier = Modifier.size(13.dp)
-                                            )
+                                            MessengerAnimatedDeliveryTick(messageStatus, Modifier.size(13.dp), Color.White, Color(0xFF8FD0FF))
                                         }
                                     }
                                 }
@@ -1822,26 +1815,7 @@ private fun MessengerMessageBubble(
                         )
                         if (mine) {
                             Spacer(Modifier.width(3.dp))
-                            when {
-                                messageStatus == MessageDeliveryStatus.SENDING -> Icon(
-                                    Icons.Filled.Schedule,
-                                    contentDescription = "در حال ارسال",
-                                    tint = timeColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                messageStatus == MessageDeliveryStatus.READ || messageStatus == MessageDeliveryStatus.DELIVERED -> Icon(
-                                    Icons.Filled.DoneAll,
-                                    contentDescription = if (messageStatus == MessageDeliveryStatus.READ) "خوانده‌شده" else "تحویل‌شده",
-                                    tint = if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                else -> Icon(
-                                    Icons.Filled.Done,
-                                    contentDescription = "ارسال‌شده",
-                                    tint = timeColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                            MessengerAnimatedDeliveryTick(messageStatus, Modifier.size(14.dp), timeColor, Color(0xFF63B8F4))
                         }
                     }
                 }
@@ -2332,5 +2306,32 @@ fun MessengerEmpty(title: String, subtitle: String) {
             Spacer(Modifier.height(5.dp))
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
+    }
+}
+
+
+@Composable
+private fun MessengerAnimatedDeliveryTick(
+    status: MessageDeliveryStatus,
+    modifier: Modifier = Modifier,
+    normalTint: Color,
+    readTint: Color
+) {
+    Crossfade(targetState = status, animationSpec = tween(180), label = "message-delivery") { current ->
+        Icon(
+            imageVector = when (current) {
+                MessageDeliveryStatus.SENDING -> Icons.Filled.Schedule
+                MessageDeliveryStatus.SENT -> Icons.Filled.Done
+                MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> Icons.Filled.DoneAll
+            },
+            contentDescription = when (current) {
+                MessageDeliveryStatus.SENDING -> "در حال ارسال"
+                MessageDeliveryStatus.SENT -> "ارسال‌شده"
+                MessageDeliveryStatus.DELIVERED -> "تحویل‌شده"
+                MessageDeliveryStatus.READ -> "خوانده‌شده"
+            },
+            tint = if (current == MessageDeliveryStatus.READ) readTint else normalTint,
+            modifier = modifier
+        )
     }
 }
