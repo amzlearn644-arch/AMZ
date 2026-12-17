@@ -814,12 +814,10 @@ class ChatRepository {
      */
     suspend fun markDelivered(messageIds: List<String>, userId: String) {
         messageIds.distinct().take(100).forEach { messageId ->
-            runCatching {
-                db["message_delivery_receipts"].insert(buildJsonObject {
-                    put("message_id", messageId)
-                    put("user_id", userId)
-                })
-            }
+            db["message_delivery_receipts"].upsert(buildJsonObject {
+                put("message_id", messageId)
+                put("user_id", userId)
+            })
         }
     }
 
