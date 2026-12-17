@@ -42,10 +42,10 @@ jobs:
           gradle-version: "8.13"
       - name: Run unit tests
         working-directory: android-messenger
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        run: gradle testDebugUnitTest --no-daemon --stacktrace -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
       - name: Build debug APK
         working-directory: android-messenger
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
       - name: Rename APK to Rozhinagram.apk
         working-directory: android-messenger
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Rozhinagram.apk
