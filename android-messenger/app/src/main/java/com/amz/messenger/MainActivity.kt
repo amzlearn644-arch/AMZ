@@ -496,37 +496,26 @@ private fun loginColors() = OutlinedTextFieldDefaults.colors(
 )
 
 /**
- * Never forwards technical exceptions, endpoint URLs or HTTP/auth headers to UI.
- * Known Persian validation/status messages remain readable; all other failures
- * are reduced to a short actionable Persian message. Full details stay in Logcat.
+ * Never forwards raw technical exceptions, endpoint URLs or HTTP/auth headers to UI.
+ * Persian application messages are preserved; technical failures are logged in
+ * redacted form and replaced by a short actionable message.
  */
 fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد. لطفاً دوباره تلاش کنید."): String {
     val value = raw?.trim().orEmpty()
     if (value.isBlank()) return fallback
+
     val containsPersian = value.any { it in '\u0600'..'\u06FF' }
     val technical = Regex(
-        "(?i)(https?://|wss?://|bearer\\s|authorization|apikey|api[-_ ]?key|cookie|headers?|exception|stacktrace|io\\.ktor|postgrest|supabase|postgres|pgrst|websocket|\\bhttp\\s*\\d{3}\\b|\\{\\s*\\\")"
+        "(?i)(https?://|wss?://|bearer\\s|authorization|apikey|api[-_ ]?key|cookie|headers?|exception|stacktrace|io\\.ktor|postgrest|supabase|postgres|pgrst|websocket|\\bhttp\\s*\\d{3}\\b)"
     ).containsMatchIn(value)
-    if (!containsPersian || technical || value.length > 140 || value.contains('\n')) {
+
+    if (!containsPersian || technical || value.length > 140 || value.contains('\\n')) {
         val redacted = value
-            .replace(Regex("(?i)(authorization|apikey|api[-_ ]?key|cookie)(\\s*[:=]\\s*)[^\\s,;]+"), "${')
-            .replace(Regex("(?i)https?://\\S+|wss?://\\S+"), "<url>")
-            .take(500)
-        Log.w("AMZ-Error", "Operation failed. Details: $redacted")
-        return fallback
-    }
-    return value
-}
-}1${')
-            .replace(Regex("(?i)https?://\\S+|wss?://\\S+"), "<url>")
-            .take(500)
-        Log.w("AMZ-Error", "Operation failed. Details: $redacted")
-        return fallback
-    }
-    return value
-}
-}2<redacted>")
-            .replace(Regex("(?i)https?://\\S+|wss?://\\S+"), "<url>")
+            .replace(
+                Regex("(?i)(authorization|apikey|api[-_ ]?key|cookie)(\\\\s*[:=]\\\\s*)[^\\\\s,;]+"),
+                "<sensitive-header-redacted>"
+            )
+            .replace(Regex("(?i)https?://\\\\S+|wss?://\\\\S+"), "<url>")
             .take(500)
         Log.w("AMZ-Error", "Operation failed. Details: $redacted")
         return fallback
