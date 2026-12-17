@@ -256,11 +256,14 @@ fun MessengerChatScreen(
             .onSuccess { replyPreviews = it }
             .onFailure { Log.w("AMZ-Chat", "Reply previews unavailable", it) }
 
-        // Avoid a burst of one network request per historical poll on chat entry.
-        val refreshedPolls = mutableMapOf<String, PollUiState>()
-        latest.asReversed().asSequence().filter { it.messageType == "poll" }.take(20).forEach { pollMessage ->
-            runCatching { repository.getPollState(pollMessage.id, userId) }
-                .getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
+        // Hydrate only the newest polls once. Re-fetching every poll on every
+        // four-second message refresh caused a large burst of redundant RPC calls.
+        val currentPollIds = latest.asReversed()
+            .asSequence().filter { it.messageType == "poll" }.take(10).map { it.id }.toSet()
+        val refreshedPolls = pollStates.filterKeys { it in currentPollIds }.toMutableMap()
+        currentPollIds.filterNot { it in refreshedPolls }.forEach { pollId ->
+            runCatching { repository.getPollState(pollId, userId) }
+                .getOrNull()?.let { refreshedPolls[pollId] = it }
         }
         pollStates = refreshedPolls
         runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
