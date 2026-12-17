@@ -490,24 +490,33 @@ private val faToEn = mapOf(
 
 fun localizeUiText(value: String): String {
     if (!AMZLanguageState.isEnglish) return value
-    faToEn[value]?.let { return it }
+    faToEn[value]?.let { return englishDigits(it) }
     Regex("^پیام برای (.+) دقیقهٔ دیگر زمان‌بندی شد\\.$").matchEntire(value)?.let {
-        return "Message scheduled in ${it.groupValues[1]} minutes."
+        return englishDigits("Message scheduled in ${it.groupValues[1]} minutes.")
     }
-    Regex("^امروز ساعت (.+)$").matchEntire(value)?.let { return "Today at ${it.groupValues[1]}" }
-    Regex("^دیروز ساعت (.+)$").matchEntire(value)?.let { return "Yesterday at ${it.groupValues[1]}" }
+    Regex("^امروز ساعت (.+)$").matchEntire(value)?.let { return englishDigits("Today at ${it.groupValues[1]}") }
+    Regex("^دیروز ساعت (.+)$").matchEntire(value)?.let { return englishDigits("Yesterday at ${it.groupValues[1]}") }
     Regex("^در صف ارسال: (.+) پیام • تلاش مجدد خودکار$").matchEntire(value)?.let {
-        return "Queued: ${it.groupValues[1]} messages • automatic retry"
+        return englishDigits("Queued: ${it.groupValues[1]} messages • automatic retry")
     }
-    Regex("^(.+) ثانیه$").matchEntire(value)?.let { return "${it.groupValues[1]} seconds" }
-    Regex("^حذف خودکار پیام‌های جدید: ?$").matchEntire(value)?.let { return "Auto-delete new messages: " }
-    Regex("^در حال نوشتن.*$").matchEntire(value)?.let { return "Typing…" }
-    Regex("^گروه • (.+) عضو$").matchEntire(value)?.let { return "Group • ${it.groupValues[1]} members" }
-    Regex("^(.+) پیام انتخاب‌شده$").matchEntire(value)?.let { return "${it.groupValues[1]} selected messages" }
-    Regex("^در حال ارسال پیام صوتی: (.+)٪$").matchEntire(value)?.let { return "Sending voice message: ${it.groupValues[1]}%" }
-    Regex("^ایموجی‌ها · (.+)$").matchEntire(value)?.let { return "Emoji · ${it.groupValues[1]}" }
-    Regex("^(.+) رأی$").matchEntire(value)?.let { return "${it.groupValues[1]} votes" }
-    Regex("^گزینه (.+)$").matchEntire(value)?.let { return "Option ${it.groupValues[1]}" }
-    Regex("^افزودن عکس پروفایل \\((.+)/6\\)$").matchEntire(value)?.let { return "Add profile photo (${it.groupValues[1]}/6)" }
-    return value
+    Regex("^(.+) ثانیه$").matchEntire(value)?.let { return englishDigits("${it.groupValues[1]} seconds") }
+    Regex("^حذف خودکار پیام‌های جدید: ?$").matchEntire(value)?.let { return englishDigits("Auto-delete new messages: ") }
+    Regex("^در حال نوشتن.*$").matchEntire(value)?.let { return englishDigits("Typing…") }
+    Regex("^گروه • (.+) عضو$").matchEntire(value)?.let { return englishDigits("Group • ${it.groupValues[1]} members") }
+    Regex("^(.+) پیام انتخاب‌شده$").matchEntire(value)?.let { return englishDigits("${it.groupValues[1]} selected messages") }
+    Regex("^در حال ارسال پیام صوتی: (.+)٪$").matchEntire(value)?.let { return englishDigits("Sending voice message: ${it.groupValues[1]}%") }
+    Regex("^ایموجی‌ها · (.+)$").matchEntire(value)?.let { return englishDigits("Emoji · ${it.groupValues[1]}") }
+    Regex("^(.+) رأی$").matchEntire(value)?.let { return englishDigits("${it.groupValues[1]} votes") }
+    Regex("^گزینه (.+)$").matchEntire(value)?.let { return englishDigits("Option ${it.groupValues[1]}") }
+    Regex("^افزودن عکس پروفایل \\((.+)/6\\)$").matchEntire(value)?.let { return englishDigits("Add profile photo (${it.groupValues[1]}/6)") }
+    return englishDigits(value)
+}
+
+private fun englishDigits(value: String): String = buildString(value.length) {
+    value.forEach { ch ->
+        append(when (ch) {
+            in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+            else -> ch
+        })
+    }
 }
