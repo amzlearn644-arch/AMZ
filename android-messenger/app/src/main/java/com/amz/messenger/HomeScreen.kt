@@ -38,7 +38,6 @@ private enum class MessengerTab { CHATS, CONTACTS, CALLS, SAVED, SETTINGS }
 private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("خصوصی"), GROUPS("گروه‌ها"), CHANNELS("کانال‌ها"), ARCHIVED("بایگانی") }
 private val messengerAccent = Color(0xFF5288C1)
 private val messengerSelected = Color(0xFF2B5278)
-private val messengerGreen = messengerAccent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -551,7 +550,7 @@ private fun MessengerFolders(
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(folder.name, fontSize = 12.sp)
-                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                        if (unread > 0) Badge { Text(messengerPersianDigits(if (unread > 99) "99+" else unread.toString())) }
                     }
                 }
             )
