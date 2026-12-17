@@ -540,12 +540,10 @@ fun MessengerHome(
         repository = repository,
         conversations = conversations,
         onDismiss = { showNewChat = false; newChatStartsInGroup = false },
-        onOpen = { id ->
+        onOpen = { person ->
             showNewChat = false
             newChatStartsInGroup = false
-            scope.launch {
-                repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
-            }
+            openDirectContact(person)
         },
         onGroup = { title, selectedPeople ->
             showNewChat = false
@@ -996,7 +994,7 @@ private fun MessengerNewChat(
     repository: ChatRepository,
     conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
-    onOpen: (String) -> Unit,
+    onOpen: (Profile) -> Unit,
     onGroup: (String, List<Profile>) -> Unit,
     initialGroup: Boolean = false
 ) {
@@ -1024,7 +1022,7 @@ private fun MessengerNewChat(
                         val checked = selected.any { it.id == person.id }
                         Row(Modifier.fillMaxWidth().clickable {
                             if (group) selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
-                            else scope.launch { runCatching { onOpen(repository.createDirect(person.id)) } }
+                            else onOpen(person)
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" })) person.avatarUrl else null, person.displayName, 36)
                             Spacer(Modifier.width(8.dp))
