@@ -1,8 +1,6 @@
 package com.amz.messenger
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.*
@@ -36,31 +34,55 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
     MessengerFullScreenPage("دستگاه‌های فعال", onDismiss) {
         Text("دستگاه‌های ثبت‌شده برای حساب تو. با لغو یک دستگاه، دسترسی برنامه در اجرای بعدی آن مسدود می‌شود.", fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
-        if (loading) CircularProgressIndicator()
-        else if (devices.isEmpty()) Text("دستگاهی ثبت نشده است.")
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-            items(devices, key = { it.deviceId }) { device ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.PhoneAndroid, null)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(device.deviceName, style = MaterialTheme.typography.titleSmall)
-                        Text("آخرین فعالیت: " + runCatching {
-                            DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(device.lastActiveAt))
-                        }.getOrDefault(device.lastActiveAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"), fontSize = 10.sp)
-                    }
-                    if (device.deviceId != currentDeviceId) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                runCatching { repository.revokeDevice(device.deviceId, currentDeviceId) }
-                                    .onSuccess { if (it) { onError("دسترسی دستگاه لغو شد."); reload() } }
-                                    .onFailure { onError(it.message ?: "لغو دستگاه ناموفق بود.") }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (devices.isEmpty()) {
+            Text("دستگاهی ثبت نشده است.", modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            // The parent page already scrolls; keep one scroll container instead of
+            // nesting a LazyColumn inside its verticalScroll.
+            Column(Modifier.fillMaxWidth()) {
+                devices.forEach { device ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.PhoneAndroid, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(device.deviceName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                Text(
+                                    "آخرین فعالیت: " + runCatching {
+                                        DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(device.lastActiveAt))
+                                    }.getOrDefault(device.lastActiveAt),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"),
+                                    fontSize = 10.sp,
+                                    color = if (device.deviceId == currentDeviceId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        }) { Text("لغو", color = MaterialTheme.colorScheme.error) }
+                            if (device.deviceId != currentDeviceId) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching { repository.revokeDevice(device.deviceId, currentDeviceId) }
+                                            .onSuccess { if (it) { onError("دسترسی دستگاه لغو شد."); reload() } }
+                                            .onFailure { onError(it.message ?: "لغو دستگاه ناموفق بود.") }
+                                    }
+                                }) { Text("لغو", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
                     }
                 }
-                HorizontalDivider()
             }
         }
         Spacer(Modifier.height(16.dp))
