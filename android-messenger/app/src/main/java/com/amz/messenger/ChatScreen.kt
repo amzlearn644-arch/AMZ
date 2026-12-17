@@ -130,6 +130,7 @@ fun MessengerChatScreen(
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
+    var peerPhotos by remember(directPeerId) { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var showPeerProfile by remember { mutableStateOf(false) }
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
@@ -302,6 +303,13 @@ fun MessengerChatScreen(
         }
     }
 
+
+    LaunchedEffect(showPeerProfile, peerProfile?.id) {
+        val targetId = peerProfile?.id
+        if (showPeerProfile && targetId != null) {
+            peerPhotos = runCatching { repository.getProfilePhotos(targetId) }.getOrDefault(emptyList())
+        }
+    }
 
     LaunchedEffect(directPeerId) {
         if (directPeerId != null) {
@@ -675,7 +683,7 @@ fun MessengerChatScreen(
             val person = peerProfile!!
             val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && directPeerId != null)
             val canShowLastSeen = person.lastSeenVisibility == "everyone" || (person.lastSeenVisibility == "contacts" && directPeerId != null)
-            MessengerPeerProfileDialog(profile = person, showPhoto = canShowPhoto, lastSeen = if (canShowLastSeen) messengerLastSeen(person.lastSeenAt) else "مخفی‌شده",
+            MessengerPeerProfileDialog(profile = person, photos = peerPhotos, showPhoto = canShowPhoto, lastSeen = if (canShowLastSeen) messengerLastSeen(person.lastSeenAt) else "مخفی‌شده",
                 onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); reportChatMessage("شناسهٔ کاربر کپی شد.") },
                 onDismiss = { showPeerProfile = false })
         } else AlertDialog(onDismissRequest = { showPeerProfile = false }, title = { Text("پروفایل مخاطب") },
@@ -2036,7 +2044,7 @@ private fun buildRozhinagramEmojiList(): List<String> {
 }
 
 @Composable
-private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePhoto>, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
     MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
@@ -2045,6 +2053,16 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
                 IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+            }
+        }
+        if (photos.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 14.dp))
+            Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Spacer(Modifier.height(8.dp))
+            photos.chunked(3).forEach { photoRow ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    photoRow.forEach { photo -> MessengerAvatar(photo.signedUrl, profile.displayName, 76) }
+                }
             }
         }
         if (!profile.bio.isNullOrBlank()) {
