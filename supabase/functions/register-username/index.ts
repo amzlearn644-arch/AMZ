@@ -15,14 +15,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ message: "Method not allowed" }, 405);
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
-  const now = Date.now();
-  const current = attempts.get(ip);
-  if (current && current.resetAt > now && current.count >= 4) {
-    return json({ message: "تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کن." }, 429);
-  }
-  if (!current || current.resetAt <= now) attempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
-  else attempts.set(ip, { ...current, count: current.count + 1 });
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
 
   const contentLength = Number(req.headers.get("content-length") ?? "0");
   if (contentLength > 4096) return json({ message: "درخواست بیش از حد بزرگ است." }, 413);
@@ -59,6 +53,17 @@ Deno.serve(async (req: Request) => {
   if (Array.isArray(duplicateRows) && duplicateRows.length > 0) {
     return json({ message: "این شماره تلفن قبلاً برای حساب دیگری ثبت شده است." }, 409);
   }
+
+  // Rate-limit only valid requests after the database check; use Cloudflare's client IP.
+  const ip = (req.headers.get("cf-connecting-ip") ??
+    req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  const now = Date.now();
+  const current = attempts.get(ip);
+  if (current && current.resetAt > now && current.count >= 8) {
+    return json({ message: "تعداد تلاش‌ها زیاد است. ۱۵ دقیقه بعد دوباره امتحان کن." }, 429);
+  }
+  if (!current || current.resetAt <= now) attempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+  else attempts.set(ip, { ...current, count: current.count + 1 });
 
   const email = phoneNumber + "@phone.rozhinagram.app";
   const response = await fetch(supabaseUrl + "/auth/v1/admin/users", {
