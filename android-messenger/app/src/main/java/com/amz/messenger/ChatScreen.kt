@@ -251,6 +251,15 @@ fun MessengerChatScreen(
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
         messages = latest
+        // Keep the optimistic bubble visible until the persisted row is actually
+        // present in the refreshed server snapshot. This avoids a blank-frame flash
+        // between the send acknowledgement and PostgREST visibility.
+        val persistedMessageIds = latest.asSequence().map { it.id }.toSet()
+        if (persistedMessageIds.isNotEmpty()) {
+            activeSendingMessages = activeSendingMessages.filterNot {
+                it.clientMessageId in persistedMessageIds
+            }
+        }
 
         // Cache I/O is best-effort and must not cancel the chat refresh.
         runCatching {
@@ -1262,9 +1271,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                                             error
                                         }
 
-                                        activeSendingMessages = activeSendingMessages.filterNot {
-                                            it.clientMessageId == pending.clientMessageId
-                                        }
+                                        // Do not remove the optimistic bubble on acknowledgement.
+                                        // refresh() removes it only after the server row is visible.
 
                                         if (sendError != null) {
                                             val queued = runCatching { outbox.enqueue(pending) }
@@ -2168,6 +2176,28 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
             }
+            Text(
+                "پرکاربرد",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp)
+            )
+            val featuredEmojis = remember {
+                listOf("❤️", "👍", "😂", "🤣", "🥰", "😍", "🙏", "🔥", "👏", "😭", "😘", "🎉", "💯", "🤔", "😊", "🙌")
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(featuredEmojis) { emoji ->
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).clickable { onSelect(emoji) },
+                        contentAlignment = Alignment.Center
+                    ) { Text(emoji, fontSize = 24.sp) }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(8),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).height(240.dp),
