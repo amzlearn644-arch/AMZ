@@ -2136,7 +2136,7 @@ private fun ConversationSettingsDialog(
                             Text("تأیید عضویت با لینک دعوت", fontSize = 12.sp)
                             Text("درخواست‌های جدید باید توسط مدیر تأیید شوند.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit)
+                        Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF5288C1), checkedBorderColor = Color(0xFF5288C1), uncheckedThumbColor = Color(0xFFD4DDE5), uncheckedTrackColor = Color(0xFF344453), uncheckedBorderColor = Color(0xFF526879)))
                     }
                 }
                 if (!canEdit) {
