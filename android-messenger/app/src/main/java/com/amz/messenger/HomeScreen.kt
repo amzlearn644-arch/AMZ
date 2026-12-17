@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +88,9 @@ fun MessengerHome(
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showCloseFriends by remember { mutableStateOf(false) }
     var showContactsSync by remember { mutableStateOf(false) }
+    var showDataStorage by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    var showLanguage by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
@@ -295,7 +300,7 @@ fun MessengerHome(
                         colors = amzSwitchColors()
                     )
                 }
-                Text("AMZ • 0.6.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Column(Modifier.padding(18.dp)) { Text("Rozhinagram • 0.6.2", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
             }
         }
     ) {
@@ -304,12 +309,12 @@ fun MessengerHome(
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "AMZ", 36)
+                            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "Rozhinagram", 36)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
                                     when (tab) {
-                                        MessengerTab.CHATS -> "AMZ"
+                                        MessengerTab.CHATS -> "Rozhinagram"
                                         MessengerTab.CONTACTS -> "مخاطبین"
                                         MessengerTab.CALLS -> "تماس‌ها"
                                         MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
@@ -318,7 +323,7 @@ fun MessengerHome(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp
                                 )
-                                if (tab != MessengerTab.SETTINGS && connectionStatus.isNotBlank() && connectionStatus != "AMZ") {
+                                if (tab != MessengerTab.SETTINGS && connectionStatus.isNotBlank() && connectionStatus != "Rozhinagram") {
                                     Text(
                                         connectionStatus,
                                         fontSize = 10.sp,
@@ -423,6 +428,9 @@ fun MessengerHome(
                         onNotifications = { showNotificationSettings = true },
                         onCloseFriends = { showCloseFriends = true },
                         onContacts = { showContactsSync = true },
+                        onDataStorage = { showDataStorage = true },
+                        onAbout = { showAbout = true },
+                        onLanguage = { showLanguage = true },
                         onTheme = onThemeToggle,
                         onSignOut = { showSignOutConfirm = true }
                     )
@@ -435,7 +443,7 @@ fun MessengerHome(
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
             title = { Text("خروج از حساب") },
-            text = { Text("از حساب AMZ خارج شوی؟") },
+            text = { Text("از حساب Rozhinagram خارج شوی؟") },
             confirmButton = {
                 TextButton(onClick = {
                     showSignOutConfirm = false
@@ -492,6 +500,9 @@ fun MessengerHome(
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
     if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
+    if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
+    if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
@@ -552,7 +563,7 @@ private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     ) {
         MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 60)
         Spacer(Modifier.height(10.dp))
-        Text(profile?.displayName ?: "حساب AMZ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(profile?.displayName ?: "حساب Rozhinagram", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(messengerUsername(profile?.username.orEmpty()), color = Color(0xFFB6D1E5), fontSize = 12.sp)
         if (!profile?.bio.isNullOrBlank()) {
             Text(profile?.bio.orEmpty(), color = Color(0xFFD6E5F0), fontSize = 12.sp)
@@ -997,10 +1008,12 @@ private fun MessengerSettings(
     onNotifications: () -> Unit,
     onCloseFriends: () -> Unit,
     onContacts: () -> Unit,
+    onDataStorage: () -> Unit,
+    onAbout: () -> Unit,
+    onLanguage: () -> Unit,
     onTheme: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    var showLanguageInfo by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
@@ -1035,13 +1048,13 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
 
         MessengerSettingsSection("داده و حافظه")
-        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها", {}, Color(0xFFB58B65))
+        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها و حافظهٔ موقت", onDataStorage, Color(0xFFB58B65))
 
         MessengerSettingsSection("زبان")
-        MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی", { showLanguageInfo = true }, Color(0xFF6B9DD1))
+        MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی / English", onLanguage, Color(0xFF6B9DD1))
 
         MessengerSettingsSection("درباره")
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۲", {}, Color(0xFF8F9DAA))
+        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ ۰٫۶٫۲", onAbout, Color(0xFF8F9DAA))
 
         MessengerSettingsSection("ظاهر")
         Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1058,14 +1071,6 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
     }
 
-    if (showLanguageInfo) {
-        AlertDialog(
-            onDismissRequest = { showLanguageInfo = false },
-            title = { Text("زبان برنامه") },
-            text = { Text("زبان فعلی برنامه فارسی است.") },
-            confirmButton = { TextButton(onClick = { showLanguageInfo = false }) { Text("باشه") } }
-        )
-    }
 }
 
 @Composable
