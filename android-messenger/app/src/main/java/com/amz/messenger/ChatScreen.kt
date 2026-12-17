@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -121,6 +122,7 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
     var showPeerProfile by remember { mutableStateOf(false) }
@@ -243,6 +245,14 @@ fun MessengerChatScreen(
         if (chatRetryRequested) {
             chatRetryRequested = false
             refresh()
+        }
+    }
+
+    LaunchedEffect(imeBottom) {
+        if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
+            kotlinx.coroutines.delay(80)
+            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(lastItem)
         }
     }
 
@@ -1549,6 +1559,7 @@ private fun MessengerMessageBubble(
                 mine -> Color(0xFF2B5278)
                 else -> Color(0xFF182533)
             },
+            contentColor = Color.White,
             shadowElevation = if (selected && !emojiOnly) 2.dp else 0.dp
         ) {
             Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
