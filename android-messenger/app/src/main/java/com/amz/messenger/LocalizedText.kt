@@ -485,8 +485,7 @@ private val faToEn = mapOf(
     "امروز ساعت " to "Today at ",
     "دیروز ساعت " to "Yesterday at ",
     "، " to ", "
-
-
+)
 
 fun localizeUiText(value: String): String {
     if (!AMZLanguageState.isEnglish) return value
