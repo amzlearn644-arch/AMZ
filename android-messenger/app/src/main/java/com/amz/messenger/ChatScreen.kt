@@ -1150,7 +1150,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                 }
 
                 AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ messageText += it; emojiVisible = false }, { emojiVisible = false })
+                    MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
                 if (recording) {
                     Text(
