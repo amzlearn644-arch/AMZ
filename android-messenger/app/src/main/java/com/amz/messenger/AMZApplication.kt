@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import coil3.ImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.gif.GifDecoder
 import java.io.File
 
 class AMZApplication : Application(), ImageLoaderFactory {
@@ -16,6 +17,7 @@ class AMZApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .components { add(GifDecoder.Factory()) }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.20)
