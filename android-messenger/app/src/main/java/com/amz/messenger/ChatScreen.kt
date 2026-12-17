@@ -79,6 +79,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import java.time.Instant
 import java.time.LocalDate
@@ -440,12 +443,15 @@ fun MessengerChatScreen(
             while (isActive) { delay(4_000); refresh() }
         } finally {
             updateTypingPresence = {}
-            runCatching { channel.untrack() }
             messageJob.cancel()
             readReceiptJob.cancel()
             deliveryReceiptJob.cancel()
             presenceJob.cancel()
-            channel.unsubscribe()
+            // Realtime shutdown must never hold the navigation coroutine indefinitely.
+            withContext(NonCancellable) {
+                withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
+            }
         }
     }
 
