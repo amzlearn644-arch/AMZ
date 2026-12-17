@@ -115,11 +115,23 @@ fun MessengerHome(
         val deletionEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
             table = "message_deletions"
         }
+        val deliveryEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "message_delivery_receipts"
+        }
+        val readEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "message_read_receipts"
+        }
         val messageJob = launch(start = CoroutineStart.UNDISPATCHED) {
             messageEvents.collect { reload() }
         }
         val deletionJob = launch(start = CoroutineStart.UNDISPATCHED) {
             deletionEvents.collect { reload() }
+        }
+        val deliveryJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            deliveryEvents.collect { reload() }
+        }
+        val readJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            readEvents.collect { reload() }
         }
         try {
             // Realtime gives immediate previews; the slower poll is a safety net
@@ -132,6 +144,8 @@ fun MessengerHome(
         } finally {
             messageJob.cancel()
             deletionJob.cancel()
+            deliveryJob.cancel()
+            readJob.cancel()
             runCatching { channel.unsubscribe() }
         }
     }
