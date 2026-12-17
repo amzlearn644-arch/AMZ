@@ -433,7 +433,7 @@ private fun folderUnreadCount(conversations: List<ConversationItem>, folder: Mes
     countStandardFolderUnread(unreadFolderProjection(conversations), StandardFolderType.valueOf(folder.name))
 
 private fun customFolderUnreadCount(conversations: List<ConversationItem>, folder: CustomChatFolder): Int =
-    countCustomFolderUnread(unreadFolderProjection(conversations), folder.conversationTypes, folder.includeMuted)
+    countCustomFolderUnread(unreadFolderProjection(conversations), folder.conversationTypes.toSet(), folder.includeMuted)
 
 @Composable
 private fun MessengerFolders(
