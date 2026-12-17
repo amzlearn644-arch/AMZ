@@ -53,3 +53,30 @@ REVOKE ALL ON TABLE public.message_delivery_receipts FROM PUBLIC, anon, authenti
 GRANT SELECT, INSERT ON TABLE public.message_delivery_receipts TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- Idempotent receipt RPC: clients cannot forge another user's delivery state.
+CREATE OR REPLACE FUNCTION public.acknowledge_messages_delivered(p_message_ids uuid[])
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Authentication required';
+    END IF;
+
+    INSERT INTO public.message_delivery_receipts(message_id, user_id)
+    SELECT m.id, v_uid
+    FROM public.messages m
+    WHERE m.id = ANY(COALESCE(p_message_ids, ARRAY[]::uuid[]))
+      AND m.sender_id <> v_uid
+      AND private.is_conversation_member(m.conversation_id)
+    ON CONFLICT (message_id, user_id) DO NOTHING;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.acknowledge_messages_delivered(uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.acknowledge_messages_delivered(uuid[]) TO authenticated;
