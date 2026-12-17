@@ -712,7 +712,7 @@ fun MessengerChatScreen(
                                         connectionStatus,
                                         fontSize = 9.sp,
                                         maxLines = 1,
-                                        color = if (connectionStatus == "فاقد اینترنت") {
+                                        color = if (connectionStatus == "بدون اتصال") {
                                             MaterialTheme.colorScheme.error
                                         } else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
