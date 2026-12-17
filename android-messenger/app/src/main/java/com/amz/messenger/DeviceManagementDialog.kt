@@ -39,7 +39,7 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
         if (loading) CircularProgressIndicator()
         else if (devices.isEmpty()) Text("دستگاهی ثبت نشده است.")
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-            items(devices, key = { it.id }) { device ->
+            items(devices, key = { it.deviceId }) { device ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.PhoneAndroid, null)
                     Spacer(Modifier.width(10.dp))
