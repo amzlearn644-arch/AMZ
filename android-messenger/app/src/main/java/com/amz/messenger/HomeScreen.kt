@@ -129,6 +129,54 @@ fun MessengerHome(
             loading = false
         }
     }
+    // Open a cached direct chat immediately. For a first-time chat, create it with
+    // one RPC and show a lightweight conversation item without waiting for the
+    // expensive full chat-list rebuild (which also loads previews for every chat).
+    fun openDirectContact(person: Profile) {
+        val cached = conversations.firstOrNull {
+            it.peerId == person.id && it.conversation.conversationType == "direct"
+        }
+        if (cached != null) {
+            selected = cached
+            return
+        }
+        scope.launch {
+            runCatching {
+                val conversationId = repository.createDirect(person.id)
+                val existing = conversations.firstOrNull { it.conversation.id == conversationId }
+                val now = java.time.Instant.now().toString()
+                val optimistic = existing ?: ConversationItem(
+                    conversation = Conversation(
+                        id = conversationId,
+                        createdBy = userId,
+                        createdAt = now,
+                        updatedAt = now,
+                        conversationType = "direct"
+                    ),
+                    title = person.displayName.ifBlank { messengerUsername(person.username) },
+                    subtitle = "گفتگوی خصوصی",
+                    avatarUrl = person.avatarUrl.takeIf {
+                        person.profilePhotoVisibility == "everyone" ||
+                            person.profilePhotoVisibility == "contacts"
+                    },
+                    peerId = person.id
+                )
+                selected = optimistic
+
+                // Refresh the list in the background; never block opening the chat on it.
+                launch {
+                    runCatching { repository.getConversations(userId, includeArchived = true) }
+                        .onSuccess { refreshed ->
+                            conversations = refreshed
+                            if (selected?.conversation?.id == conversationId) {
+                                selected = refreshed.firstOrNull { it.conversation.id == conversationId } ?: selected
+                            }
+                        }
+                }
+            }.onFailure { onError(it.message ?: "ساخت گفتگو ناموفق بود.") }
+        }
+    }
+
     val selectedChatOpen = rememberUpdatedState(selected != null)
     LaunchedEffect(userId) {
         reload()
@@ -437,12 +485,7 @@ fun MessengerHome(
                         }
                     }
                     MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
-                        scope.launch {
-                            runCatching {
-                                val id = repository.createDirect(person.id)
-                                repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
-                            }.onFailure { onError(it.message ?: "ساخت گفتگو ناموفق بود.") }
-                        }
+                        openDirectContact(person)
                     }
                     MessengerTab.CALLS -> MessengerEmpty(
                         "تماس‌ها",
@@ -554,13 +597,7 @@ fun MessengerHome(
         onDismiss = { showSearch = false },
         onUser = { person ->
             showSearch = false
-            scope.launch {
-                runCatching {
-                    val id = repository.createDirect(person.id)
-                    repository.getConversations(userId, includeArchived = true)
-                        .firstOrNull { it.conversation.id == id }?.let { selected = it }
-                }.onFailure { onError(it.message ?: "ساخت گفتگو ناموفق بود.") }
-            }
+            openDirectContact(person)
         },
         onMessage = { message ->
             showSearch = false
