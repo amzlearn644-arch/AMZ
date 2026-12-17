@@ -1159,7 +1159,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                     messageStatus = if (localPendingMessages.any { it.id == message.id }) {
                         MessageDeliveryStatus.SENDING
                     } else {
-                        messageStatuses[message.id] ?: MessageDeliveryStatus.SENT
+                        MessageStatusStore.status(message.id, messageStatuses[message.id] ?: MessageDeliveryStatus.SENT)
                     },
                     groupFirst = index == 0 ||
                         displayedMessages[index - 1].senderId != message.senderId ||
