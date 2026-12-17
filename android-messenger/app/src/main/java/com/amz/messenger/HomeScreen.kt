@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -662,7 +661,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                 modifier = Modifier.size(18.dp)
             )
         }
-        AnimatedVisibility(visible = expanded) {
+        if (expanded) {
             LazyRow(
                 Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 3.dp),
