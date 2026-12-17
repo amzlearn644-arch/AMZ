@@ -56,7 +56,6 @@ Deno.serve(async (req) => {
 
   if (error) return Response.json({ error: "Contact lookup temporarily unavailable" }, { status: 503 });
   const matches = (profiles ?? [])
-    .filter((profile) => profile.profile_photo_visibility !== "nobody")
     .map(({ id, username, display_name, avatar_url }) => ({ id, username, display_name, avatar_url }));
 
   return Response.json({ matches });
