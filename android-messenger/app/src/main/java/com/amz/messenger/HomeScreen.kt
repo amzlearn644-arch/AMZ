@@ -276,6 +276,7 @@ fun MessengerHome(
                         MessengerFolders(
                             selected = folder,
                             customFolders = customFolders,
+                            conversations = conversations,
                             selectedCustomFolderId = selectedCustomFolderId,
                             onSelect = { folder = it; selectedCustomFolderId = null },
                             onSelectCustom = { selectedCustomFolderId = it; folder = MessengerFolder.ALL },
@@ -418,10 +419,28 @@ private fun DrawerButton(
     )
 }
 
+private fun folderUnreadCount(conversations: List<ConversationItem>, folder: MessengerFolder): Int =
+    conversations.asSequence().filter { item ->
+        when (folder) {
+            MessengerFolder.ALL -> !item.archived
+            MessengerFolder.PRIVATE -> item.conversation.conversationType == "direct" && !item.archived
+            MessengerFolder.GROUPS -> item.conversation.conversationType == "group" && !item.archived
+            MessengerFolder.CHANNELS -> item.conversation.conversationType == "channel" && !item.archived
+            MessengerFolder.ARCHIVED -> item.archived
+        }
+    }.sumOf { it.unreadCount }
+
+private fun customFolderUnreadCount(conversations: List<ConversationItem>, folder: CustomChatFolder): Int =
+    conversations.asSequence().filter { item ->
+        item.conversation.conversationType in folder.conversationTypes &&
+            (folder.includeMuted || !item.muted) && !item.archived
+    }.sumOf { it.unreadCount }
+
 @Composable
 private fun MessengerFolders(
     selected: MessengerFolder,
     customFolders: List<CustomChatFolder>,
+    conversations: List<ConversationItem>,
     selectedCustomFolderId: String?,
     onSelect: (MessengerFolder) -> Unit,
     onSelectCustom: (String) -> Unit,
@@ -429,10 +448,30 @@ private fun MessengerFolders(
 ) {
     LazyRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(MessengerFolder.entries) { folder ->
-            FilterChip(selected == folder && selectedCustomFolderId == null, { onSelect(folder) }, label = { Text(folder.label, fontSize = 12.sp) })
+            val unread = folderUnreadCount(conversations, folder)
+            FilterChip(
+                selected == folder && selectedCustomFolderId == null,
+                { onSelect(folder) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(folder.label, fontSize = 12.sp)
+                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    }
+                }
+            )
         }
         items(customFolders, key = { it.id }) { folder ->
-            FilterChip(selectedCustomFolderId == folder.id, { onSelectCustom(folder.id) }, label = { Text(folder.name, fontSize = 12.sp) })
+            val unread = customFolderUnreadCount(conversations, folder)
+            FilterChip(
+                selectedCustomFolderId == folder.id,
+                { onSelectCustom(folder.id) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(folder.name, fontSize = 12.sp)
+                        if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    }
+                }
+            )
         }
         item { FilterChip(false, onManage, label = { Icon(Icons.Filled.CreateNewFolder, null); Text("پوشه‌ها") }) }
     }
