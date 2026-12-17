@@ -67,6 +67,11 @@ object AMZThemeState {
     var setDark: (Boolean) -> Unit = {}
 }
 
+object AMZLanguageState {
+    var language by mutableStateOf("fa")
+    val isEnglish: Boolean get() = language == "en"
+}
+
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,9 +102,16 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var dark by remember(preferences) {
         mutableStateOf(preferences.getBoolean("dark_theme", true))
     }
-    SideEffect {
-        preferences.edit().putBoolean("dark_theme", dark).apply()
+    var language by remember(preferences) {
+        mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
+    SideEffect {
+        preferences.edit()
+            .putBoolean("dark_theme", dark)
+            .putString("app_language", language)
+            .apply()
+    }
+    AMZLanguageState.language = language
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
 
@@ -148,7 +160,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     )
     MaterialTheme(colorScheme = colors) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            androidx.compose.ui.platform.LocalLayoutDirection provides
+                if (language == "en") androidx.compose.ui.unit.LayoutDirection.Ltr
+                else androidx.compose.ui.unit.LayoutDirection.Rtl
         ) { content() }
     }
 }
