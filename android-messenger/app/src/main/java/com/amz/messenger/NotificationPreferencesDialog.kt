@@ -30,46 +30,38 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
         preferences = runCatching { repository.getNotificationPreferences(userId) }.getOrDefault(NotificationPreferences(userId))
         loading = false
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("تنظیمات اعلان‌ها") },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                if (loading) CircularProgressIndicator()
-                else {
-                    PreferenceSwitch("پیام‌های خصوصی", preferences.messagesEnabled) { preferences = preferences.copy(messagesEnabled = it) }
-                    PreferenceSwitch("گروه‌ها", preferences.groupsEnabled) { preferences = preferences.copy(groupsEnabled = it) }
-                    PreferenceSwitch("کانال‌ها", preferences.channelsEnabled) { preferences = preferences.copy(channelsEnabled = it) }
-                    PreferenceSwitch("استوری‌ها", preferences.storiesEnabled) { preferences = preferences.copy(storiesEnabled = it) }
-                    PreferenceSwitch("نمایش متن پیام در اعلان", preferences.previewEnabled) { preferences = preferences.copy(previewEnabled = it) }
-                }
+    MessengerFullScreenPage("تنظیمات اعلان‌ها", onDismiss) {
+        if (loading) CircularProgressIndicator()
+        else {
+            PreferenceSwitch("پیام‌های خصوصی", preferences.messagesEnabled) { preferences = preferences.copy(messagesEnabled = it) }
+            PreferenceSwitch("گروه‌ها", preferences.groupsEnabled) { preferences = preferences.copy(groupsEnabled = it) }
+            PreferenceSwitch("کانال‌ها", preferences.channelsEnabled) { preferences = preferences.copy(channelsEnabled = it) }
+            PreferenceSwitch("استوری‌ها", preferences.storiesEnabled) { preferences = preferences.copy(storiesEnabled = it) }
+            PreferenceSwitch("نمایش متن پیام در اعلان", preferences.previewEnabled) { preferences = preferences.copy(previewEnabled = it) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), onClick = {
+            saving = true
+            scope.launch {
+                runCatching {
+                    repository.saveNotificationPreferences(preferences)
+                    context.getSharedPreferences("amz_notification_preferences", 0).edit()
+                        .putBoolean("enabled", preferences.messagesEnabled || preferences.groupsEnabled || preferences.channelsEnabled || preferences.storiesEnabled)
+                        .putBoolean("preview", preferences.previewEnabled).apply()
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }.onSuccess { onError("تنظیمات اعلان ذخیره شد."); onDismiss() }
+                    .onFailure { onError(it.message ?: "ذخیره تنظیمات اعلان ناموفق بود.") }
+                saving = false
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !loading && !saving, onClick = {
-                saving = true
-                scope.launch {
-                    runCatching {
-                        repository.saveNotificationPreferences(preferences)
-                        context.getSharedPreferences("amz_notification_preferences", 0).edit()
-                            .putBoolean("enabled", preferences.messagesEnabled || preferences.groupsEnabled || preferences.channelsEnabled || preferences.storiesEnabled)
-                            .putBoolean("preview", preferences.previewEnabled).apply()
-                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }.onSuccess { onError("تنظیمات اعلان ذخیره شد."); onDismiss() }
-                        .onFailure { onError(it.message ?: "ذخیره تنظیمات اعلان ناموفق بود.") }
-                    saving = false
-                }
-            }) { Text(if (saving) "در حال ذخیره..." else "ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
-    )
+        }) { Text(if (saving) "در حال ذخیره..." else "ذخیره تنظیمات") }
+    }
 }
 
 @Composable
 private fun PreferenceSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
     }
