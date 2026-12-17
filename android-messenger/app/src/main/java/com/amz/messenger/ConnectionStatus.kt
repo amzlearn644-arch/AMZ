@@ -75,7 +75,8 @@ fun rememberAmzConnectionStatus(): String {
                 }.getOrDefault(false)
             }
             backendReachable = reachable
-            if (reachable || realtimeConnected) {
+            val socketConnectedNow = GlobalRealtimeStatus.connected
+            if (reachable || socketConnectedNow) {
                 status = "AMZ"
                 hadWorkingBackend = true
                 recoveringConnection = false
