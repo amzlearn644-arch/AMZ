@@ -1977,8 +1977,7 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 }
 
 @Composable
-private @Composable
-fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     val emojis = remember { buildRozhinagramEmojiList() }
     Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.padding(6.dp)) {
