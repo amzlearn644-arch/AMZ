@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -106,6 +107,7 @@ fun MessengerHome(
     var showLanguage by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showChangePassword by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
 
@@ -492,6 +494,7 @@ fun MessengerHome(
                         onAbout = { showAbout = true },
                         onLanguage = { showLanguage = true },
                         onTheme = onThemeToggle,
+                        onChangePassword = { showChangePassword = true },
                         onSignOut = { showSignOutConfirm = true }
                     )
                 }
@@ -499,6 +502,8 @@ fun MessengerHome(
             }
         }
     }
+
+    if (showChangePassword) ChangePasswordDialog(auth, { showChangePassword = false }, onError)
 
     if (showSignOutConfirm) {
         AlertDialog(
@@ -1213,6 +1218,7 @@ private fun MessengerSettings(
     onAbout: () -> Unit,
     onLanguage: () -> Unit,
     onTheme: () -> Unit,
+    onChangePassword: () -> Unit,
     onSignOut: () -> Unit
 ) {
 
@@ -1238,6 +1244,8 @@ private fun MessengerSettings(
 
         MessengerSettingsSection("چت")
         MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در Rozhinagram حساب دارند", onContacts, Color(0xFF5288C1))
+
+        MessengerSettingRow(Icons.Filled.Password, "تغییر رمز عبور", "ابتدا رمز فعلی را تأیید کن", onChangePassword, Color(0xFF5288C1))
 
         MessengerSettingsSection("حریم خصوصی")
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
@@ -1272,6 +1280,52 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
     }
 
+}
+
+
+@Composable
+private fun ChangePasswordDialog(
+    auth: AuthRepository,
+    onDismiss: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("تغییر رمز عبور") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("برای امنیت حساب، رمز فعلی باید درست وارد شود.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedTextField(value = current, onValueChange = { current = it }, modifier = Modifier.fillMaxWidth(), label = { Text("رمز فعلی") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
+                OutlinedTextField(value = next, onValueChange = { next = it }, modifier = Modifier.fillMaxWidth(), label = { Text("رمز جدید") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
+                OutlinedTextField(value = confirm, onValueChange = { confirm = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تکرار رمز جدید") }, singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = reveal, onCheckedChange = { reveal = it })
+                    Text("نمایش رمزها", fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (next.length < 8) { onError("رمز جدید باید حداقل ۸ کاراکتر باشد."); return@TextButton }
+                if (next != confirm) { onError("تکرار رمز جدید یکسان نیست."); return@TextButton }
+                busy = true
+                scope.launch {
+                    runCatching { auth.changePassword(current, next) }
+                        .onSuccess { onError("رمز عبور با موفقیت تغییر کرد."); onDismiss() }
+                        .onFailure { onError(it.message ?: "تغییر رمز عبور ناموفق بود.") }
+                    busy = false
+                }
+            }) { Text(if (busy) "در حال ذخیره..." else "تغییر رمز") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("انصراف") } }
+    )
 }
 
 @Composable
