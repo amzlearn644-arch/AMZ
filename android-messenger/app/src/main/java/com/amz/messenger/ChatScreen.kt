@@ -122,6 +122,26 @@ fun MessengerChatScreen(
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("rozhinagram_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
+    val attachmentTransferStore = remember(context) { AttachmentTransferStore(context) }
+    var chatTransfers by remember(item.conversation.id) { mutableStateOf<List<AttachmentTransfer>>(emptyList()) }
+    var completedTransferName by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    var lastCompletedTransferId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item.conversation.id, attachmentTransferStore) {
+        while (isActive) {
+            chatTransfers = attachmentTransferStore.all()
+                .filter { it.conversationId == item.conversation.id }
+                .sortedByDescending { it.createdAt }
+                .take(8)
+            val completed = chatTransfers.firstOrNull { it.status == "completed" && it.id != lastCompletedTransferId }
+            if (completed != null) {
+                lastCompletedTransferId = completed.id
+                completedTransferName = completed.fileName
+                delay(1_200)
+                if (completedTransferName == completed.fileName) completedTransferName = null
+            }
+            delay(450)
+        }
+    }
     val encryptedMessageCache = remember(context) { EncryptedMessageCache(context) }
     var pendingOutboxCount by remember(item.conversation.id) { mutableIntStateOf(outbox.pendingFor(item.conversation.id).size) }
     var pendingOutboxMessages by remember(item.conversation.id) {
@@ -927,6 +947,55 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                     .navigationBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
+                val visibleTransfers = chatTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused", "failed") }
+                AnimatedVisibility(visible = visibleTransfers.isNotEmpty() || completedTransferName != null) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        visibleTransfers.take(2).forEach { transfer ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    when (transfer.status) {
+                                        "failed" -> Icons.Filled.ErrorOutline
+                                        "paused" -> Icons.Filled.PauseCircleOutline
+                                        else -> Icons.Filled.CloudUpload
+                                    },
+                                    null,
+                                    tint = if (transfer.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    when (transfer.status) {
+                                        "queued" -> "در صف ارسال: ${transfer.fileName}"
+                                        "retrying" -> "تلاش دوباره برای ارسال: ${transfer.fileName}"
+                                        "paused" -> "ارسال متوقف‌شده: ${transfer.fileName}"
+                                        "failed" -> "ارسال ناموفق: ${transfer.fileName}"
+                                        else -> "در حال ارسال ${transfer.fileName} • ${transfer.progress}٪"
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (transfer.status == "failed") {
+                                    TextButton(onClick = { attachmentTransferStore.retry(transfer.id) }) { Text("تلاش مجدد", fontSize = 10.sp) }
+                                }
+                            }
+                            if (transfer.status in setOf("uploading", "queued", "retrying")) {
+                                LinearProgressIndicator(
+                                    progress = { if (transfer.status == "uploading") transfer.progress / 100f else 0f },
+                                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 2.dp, bottom = 4.dp)
+                                )
+                            }
+                        }
+                        if (completedTransferName != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF63B8F4), modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("ارسال شد: $completedTransferName", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
                 if (pendingOutboxCount > 0) {
                     Text(
                         "در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار",
