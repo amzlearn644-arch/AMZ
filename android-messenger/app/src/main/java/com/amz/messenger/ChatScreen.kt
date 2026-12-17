@@ -144,7 +144,7 @@ fun MessengerChatScreen(
     val displayedMessages = (messages + localPendingMessages)
         .distinctBy { it.id }
         .filter { activeTopicId == null || it.topicId == activeTopicId }
-        .sortedBy { it.createdAt }
+        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
@@ -1499,7 +1499,7 @@ private fun MessengerMessageBubble(
                 }
                 if (replyPreview != null) {
                     Row(
-                        Modifier.fillMaxWidth()
+                        Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
                             .padding(7.dp),
@@ -1628,7 +1628,7 @@ private fun MessengerMessageBubble(
                 }
                 if (!inlineTextMetadata || emojiOnly) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = if (emojiOnly) 1.dp else 2.dp),
+                        Modifier.align(Alignment.End).padding(top = if (emojiOnly) 1.dp else 2.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
