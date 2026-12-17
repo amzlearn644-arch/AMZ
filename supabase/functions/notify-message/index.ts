@@ -17,9 +17,31 @@ Deno.serve(async (req) => {
   const { message_id } = await req.json();
   if (!message_id) return new Response("message_id required", { status: 400, headers: cors });
 
-  const { data: message, error: messageError } = await admin.from("messages")
-    .select("id,conversation_id,sender_id,body,message_type,is_silent").eq("id", message_id).maybeSingle();
-  if (messageError || !message || message.sender_id !== userData.user.id) return new Response("Not found", { status: 404, headers: cors });
+  // A freshly committed message can take a short moment to become visible
+  // through a separate PostgREST request. Retry briefly before declaring it missing.
+  let message: { id: string; conversation_id: string; sender_id: string; body: string; message_type: string; is_silent: boolean } | null = null;
+  let messageError: unknown = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const result = await admin.from("messages")
+      .select("id,conversation_id,sender_id,body,message_type,is_silent")
+      .eq("id", message_id).maybeSingle();
+    message = result.data;
+    messageError = result.error;
+    if (message || messageError) break;
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 180 * (attempt + 1)));
+  }
+  if (messageError) {
+    console.error("notify-message: message lookup failed", messageError);
+    return new Response("Message lookup failed", { status: 500, headers: cors });
+  }
+  if (!message) {
+    console.warn("notify-message: committed message not visible yet", message_id);
+    return new Response("Message not found", { status: 404, headers: cors });
+  }
+  if (message.sender_id !== userData.user.id) {
+    console.warn("notify-message: sender does not match authenticated user", message_id);
+    return new Response("Forbidden", { status: 403, headers: cors });
+  }
 
   if (message.is_silent) return Response.json({ sent: 0, silent: true }, { headers: cors });
   const { data: members } = await admin.from("conversation_members").select("user_id")
