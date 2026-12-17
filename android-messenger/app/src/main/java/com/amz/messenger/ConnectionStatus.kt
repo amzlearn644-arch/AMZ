@@ -13,8 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import io.github.jan.supabase.realtime.Status
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.realtime
+import com.amz.messenger.data.SupabaseProvider
 
 /**
  * The visible state is based on the actual Supabase Realtime websocket state
@@ -59,7 +60,7 @@ fun rememberAmzConnectionStatus(): String {
     LaunchedEffect(realtimeStatus, networkValidated) {
         visibleStatus = when {
             !networkValidated -> "بدون اتصال"
-            realtimeStatus == Status.CONNECTED -> {
+            realtimeStatus == Realtime.Status.CONNECTED -> {
                 connectedBefore = true
                 ""
             }
