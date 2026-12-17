@@ -325,6 +325,29 @@ data class StoryViewRow(
 )
 
 @Serializable
+data class SavedNote(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("attachment_path") val attachmentPath: String? = null,
+    @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_mime") val attachmentMime: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Long? = null,
+    @SerialName("created_at") val createdAt: String,
+    @kotlinx.serialization.Transient val signedUrl: String? = null
+)
+
+@Serializable
+data class NewSavedNote(
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("attachment_path") val attachmentPath: String? = null,
+    @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_mime") val attachmentMime: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Long? = null
+)
+
+@Serializable
 data class NewStory(
     @SerialName("user_id") val userId: String,
     val body: String = "",
