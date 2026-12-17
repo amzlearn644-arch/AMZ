@@ -94,6 +94,21 @@ fun MessengerChatScreen(
     onChanged: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val chatSnackbarHostState = remember(item.conversation.id) { SnackbarHostState() }
+    var chatRetryRequested by remember(item.conversation.id) { mutableStateOf(false) }
+    val reportChatMessage: (String) -> Unit = { rawMessage ->
+        val message = safeUiError(rawMessage, "عملیات ناموفق بود. لطفاً دوباره تلاش کنید.")
+        scope.launch {
+            val isFailure = Regex("ناموفق|انجام نشد|خطا|دوباره تلاش").containsMatchIn(message)
+            val result = chatSnackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (isFailure) "تلاش مجدد" else null,
+                withDismissAction = true,
+                duration = if (isFailure) SnackbarDuration.Indefinite else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) chatRetryRequested = true
+        }
+    }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
@@ -182,7 +197,7 @@ fun MessengerChatScreen(
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) startVoiceRecording(context, onError, { voiceRecorder = it; recording = true })
+        if (allowed) startVoiceRecording(context, reportChatMessage, { voiceRecorder = it; recording = true })
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
@@ -222,6 +237,13 @@ fun MessengerChatScreen(
         MessageStatusStore.update(fetchedStatuses)
         messageStatuses = MessageStatusStore.snapshot(latest.filter { it.senderId == userId }.map { it.id })
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
+    }
+
+    LaunchedEffect(chatRetryRequested) {
+        if (chatRetryRequested) {
+            chatRetryRequested = false
+            refresh()
+        }
     }
 
     LaunchedEffect(displayedMessages.size, autoScrollToLatest, activeTopicId) {
@@ -716,6 +738,7 @@ fun MessengerChatScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(chatSnackbarHostState) },
         topBar = {
             TopAppBar(
                 modifier = Modifier.height(56.dp),
