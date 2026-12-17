@@ -33,6 +33,11 @@ import androidx.compose.ui.text.AnnotatedString
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.isActive
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
 
 private enum class MessengerTab { CHATS, CONTACTS, CALLS, SAVED, SETTINGS }
 private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("خصوصی"), GROUPS("گروه‌ها"), CHANNELS("کانال‌ها"), ARCHIVED("بایگانی") }
@@ -97,11 +102,37 @@ fun MessengerHome(
             loading = false
         }
     }
-    LaunchedEffect(userId, folder) {
+    val selectedChatOpen = rememberUpdatedState(selected != null)
+    LaunchedEffect(userId) {
         reload()
-        while (true) {
-            delay(5_000)
-            if (selected == null) reload()
+        val channel = SupabaseProvider.client.channel("amz:chat-list:$userId") {
+            isPrivate = true
+        }
+        auth.accessToken()?.let { channel.updateAuth(it) }
+        val messageEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "messages"
+        }
+        val deletionEvents = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "message_deletions"
+        }
+        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            messageEvents.collect { reload() }
+        }
+        val deletionJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            deletionEvents.collect { reload() }
+        }
+        try {
+            // Realtime gives immediate previews; the slower poll is a safety net
+            // for installations where a table is not enabled in the publication.
+            runCatching { channel.subscribe(blockUntilSubscribed = true) }
+            while (isActive) {
+                delay(15_000)
+                if (!selectedChatOpen.value) reload()
+            }
+        } finally {
+            messageJob.cancel()
+            deletionJob.cancel()
+            runCatching { channel.unsubscribe() }
         }
     }
 
