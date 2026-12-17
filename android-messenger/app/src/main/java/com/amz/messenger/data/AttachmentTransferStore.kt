@@ -20,6 +20,8 @@ data class AttachmentTransfer(
     val topicId: String? = null,
     val status: String = "queued",
     val progress: Int = 0,
+    val uploadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val error: String? = null
 )
@@ -61,9 +63,44 @@ class AttachmentTransferStore(context: Context) {
         return id
     }
 
-    fun cancel(id: String) {
+    suspend fun pause(id: String): Boolean {
+        val paused = ActiveAttachmentUploads.pause(id)
+        if (paused) {
+            val current = all().firstOrNull { it.id == id }
+            update(id, "paused", current?.progress ?: 0)
+        }
+        return paused
+    }
+
+    suspend fun resume(id: String): Boolean {
+        val resumed = ActiveAttachmentUploads.resume(id)
+        if (resumed) {
+            val current = all().firstOrNull { it.id == id }
+            update(id, "uploading", current?.progress ?: 0)
+        } else {
+            retry(id)
+        }
+        return resumed
+    }
+
+    suspend fun cancel(id: String) {
+        ActiveAttachmentUploads.cancel(id)
         WorkManager.getInstance(app).cancelUniqueWork("amz-attachment-" + id)
         update(id, "cancelled", 0)
+    }
+
+    @Synchronized fun updateProgress(id: String, uploadedBytes: Long, totalBytes: Long) {
+        val current = all().firstOrNull { it.id == id } ?: return
+        val safeTotal = totalBytes.coerceAtLeast(0L)
+        val safeUploaded = uploadedBytes.coerceIn(0L, safeTotal)
+        val percent = if (safeTotal == 0L) 0 else ((safeUploaded * 100L) / safeTotal).toInt()
+        save(current.copy(
+            status = "uploading",
+            progress = percent.coerceIn(0, 100),
+            uploadedBytes = safeUploaded,
+            totalBytes = safeTotal,
+            error = null
+        ))
     }
 
     fun retry(id: String) {
@@ -78,7 +115,7 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.NAME to record.fileName,
                 AttachmentUploadWorker.TOPIC_ID to (record.topicId ?: "")
             )).addTag("amz-attachment-upload").build()
-        save(record.copy(status = "queued", progress = 0, error = null))
+        save(record.copy(status = "queued", progress = 0, uploadedBytes = 0L, totalBytes = 0L, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
     }
 }
