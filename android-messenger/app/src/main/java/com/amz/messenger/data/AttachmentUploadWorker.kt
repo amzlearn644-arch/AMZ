@@ -27,7 +27,7 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             store.update(id, if (runAttemptCount >= 3) "failed" else "retrying", 0, e.message)
             if (runAttemptCount >= 3) Result.failure() else Result.retry()
         }
