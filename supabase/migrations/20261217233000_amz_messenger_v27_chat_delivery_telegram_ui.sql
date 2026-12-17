@@ -80,3 +80,27 @@ $$;
 
 REVOKE ALL ON FUNCTION public.acknowledge_messages_delivered(uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.acknowledge_messages_delivered(uuid[]) TO authenticated;
+
+
+-- Make all chat-list inputs available to Supabase Realtime.
+-- This keeps previews and the canonical sent/delivered/read state in sync.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime'
+          AND schemaname = 'public'
+          AND tablename = 'message_deletions'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.message_deletions;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime'
+          AND schemaname = 'public'
+          AND tablename = 'message_delivery_receipts'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.message_delivery_receipts;
+    END IF;
+END $$;
