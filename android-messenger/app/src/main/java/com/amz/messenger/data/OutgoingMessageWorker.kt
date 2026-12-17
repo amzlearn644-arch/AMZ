@@ -30,7 +30,10 @@ class OutgoingMessageWorker(
             )
             outbox.remove(message.clientMessageId)
             Result.success()
-        } catch (_: Throwable) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // Respect WorkManager/coroutine cancellation instead of retrying cancelled work.
+            throw cancelled
+        } catch (_: Exception) {
             Result.retry()
         }
     }
