@@ -71,6 +71,7 @@ fun MessengerHome(
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
+    var newChatStartsInGroup by remember { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
     var showJoinInvite by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
@@ -204,7 +205,7 @@ fun MessengerHome(
                     icon = Icons.Filled.GroupAdd,
                     label = "گروه جدید",
                     selected = false,
-                    onClick = { showNewChat = true; scope.launch { drawer.close() } }
+                    onClick = { newChatStartsInGroup = true; showNewChat = true; scope.launch { drawer.close() } }
                 )
                 DrawerButton(
                     icon = Icons.Filled.PeopleAlt,
@@ -313,7 +314,7 @@ fun MessengerHome(
             },
             floatingActionButton = {
                 if (tab == MessengerTab.CHATS) FloatingActionButton(
-                    onClick = { showNewChat = true },
+                    onClick = { newChatStartsInGroup = false; showNewChat = true },
                     containerColor = messengerAccent,
                     contentColor = Color(0xFF07131D)
                 ) { Icon(Icons.Filled.Edit, "پیام جدید") }
@@ -422,19 +423,28 @@ fun MessengerHome(
 
     if (showCustomFolders) CustomFoldersDialog(userId, repository, { showCustomFolders = false }, { reload() }, onError)
 
-    if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
-        showNewChat = false
-        scope.launch {
-            repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
-        }
-    }, { title, selectedPeople ->
-        showNewChat = false
-        scope.launch {
-            runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
-                .onSuccess { reload(); onError("گروه ساخته شد.") }
-                .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
-        }
-    })
+    if (showNewChat) MessengerNewChat(
+        repository = repository,
+        conversations = conversations,
+        onDismiss = { showNewChat = false; newChatStartsInGroup = false },
+        onOpen = { id ->
+            showNewChat = false
+            newChatStartsInGroup = false
+            scope.launch {
+                repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
+            }
+        },
+        onGroup = { title, selectedPeople ->
+            showNewChat = false
+            newChatStartsInGroup = false
+            scope.launch {
+                runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
+                    .onSuccess { reload(); onError("گروه ساخته شد.") }
+                    .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
+            }
+        },
+        initialGroup = newChatStartsInGroup
+    )
 
     if (showNewChannel) MessengerNewChannel({ showNewChannel = false }) { title, description ->
         showNewChannel = false
@@ -750,11 +760,12 @@ private fun MessengerNewChat(
     conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
-    onGroup: (String, List<Profile>) -> Unit
+    onGroup: (String, List<Profile>) -> Unit,
+    initialGroup: Boolean = false
 ) {
     var query by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf(false) }
+    var group by remember(initialGroup) { mutableStateOf(initialGroup) }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var selected by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
