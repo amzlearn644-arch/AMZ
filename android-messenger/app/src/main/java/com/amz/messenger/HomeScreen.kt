@@ -82,10 +82,11 @@ fun MessengerHome(
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showDeviceManagement by remember { mutableStateOf(false) }
     var showAppLockSettings by remember { mutableStateOf(false) }
-    var showMfaSettings by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showCloseFriends by remember { mutableStateOf(false) }
     var showContactsSync by remember { mutableStateOf(false) }
+    var showDataStorage by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
@@ -417,10 +418,11 @@ fun MessengerHome(
                         onPrivacy = { showPrivacySettings = true },
                         onDevices = { showDeviceManagement = true },
                         onAppLock = { showAppLockSettings = true },
-                        onMfa = { showMfaSettings = true },
                         onNotifications = { showNotificationSettings = true },
                         onCloseFriends = { showCloseFriends = true },
                         onContacts = { showContactsSync = true },
+                        onDataStorage = { showDataStorage = true },
+                        onAbout = { showAbout = true },
                         onTheme = onThemeToggle,
                         onSignOut = { showSignOutConfirm = true }
                     )
@@ -433,7 +435,7 @@ fun MessengerHome(
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
             title = { Text("خروج از حساب") },
-            text = { Text("از حساب AMZ خارج شوی؟") },
+            text = { Text("از حساب Rozhinagram خارج شوی؟") },
             confirmButton = {
                 TextButton(onClick = {
                     showSignOutConfirm = false
@@ -490,9 +492,10 @@ fun MessengerHome(
     if (viewingStory != null) MessengerStoryViewer(viewingStory!!, userId, repository, { viewingStory = null }, onError)
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
     if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showDataStorage) RozhinagramStoragePage { showDataStorage = false }
+    if (showAbout) RozhinagramAboutPage { showAbout = false }
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
-    if (showMfaSettings) MfaSettingsDialog({ showMfaSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
     if (showDeviceManagement) DeviceManagementDialog(repository, PushRegistration.currentDeviceId(androidx.compose.ui.platform.LocalContext.current), { showDeviceManagement = false }, onError)
     if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
@@ -993,7 +996,8 @@ private fun MessengerSettings(
     onPrivacy: () -> Unit,
     onDevices: () -> Unit,
     onAppLock: () -> Unit,
-    onMfa: () -> Unit,
+    onDataStorage: () -> Unit,
+    onAbout: () -> Unit,
     onNotifications: () -> Unit,
     onCloseFriends: () -> Unit,
     onContacts: () -> Unit,
@@ -1023,26 +1027,25 @@ private fun MessengerSettings(
         }
 
         MessengerSettingsSection("چت")
-        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts, Color(0xFF5288C1))
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در Rozhinagram حساب دارند", onContacts, Color(0xFF5288C1))
 
         MessengerSettingsSection("حریم خصوصی")
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
         MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF5288C1))
         MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock, Color(0xFF5F9CC8))
-        MessengerSettingRow(Icons.Filled.Security, "تأیید دومرحله‌ای", "کد یک‌بارمصرف با برنامه احراز هویت", onMfa, Color(0xFFCC9B5B))
 
         MessengerSettingsSection("اعلان‌ها")
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications, Color(0xFF5288C1))
         MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
 
         MessengerSettingsSection("داده و حافظه")
-        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها", {}, Color(0xFFB58B65))
+        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "حجم کش و پاک‌سازی فایل‌های موقت", onDataStorage, Color(0xFFB58B65))
 
         MessengerSettingsSection("زبان")
         MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی", { showLanguageInfo = true }, Color(0xFF6B9DD1))
 
         MessengerSettingsSection("درباره")
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۶٫۲", {}, Color(0xFF8F9DAA))
+        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ ۰٫۷٫۰", onAbout, Color(0xFF8F9DAA))
 
         MessengerSettingsSection("ظاهر")
         Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
