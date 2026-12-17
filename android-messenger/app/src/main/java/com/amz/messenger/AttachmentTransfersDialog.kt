@@ -18,6 +18,7 @@ import com.amz.messenger.data.AttachmentTransfer
 import com.amz.messenger.data.AttachmentTransferStore
 import com.amz.messenger.data.DownloadHistoryStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
@@ -27,6 +28,13 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
     var transfers by remember { mutableStateOf(store.all().sortedByDescending { it.createdAt }) }
     val downloadStore = remember { DownloadHistoryStore(context) }
     var downloads by remember { mutableStateOf(downloadStore.statuses()) }
+    LaunchedEffect(store, downloadStore) {
+        while (true) {
+            delay(900)
+            transfers = store.all().sortedByDescending { it.createdAt }
+            downloads = downloadStore.statuses()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("مدیریت انتقال فایل‌ها") },
