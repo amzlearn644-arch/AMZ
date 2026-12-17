@@ -5,6 +5,18 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -189,23 +201,34 @@ fun MessengerHome(
         reload()
     }
 
-    if (selected != null) {
-        MessengerChatScreen(
-            item = selected!!,
-            userId = userId,
-            profile = profile,
-            connectionStatus = connectionStatus,
-            repository = repository,
-            auth = auth,
-            allConversations = conversations,
-            initialMessageId = jumpToMessageId,
-            onBack = { selected = null; jumpToMessageId = null; reload() },
-            onError = onError,
-            onChanged = { reload() }
-        )
-        return
-    }
-
+    AnimatedContent(
+        targetState = selected != null,
+        transitionSpec = {
+            if (targetState) {
+                (slideInHorizontally(tween(230)) { it / 5 } + fadeIn(tween(230))) togetherWith
+                    (slideOutHorizontally(tween(170)) { -it / 8 } + fadeOut(tween(170)))
+            } else {
+                (slideInHorizontally(tween(230)) { -it / 5 } + fadeIn(tween(230))) togetherWith
+                    (slideOutHorizontally(tween(170)) { it / 8 } + fadeOut(tween(170)))
+            }.using(SizeTransform(clip = false))
+        },
+        label = "home-chat-navigation"
+    ) { showingChat ->
+        if (showingChat && selected != null) {
+            MessengerChatScreen(
+                item = selected!!,
+                userId = userId,
+                profile = profile,
+                connectionStatus = connectionStatus,
+                repository = repository,
+                auth = auth,
+                allConversations = conversations,
+                initialMessageId = jumpToMessageId,
+                onBack = { selected = null; jumpToMessageId = null; reload() },
+                onError = onError,
+                onChanged = { reload() }
+            )
+        } else {
     val activeCustomFolder = customFolders.firstOrNull { it.id == selectedCustomFolderId }
     val visible = conversations.filter { item ->
         if (activeCustomFolder != null) {
@@ -552,6 +575,8 @@ fun MessengerHome(
             }
         }
     )
+        }
+    }
 }
 
 @Composable
