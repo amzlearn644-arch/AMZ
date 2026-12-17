@@ -301,7 +301,7 @@ fun MessengerHome(
                         colors = amzSwitchColors()
                     )
                 }
-                Column(Modifier.padding(18.dp)) { Text("Rozhinagram • 0.6.2", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
+                Column(Modifier.padding(18.dp)) { Text("Rozhinagram • " + BuildConfig.VERSION_NAME, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
             }
         }
     ) {
@@ -1055,7 +1055,7 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی / English", onLanguage, Color(0xFF6B9DD1))
 
         MessengerSettingsSection("درباره")
-        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ ۰٫۶٫۲", onAbout, Color(0xFF8F9DAA))
+        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ " + BuildConfig.VERSION_NAME, onAbout, Color(0xFF8F9DAA))
 
         MessengerSettingsSection("ظاهر")
         Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
