@@ -509,13 +509,13 @@ fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد
         "(?i)(https?://|wss?://|bearer\\s|authorization|apikey|api[-_ ]?key|cookie|headers?|exception|stacktrace|io\\.ktor|postgrest|supabase|postgres|pgrst|websocket|\\bhttp\\s*\\d{3}\\b)"
     ).containsMatchIn(value)
 
-    if (!containsPersian || technical || value.length > 140 || value.contains('\\n')) {
+    if (!containsPersian || technical || value.length > 140 || value.contains('\n')) {
         val redacted = value
             .replace(
-                Regex("(?i)(authorization|apikey|api[-_ ]?key|cookie)(\\\\s*[:=]\\\\s*)[^\\\\s,;]+"),
+                Regex("(?i)(authorization|apikey|api[-_ ]?key|cookie)[:=][^ ,;]+"),
                 "<sensitive-header-redacted>"
             )
-            .replace(Regex("(?i)https?://\\\\S+|wss?://\\\\S+"), "<url>")
+            .replace(Regex("(?i)https?://[^ ]+|wss?://[^ ]+"), "<url>")
             .take(500)
         Log.w("AMZ-Error", "Operation failed. Details: $redacted")
         return fallback
