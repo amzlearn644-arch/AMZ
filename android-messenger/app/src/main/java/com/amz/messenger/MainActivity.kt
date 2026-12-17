@@ -464,7 +464,7 @@ private fun LoginScreen(
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز"
+                                    contentDescription = localizeUiText(if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز")
                                 )
                             }
                         },
