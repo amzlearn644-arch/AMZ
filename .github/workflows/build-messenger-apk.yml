@@ -40,7 +40,12 @@ jobs:
         run: gradle testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         working-directory: android-messenger
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: >-
+          gradle assembleDebug --no-daemon --stacktrace
+          -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}"
+          -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}"
+          -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}"
+          -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
       - name: Rename APK to Rozhinagram.apk
         working-directory: android-messenger
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Rozhinagram.apk
@@ -48,7 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Rozhinagram-Android
-          path: android-messenger/app/build/outputs/apk/debug/AMZ.apk
+          path: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish APK release
@@ -58,6 +63,6 @@ jobs:
           tag_name: rozhinagram-build-${{ github.run_number }}
           name: Rozhinagram build ${{ github.run_number }}
           generate_release_notes: true
-          files: android-messenger/app/build/outputs/apk/debug/AMZ.apk
+          files: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
