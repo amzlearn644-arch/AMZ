@@ -95,9 +95,6 @@ fun MessengerChatScreen(
     onChanged: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    BackHandler {
-        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
-    }
     val chatSnackbarHostState = remember(item.conversation.id) { SnackbarHostState() }
     var chatRetryRequested by remember(item.conversation.id) { mutableStateOf(false) }
     val reportChatMessage: (String) -> Unit = { rawMessage ->
@@ -177,6 +174,9 @@ fun MessengerChatScreen(
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
+    BackHandler {
+        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
+    }
     var historyMessage by remember(item.conversation.id) { mutableStateOf<ChatMessage?>(null) }
     var historyRows by remember(item.conversation.id) { mutableStateOf<List<MessageEditHistory>>(emptyList()) }
     var historyLoading by remember(item.conversation.id) { mutableStateOf(false) }
