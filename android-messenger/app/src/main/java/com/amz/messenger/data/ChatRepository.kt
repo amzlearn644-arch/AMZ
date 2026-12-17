@@ -206,6 +206,29 @@ class ChatRepository {
     private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
         profiles.map { resolveAvatar(it) }
 
+    suspend fun setTypingStatus(conversationId: String, userId: String, displayName: String, typing: Boolean) {
+        db["chat_typing_status"].upsert(buildJsonObject {
+            put("conversation_id", conversationId)
+            put("user_id", userId)
+            put("display_name", displayName.take(80))
+            put("is_typing", typing)
+            put("updated_at", Instant.now().toString())
+        })
+    }
+
+    suspend fun getTypingUsers(conversationId: String, excludingUserId: String): List<ChatTypingStatus> {
+        val cutoff = Instant.now().minusSeconds(8).toString()
+        return db["chat_typing_status"].select(columns = Columns.raw("user_id,display_name,updated_at")) {
+            filter {
+                eq("conversation_id", conversationId)
+                eq("is_typing", true)
+                gt("updated_at", cutoff)
+                neq("user_id", excludingUserId)
+            }
+            limit(100)
+        }.decodeList<ChatTypingStatus>()
+    }
+
     suspend fun updateLastSeen(userId: String) {
         db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
             filter { eq("id", userId) }
