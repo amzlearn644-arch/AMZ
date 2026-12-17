@@ -206,7 +206,12 @@ private fun MessengerRoot() {
             val channel = SupabaseProvider.client.channel("amz:presence:global") {
                 isPrivate = true
             }
-            auth.accessToken()?.let { channel.updateAuth(it) }
+            val presenceToken = auth.accessToken()
+            if (presenceToken.isNullOrBlank()) {
+                Log.w("AMZ-Realtime", "Global presence subscription has no access token")
+            } else {
+                channel.updateAuth(presenceToken)
+            }
             val presenceEvents = channel.presenceChangeFlow()
             val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
                 presenceEvents.collect { action ->
@@ -216,9 +221,13 @@ private fun MessengerRoot() {
                 }
             }
             try {
-                channel.subscribe(blockUntilSubscribed = true)
-                GlobalRealtimeStatus.connected = true
-                if (mayShareGlobally) channel.track(presence)
+                runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                    .onFailure {
+                        GlobalRealtimeStatus.connected = false
+                        Log.e("AMZ-Realtime", "Global presence subscription failed; REST presence timestamp fallback remains active", it)
+                    }
+                if (mayShareGlobally) runCatching { channel.track(presence) }
+                    .onFailure { Log.e("AMZ-Realtime", "Global presence track failed", it) }
                 while (isActive) {
                     val deviceAllowed = runCatching {
                         repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
