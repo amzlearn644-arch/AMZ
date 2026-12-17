@@ -796,11 +796,13 @@ private fun MessengerBottomBar(
             items.forEach { (tab, icon, label) ->
                 val isSelected = selected == tab
                 Surface(
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).animateContentSize()
                         .clip(RoundedCornerShape(22.dp))
                         .clickable { onSelect(tab) },
                     color = if (isSelected) Color(0xFF5288C1) else Color.Transparent,
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(22.dp),
+                    shadowElevation = if (isSelected) 5.dp else 0.dp,
+                    tonalElevation = if (isSelected) 2.dp else 0.dp
                 ) {
                     Row(
                         Modifier.height(42.dp).padding(horizontal = 3.dp),
