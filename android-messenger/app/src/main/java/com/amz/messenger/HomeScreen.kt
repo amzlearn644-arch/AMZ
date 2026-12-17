@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -940,7 +941,6 @@ private fun MessengerSettings(
             }
             Icon(Icons.Filled.ChevronLeft, null)
         }
-        MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
 
         MessengerSettingsSection("چت")
         MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در AMZ حساب دارند", onContacts, Color(0xFF5288C1))
