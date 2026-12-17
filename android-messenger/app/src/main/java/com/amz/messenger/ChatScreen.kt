@@ -1,7 +1,13 @@
 package com.amz.messenger
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Rational
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -202,7 +208,7 @@ fun MessengerChatScreen(
                 }
             }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
             runCatching {
-                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L })
+                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
             }.onSuccess { onError("فایل به صف ارسال پس‌زمینه اضافه شد.") }
                 .onFailure { onError(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
         }
@@ -479,7 +485,7 @@ fun MessengerChatScreen(
                 scope.launch {
                     busy = true
                     runCatching {
-                        if (quiz) repository.createMessageQuiz(item.conversation.id, question, options, correctPosition, explanation) else repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
+                        if (quiz) repository.createMessageQuiz(item.conversation.id, question, options, correctPosition, explanation, activeTopicId) else repository.createMessagePoll(item.conversation.id, question, options, allowMultiple, activeTopicId)
                     }.onSuccess {
                         showCreatePollDialog = false
                         refresh()
@@ -914,7 +920,7 @@ fun MessengerChatScreen(
                                 voiceRecorder = null
                                 recording = false
                                 if (file != null) scope.launch {
-                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
+                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }, activeTopicId) }
                                         .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                         .onSuccess { refresh(); onChanged() }
                                     file.delete()
@@ -1197,12 +1203,41 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
             update = { it.player = player },
             modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(10.dp))
         )
-        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-            Icon(Icons.Filled.Close, null)
-            Spacer(Modifier.width(4.dp))
-            Text("بستن ویدئو")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                TextButton(onClick = {
+                    context.findActivity()?.let { activity ->
+                        runCatching {
+                            activity.enterPictureInPictureMode(
+                                PictureInPictureParams.Builder()
+                                    .setAspectRatio(Rational(16, 9))
+                                    .build()
+                            )
+                        }
+                    }
+                }) {
+                    Icon(Icons.Filled.PictureInPictureAlt, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("تصویر در تصویر")
+                }
+            }
+            TextButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, null)
+                Spacer(Modifier.width(4.dp))
+                Text("بستن ویدئو")
+            }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
