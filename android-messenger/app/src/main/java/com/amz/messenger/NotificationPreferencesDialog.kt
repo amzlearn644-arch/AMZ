@@ -53,6 +53,10 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
                         repository.saveNotificationPreferences(preferences)
                         context.getSharedPreferences("amz_notification_preferences", 0).edit()
                             .putBoolean("enabled", preferences.messagesEnabled || preferences.groupsEnabled || preferences.channelsEnabled || preferences.storiesEnabled)
+                            .putBoolean("messages", preferences.messagesEnabled)
+                            .putBoolean("groups", preferences.groupsEnabled)
+                            .putBoolean("channels", preferences.channelsEnabled)
+                            .putBoolean("stories", preferences.storiesEnabled)
                             .putBoolean("preview", preferences.previewEnabled).apply()
                         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
