@@ -1,4 +1,4 @@
-# AMZ Messenger
+# Rozhinagram
 
 Android messenger built with Kotlin, Jetpack Compose and Supabase.
 
@@ -40,7 +40,7 @@ Contact sync is opt-in and requests Android READ_CONTACTS. Numbers are sent over
 ## Security limitations that must not be misrepresented
 
 - This branch does not claim audited end-to-end encryption. The existing message transport is protected by HTTPS and Supabase access controls, but the service can still access message contents. A vetted Signal-protocol integration, multi-device key lifecycle, recovery, identity verification and independent security audit are still required before enabling E2EE.
-- Device revocation is enforced by AMZ's device registry and client re-checks. It is not a per-device revocation of the underlying Supabase Auth refresh token.
+- Device revocation is enforced by Rozhinagram's device registry and client re-checks. It is not a per-device revocation of the underlying Supabase Auth refresh token.
 - App lock protects the app UI; it does not encrypt the entire application database or the outbox.
 - Media processing currently resizes/compresses images; it is not a full crop/markup/video-editing suite.
 - Built-in stickers are emoji-based. GIFs can be attached and played, but a searchable third-party sticker/GIF catalog is not bundled.
@@ -48,4 +48,4 @@ Contact sync is opt-in and requests Android READ_CONTACTS. Numbers are sent over
 
 ## Build
 
-The GitHub Actions workflow 'Build AMZ Messenger APK' runs on changes under android-messenger/ and produces the AMZ.apk artifact.
+The GitHub Actions workflow 'Build Rozhinagram APK' runs on changes under android-messenger/ and produces the Rozhinagram.apk artifact.
