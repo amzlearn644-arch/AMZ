@@ -112,8 +112,8 @@ fun MessengerChatScreen(
         scope.launch {
             val isFailure = Regex("ناموفق|انجام نشد|خطا|دوباره تلاش").containsMatchIn(message)
             val result = chatSnackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = if (isFailure) "تلاش مجدد" else null,
+                message = localizeUiText(message),
+                actionLabel = if (isFailure) localizeUiText("تلاش مجدد") else null,
                 withDismissAction = true,
                 duration = if (isFailure) SnackbarDuration.Indefinite else SnackbarDuration.Short
             )
@@ -1468,7 +1468,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
         ) {
             Icon(
                 if (isPlaying) Icons.Filled.PauseCircleFilled else Icons.Filled.PlayCircleFilled,
-                contentDescription = if (isPlaying) "مکث پیام صوتی" else "پخش پیام صوتی",
+                contentDescription = localizeUiText(if (isPlaying) "مکث پیام صوتی" else "پخش پیام صوتی"),
                 tint = if (playbackError) MaterialTheme.colorScheme.error else Color(0xFF6ABBEF),
                 modifier = Modifier.size(34.dp)
             )
@@ -1687,7 +1687,7 @@ private fun MessengerMessageBubble(
                             if (url != null) {
                                 AMZAnimatedImage(
                                     model = url,
-                                    contentDescription = "تصویر پیام",
+                                    contentDescription = localizeUiText("تصویر پیام"),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp).clickable {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                                     },
@@ -2366,12 +2366,12 @@ private fun MessengerAnimatedDeliveryTick(
                 MessageDeliveryStatus.SENT -> Icons.Filled.Done
                 MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> Icons.Filled.DoneAll
             },
-            contentDescription = when (current) {
+            contentDescription = localizeUiText(when (current) {
                 MessageDeliveryStatus.SENDING -> "در حال ارسال"
                 MessageDeliveryStatus.SENT -> "ارسال‌شده"
                 MessageDeliveryStatus.DELIVERED -> "تحویل‌شده"
                 MessageDeliveryStatus.READ -> "خوانده‌شده"
-            },
+            }),
             tint = if (current == MessageDeliveryStatus.READ) readTint else normalTint,
             modifier = modifier
         )
