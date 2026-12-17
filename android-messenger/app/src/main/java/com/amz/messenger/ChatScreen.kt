@@ -3,6 +3,8 @@ package com.amz.messenger
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +24,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -1964,31 +1969,74 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 }
 
 @Composable
-private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
-    val emojis = listOf("🙂","😀","😂","🤣","🥰","😍","😘","😎","🤔","😢","😭","😡","👍","👎","❤️","💙","🔥","👏","🙏","🎉","💯","✅","❌","🤝")
+private @Composable
+fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val emojis = remember { buildRozhinagramEmojiList() }
     Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.padding(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ایموجی‌ها", fontWeight = FontWeight.SemiBold)
+                Text("ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
             }
-            emojis.chunked(7).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    row.forEach { emoji ->
-                        Box(Modifier.weight(1f).clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Text(emoji, fontSize = 23.sp)
-                        }
-                    }
-                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(8),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).height(240.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(emojis) { emoji ->
+                    Box(
+                        Modifier.fillMaxWidth().clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text(emoji, fontSize = 23.sp) }
                 }
             }
         }
     }
 }
+
+private fun buildRozhinagramEmojiList(): List<String> {
+    val result = mutableListOf<String>()
+    if (Build.VERSION.SDK_INT >= 28) {
+        val ranges = listOf(0x2300..0x2BFF, 0x1F000..0x1FAFF)
+        ranges.forEach { range ->
+            range.forEach { codePoint ->
+                if (UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI) &&
+                    !UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_COMPONENT) &&
+                    !UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_MODIFIER)
+                ) {
+                    val base = String(Character.toChars(codePoint))
+                    result += if (UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_PRESENTATION)) base else base + "\uFE0F"
+                }
+            }
+        }
+        val modifierBases = result.toList().filter { emoji ->
+            val first = emoji.codePointAt(0)
+            UCharacter.hasBinaryProperty(first, UProperty.EMOJI_MODIFIER_BASE)
+        }
+        val skinTones = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
+        modifierBases.forEach { base -> skinTones.forEach { tone -> result += base + tone } }
+    } else {
+        result += listOf("🙂","😀","😂","🤣","🥰","😍","😘","😎","🤔","😢","😭","😡","👍","👎","❤️","💙","🔥","👏","🙏","🎉","💯","✅","❌","🤝")
+    }
+
+    val flags = listOf("US","GB","DE","FR","IR","TR","CA","AU","JP","KR","IN","BR","IT","ES","SA","AE","PK","UA","PL","NL","SE","NO","CH","GR","MX","AR","ZA","EG","IL","CN")
+    flags.forEach { code ->
+        result += code.map { char -> String(Character.toChars(0x1F1E6 + (char - 'A'))) }.joinToString("")
+    }
+    result += listOf(
+        "👨‍👩‍👧‍👦","👩‍👩‍👧‍👦","👨‍👨‍👦","👩‍❤️‍👨","👩‍❤️‍💋‍👨","👨‍❤️‍💋‍👨",
+        "👩‍🦰","👨‍🦰","👩‍🦱","👨‍🦱","👩‍🦳","👨‍🦳","👩‍🦲","👨‍🦲",
+        "🧑‍⚕️","🧑‍🎓","🧑‍🏫","🧑‍⚖️","🧑‍🌾","🧑‍🍳","🧑‍🔧","🧑‍🚀","🧑‍🎤",
+        "🏳️‍🌈","🏳️‍⚧️","🏴‍☠️","❤️‍🔥","❤️‍🩹","☠️","‼️","⁉️",
+        "0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","#️⃣","*️⃣"
+    )
+    return result.distinct()
+}
+
 @Composable
-private @Composable
-fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
     MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
