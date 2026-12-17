@@ -1082,7 +1082,7 @@ private fun messengerPreview(message: ChatMessage): String = when {
 }
 
 fun messengerTime(value: String): String = runCatching {
-    val date = java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
-    val today = java.time.Instant.now().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-    java.time.format.DateTimeFormatter.ofPattern(if (date.toLocalDate() == today) "HH:mm" else "MM/dd").format(date)
+    java.time.Instant.parse(value)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 }.getOrDefault("")
