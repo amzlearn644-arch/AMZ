@@ -202,9 +202,9 @@ fun MessengerHome(
     }
 
     AnimatedContent(
-        targetState = selected != null,
+        targetState = selected,
         transitionSpec = {
-            (if (targetState) {
+            (if (targetState != null) {
                 (slideInHorizontally(tween(230)) { it / 5 } + fadeIn(tween(230))) togetherWith
                     (slideOutHorizontally(tween(170)) { -it / 8 } + fadeOut(tween(170)))
             } else {
@@ -213,10 +213,10 @@ fun MessengerHome(
             }).using(SizeTransform(clip = false))
         },
         label = "home-chat-navigation"
-    ) { showingChat ->
-        if (showingChat && selected != null) {
+    ) { targetChat ->
+        if (targetChat != null) {
             MessengerChatScreen(
-                item = selected!!,
+                item = targetChat,
                 userId = userId,
                 profile = profile,
                 connectionStatus = connectionStatus,
