@@ -49,12 +49,15 @@ data class Conversation(
     @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false
 )
 
+enum class MessageDeliveryStatus { SENDING, SENT, DELIVERED, READ }
+
 data class ConversationItem(
     val conversation: Conversation,
     val title: String,
     val subtitle: String,
     val avatarUrl: String? = null,
     val lastMessage: ChatMessage? = null,
+    val lastMessageStatus: MessageDeliveryStatus = MessageDeliveryStatus.SENT,
     val unreadCount: Int = 0,
     val archived: Boolean = false,
     val muted: Boolean = false,
