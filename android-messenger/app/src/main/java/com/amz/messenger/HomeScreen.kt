@@ -386,7 +386,15 @@ fun MessengerHome(
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                when (tab) {
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        (fadeIn(tween(170)) + slideInHorizontally(tween(190)) { it / 18 }) togetherWith
+                            (fadeOut(tween(130)) + slideOutHorizontally(tween(150)) { -it / 18 })
+                    },
+                    label = "main-tab-navigation"
+                ) { targetTab ->
+                when (targetTab) {
                     MessengerTab.CHATS -> {
                         LazyColumn(
                             Modifier.fillMaxSize(),
@@ -458,6 +466,7 @@ fun MessengerHome(
                         onTheme = onThemeToggle,
                         onSignOut = { showSignOutConfirm = true }
                     )
+                }
                 }
             }
         }
