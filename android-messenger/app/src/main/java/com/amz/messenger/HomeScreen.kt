@@ -724,7 +724,11 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                 modifier = Modifier.size(18.dp)
             )
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(140)) + fadeOut(tween(140))
+        ) {
             LazyRow(
                 Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 3.dp),
@@ -762,6 +766,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                     }
                 }
             }
+        }
         }
     }
 }
@@ -829,8 +834,16 @@ private fun MessengerBottomBar(
 @Composable
 private fun MessengerConversationRow(item: ConversationItem, userId: String, onClick: () -> Unit) {
     val canonicalLastStatus = item.lastMessage?.let { MessageStatusStore.status(it.id, item.lastMessageStatus) } ?: item.lastMessageStatus
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
+        shadowElevation = 3.dp,
+        tonalElevation = 2.dp
+    ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         MessengerAvatar(item.avatarUrl, item.title, 52)
@@ -887,7 +900,7 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
             }
         }
     }
-    HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = .2f))
+    }
 }
 
 @Composable
