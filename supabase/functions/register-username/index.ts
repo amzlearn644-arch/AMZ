@@ -50,6 +50,16 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return json({ message: "تنظیمات امن ثبت‌نام روی سرور کامل نیست." }, 500);
 
+  const phoneLookup = await fetch(
+    supabaseUrl + "/rest/v1/profiles?phone_number=eq." + encodeURIComponent(phoneNumber) + "&select=id&limit=1",
+    { headers: { "apikey": serviceKey, "Authorization": "Bearer " + serviceKey } }
+  );
+  if (!phoneLookup.ok) return json({ message: "ثبت‌نام فعلاً در دسترس نیست." }, 503);
+  const phoneMatches = await phoneLookup.json().catch(() => []);
+  if (Array.isArray(phoneMatches) && phoneMatches.length > 0) {
+    return json({ message: "این شماره موبایل قبلاً ثبت شده است." }, 409);
+  }
+
   const email = username + "@users.amz.chat";
   const response = await fetch(supabaseUrl + "/auth/v1/admin/users", {
     method: "POST",
