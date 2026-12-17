@@ -1310,7 +1310,8 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
 }
 
 @Composable
-private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onSaved: (Profile) -> Unit, onError: (String) -> Unit) {
+private @Composable
+fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onSaved: (Profile) -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(profile.displayName) }
@@ -1325,33 +1326,52 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("ویرایش پروفایل") },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MessengerAvatar(avatarUrl, name, 56)
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس") }
-                }
-                OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
-                OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("دربارهٔ من") }, minLines = 2)
-                Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
+
+    MessengerFullScreenPage("ویرایش پروفایل", onDismiss) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            MessengerAvatar(avatarUrl, name, 112)
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس پروفایل") }
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.take(40) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("نام نمایشی") },
+            singleLine = true
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = bio,
+            onValueChange = { bio = it.take(160) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("دربارهٔ من") },
+            minLines = 3
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(22.dp))
+        Button(
+            enabled = !busy && name.trim().length >= 2,
+            onClick = {
                 busy = true
                 scope.launch {
                     runCatching { repo.updateProfile(userId, name, bio, visibility) }
-                        .onSuccess { runCatching { repo.getProfile(userId) }.onSuccess(onSaved).onFailure { onError(it.message ?: "پروفایل خوانده نشد.") } }
+                        .onSuccess {
+                            runCatching { repo.getProfile(userId) }
+                                .onSuccess(onSaved)
+                                .onFailure { onError(it.message ?: "پروفایل خوانده نشد.") }
+                        }
                         .onFailure { onError(it.message ?: "ذخیره پروفایل ناموفق بود.") }
                     busy = false
                 }
-            }) { Text(if (busy) "ذخیره..." else "ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
-    )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "در حال ذخیره..." else "ذخیره تغییرات") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
