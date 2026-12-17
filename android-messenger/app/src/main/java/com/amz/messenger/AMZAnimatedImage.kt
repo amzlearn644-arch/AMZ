@@ -14,7 +14,10 @@ fun AMZAnimatedImage(
     model: Any?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit
+    contentScale: ContentScale = ContentScale.Fit,
+    onLoading: () -> Unit = {},
+    onSuccess: () -> Unit = {},
+    onError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val loader = remember(context) {
@@ -25,6 +28,9 @@ fun AMZAnimatedImage(
         contentDescription = contentDescription,
         modifier = modifier,
         imageLoader = loader,
-        contentScale = contentScale
+        contentScale = contentScale,
+        onLoading = { onLoading() },
+        onSuccess = { onSuccess() },
+        onError = { onError() }
     )
 }
