@@ -2082,82 +2082,16 @@ private val emojiOnlyMessageRegex = Regex("^[\\p{So}\\p{Sk}\\p{M}\\s\\u200D\\uFE
 private fun isEmojiOnlyMessage(value: String): Boolean =
     value.isNotBlank() && emojiOnlyMessageRegex.matches(value.trim())
 
-private fun messengerMessageTime(value: String): String = runCatching {
-    Instant.parse(value).atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern("HH:mm"))
-}.getOrDefault("")
+private fun messengerMessageTime(value: String): String = messengerClock(value)
 
 private fun messengerDateKey(value: String): LocalDate? = runCatching {
     Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
 }.getOrNull()
 
-private fun messengerDateLabel(value: String): String = runCatching {
-    val date = Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
-    when (date) {
-        LocalDate.now() -> "امروز"
-        LocalDate.now().minusDays(1) -> "دیروز"
-        else -> {
-            val (year, month, day) = gregorianToJalali(date.year, date.monthValue, date.dayOfMonth)
-            persianDigits("%04d/%02d/%02d".format(year, month, day))
-        }
-    }
-}.getOrDefault("")
+private fun messengerDateLabel(value: String): String = messengerDateDividerLabel(value)
 
-private fun persianDigits(value: String): String = buildString(value.length) {
-    value.forEach { ch ->
-        append(if (ch in '0'..'9') ('۰'.code + ch.code - '0'.code).toChar() else ch)
-    }
-}
+private fun messengerLastSeen(value: String?): String = messengerLastSeenLabel(value)
 
-private fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
-    val gregorianMonthDays = intArrayOf(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
-    val adjustedYear = gy - 1600
-    var dayNumber = 365 * adjustedYear +
-        (adjustedYear + 3) / 4 -
-        (adjustedYear + 99) / 100 +
-        (adjustedYear + 399) / 400
-
-    for (month in 0 until gm - 1) dayNumber += gregorianMonthDays[month]
-    val leap = (gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0
-    if (gm > 2 && leap) dayNumber++
-    dayNumber += gd - 1
-
-    var jalaliDayNumber = dayNumber - 79
-    val cycle = jalaliDayNumber / 12053
-    jalaliDayNumber %= 12053
-
-    var jy = 979 + 33 * cycle + 4 * (jalaliDayNumber / 1461)
-    jalaliDayNumber %= 1461
-    if (jalaliDayNumber >= 366) {
-        jy += (jalaliDayNumber - 1) / 365
-        jalaliDayNumber = (jalaliDayNumber - 1) % 365
-    }
-
-    val jm: Int
-    val jd: Int
-    if (jalaliDayNumber < 186) {
-        jm = 1 + jalaliDayNumber / 31
-        jd = 1 + jalaliDayNumber % 31
-    } else {
-        jm = 7 + (jalaliDayNumber - 186) / 30
-        jd = 1 + (jalaliDayNumber - 186) % 30
-    }
-    return Triple(jy, jm, jd)
-}
-
-private fun messengerLastSeen(value: String?): String {
-    if (value.isNullOrBlank()) return "آخرین بازدید نامشخص"
-    return runCatching {
-        val time = Instant.parse(value).atZone(ZoneId.systemDefault())
-        val today = LocalDate.now(ZoneId.systemDefault())
-        val clock = time.format(DateTimeFormatter.ofPattern("HH:mm"))
-        when (time.toLocalDate()) {
-            today -> "امروز ساعت " + clock
-            today.minusDays(1) -> "دیروز ساعت " + clock
-            else -> time.format(DateTimeFormatter.ofPattern("yyyy/MM/dd، HH:mm"))
-        }
-    }.getOrDefault("آخرین بازدید نامشخص")
-}
 @Composable
 fun MessengerEmpty(title: String, subtitle: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
