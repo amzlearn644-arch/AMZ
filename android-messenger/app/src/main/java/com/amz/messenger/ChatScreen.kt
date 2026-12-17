@@ -1514,6 +1514,7 @@ private fun MessengerMessageBubble(
     val mine = message.senderId == userId
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val imageScope = rememberCoroutineScope()
     val emojiOnly = message.deletedAt == null &&
         (message.messageType == "sticker" || (message.messageType == "text" && isEmojiOnlyMessage(message.body)))
     val inlineTextMetadata = message.deletedAt == null &&
@@ -1539,9 +1540,15 @@ private fun MessengerMessageBubble(
         )
     }
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
+    var imageLoading by remember(message.id) { mutableStateOf(false) }
+    var imageFailed by remember(message.id) { mutableStateOf(false) }
     var showInlineVideo by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
-        if (message.attachmentPath != null) url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
+        if (message.attachmentPath != null) {
+            url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
+            imageFailed = url == null
+            imageLoading = url != null
+        }
     }
     Column(
         Modifier.fillMaxWidth(),
@@ -1601,30 +1608,45 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "image", "gif" -> {
-                        var imageLoading by remember(message.id) { mutableStateOf(url != null) }
                         Box(
                             modifier = Modifier.widthIn(max = configuration.screenWidthDp.dp * .70f)
-                                .heightIn(max = 300.dp).clip(RoundedCornerShape(10.dp)),
+                                .fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
+                                .clip(RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (url != null) {
                                 AMZAnimatedImage(
                                     model = url,
                                     contentDescription = "تصویر پیام",
-                                    modifier = Modifier.widthIn(max = configuration.screenWidthDp.dp * .70f)
-                                        .heightIn(max = 300.dp).clickable {
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                                        },
-                                    onLoading = { imageLoading = true },
-                                    onSuccess = { imageLoading = false },
-                                    onError = { imageLoading = false }
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp).clickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                    },
+                                    onLoading = { imageLoading = true; imageFailed = false },
+                                    onSuccess = { imageLoading = false; imageFailed = false },
+                                    onError = { imageLoading = false; imageFailed = true }
                                 )
                                 if (imageLoading) {
-                                    CircularProgressIndicator(
-                                        Modifier.size(24.dp).align(Alignment.Center),
+                                    LinearProgressIndicator(
+                                        Modifier.fillMaxWidth().align(Alignment.BottomCenter).height(3.dp),
                                         color = Color.White,
-                                        strokeWidth = 2.dp
+                                        trackColor = Color.White.copy(alpha = .25f)
                                     )
+                                }
+                                if (imageFailed) {
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.Center),
+                                        color = Color(0xCC182533),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        TextButton(onClick = {
+                                            imageScope.launch {
+                                                imageLoading = true
+                                                imageFailed = false
+                                                url = runCatching { repository.getAttachmentUrl(message.attachmentPath.orEmpty()) }.getOrNull()
+                                                if (url == null) { imageLoading = false; imageFailed = true }
+                                            }
+                                        }) { Text("بارگذاری دوبارهٔ تصویر", color = Color.White) }
+                                    }
                                 }
                                 Surface(
                                     modifier = Modifier.align(Alignment.BottomEnd),
@@ -1651,6 +1673,15 @@ private fun MessengerMessageBubble(
                                         }
                                     }
                                 }
+                            } else if (imageFailed) {
+                                TextButton(onClick = {
+                                    imageScope.launch {
+                                        imageLoading = true
+                                        imageFailed = false
+                                        url = runCatching { repository.getAttachmentUrl(message.attachmentPath.orEmpty()) }.getOrNull()
+                                        if (url == null) { imageLoading = false; imageFailed = true }
+                                    }
+                                }) { Text("تلاش دوباره برای دریافت تصویر") }
                             } else {
                                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                             }
