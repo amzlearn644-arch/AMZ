@@ -1044,13 +1044,28 @@ class ChatRepository {
         return output.toByteArray().takeIf { it.isNotEmpty() } ?: bytes
     }
 
-    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null, topicId: String? = null): ChatMessage {
+    suspend fun uploadVoiceFile(
+        file: java.io.File,
+        conversationId: String,
+        userId: String,
+        ttlSeconds: Long? = null,
+        topicId: String? = null,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): ChatMessage {
         require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-        val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
-        client.storage.from("amz-chat-files").upload(path, bytes)
+        val messageId = UUID.randomUUID().toString()
+        val path = "$conversationId/$userId/$messageId.m4a"
+        uploadAttachmentResumable(
+            clientMessageId = messageId,
+            storagePath = path,
+            bytes = bytes,
+            contentType = "audio/mp4",
+            onProgress = onProgress
+        )
         return db["messages"].insert(
             NewMessage(
+                id = messageId,
                 conversationId = conversationId,
                 senderId = userId,
                 body = "پیام صوتی",
