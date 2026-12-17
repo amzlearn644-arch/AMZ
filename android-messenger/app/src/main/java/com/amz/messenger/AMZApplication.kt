@@ -1,32 +1,34 @@
 package com.amz.messenger
 
 import android.app.Application
+import android.content.Context
 import com.amz.messenger.data.SupabaseProvider
 import coil3.ImageLoader
-import coil3.ImageLoaderFactory
+import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
-import coil3.memory.MemoryCache
+import coil3.disk.directory
 import coil3.gif.GifDecoder
+import coil3.memory.MemoryCache
 import java.io.File
 
-class AMZApplication : Application(), ImageLoaderFactory {
+class AMZApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         SupabaseProvider.initialize(this)
     }
 
-    override fun newImageLoader(): ImageLoader {
-        return ImageLoader.Builder(this)
+    override fun newImageLoader(context: Context): ImageLoader {
+        return ImageLoader.Builder(context)
             .components { add(GifDecoder.Factory()) }
             .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.20)
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.20)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     // Keep downloaded avatars and chat media across app restarts.
-                    .directory(File(filesDir, "rozhinagram_media_cache"))
+                    .directory(File(context.filesDir, "rozhinagram_media_cache"))
                     .maxSizeBytes(300L * 1024L * 1024L)
                     .build()
             }
