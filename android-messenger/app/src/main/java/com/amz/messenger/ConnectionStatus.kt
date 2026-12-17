@@ -32,6 +32,7 @@ fun rememberAmzConnectionStatus(): String {
     var networkValidated by remember(connectivity) {
         mutableStateOf(hasValidatedInternet(connectivity))
     }
+    val appRealtimeConnected by remember { derivedStateOf { GlobalRealtimeStatus.connected } }
     var connectedBefore by remember { mutableStateOf(false) }
     var visibleStatus by remember { mutableStateOf("در حال اتصال…") }
 
@@ -57,10 +58,10 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
-    LaunchedEffect(realtimeStatus, networkValidated) {
+    LaunchedEffect(realtimeStatus, networkValidated, appRealtimeConnected) {
         visibleStatus = when {
             !networkValidated -> "بدون اتصال"
-            realtimeStatus == Realtime.Status.CONNECTED -> {
+            realtimeStatus == Realtime.Status.CONNECTED || appRealtimeConnected -> {
                 connectedBefore = true
                 ""
             }
