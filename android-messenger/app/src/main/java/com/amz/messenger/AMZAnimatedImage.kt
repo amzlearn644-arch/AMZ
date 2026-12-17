@@ -9,8 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.request.diskCacheKey
-import coil3.request.memoryCacheKey
 
 @Composable
 fun AMZAnimatedImage(
