@@ -83,7 +83,6 @@ fun MessengerHome(
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showDeviceManagement by remember { mutableStateOf(false) }
     var showAppLockSettings by remember { mutableStateOf(false) }
-    var showMfaSettings by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showCloseFriends by remember { mutableStateOf(false) }
     var showContactsSync by remember { mutableStateOf(false) }
@@ -421,7 +420,6 @@ fun MessengerHome(
                         onPrivacy = { showPrivacySettings = true },
                         onDevices = { showDeviceManagement = true },
                         onAppLock = { showAppLockSettings = true },
-                        onMfa = { showMfaSettings = true },
                         onNotifications = { showNotificationSettings = true },
                         onCloseFriends = { showCloseFriends = true },
                         onContacts = { showContactsSync = true },
@@ -496,7 +494,6 @@ fun MessengerHome(
     if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
-    if (showMfaSettings) MfaSettingsDialog({ showMfaSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
     if (showDeviceManagement) DeviceManagementDialog(repository, PushRegistration.currentDeviceId(androidx.compose.ui.platform.LocalContext.current), { showDeviceManagement = false }, onError)
     if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
@@ -997,7 +994,6 @@ private fun MessengerSettings(
     onPrivacy: () -> Unit,
     onDevices: () -> Unit,
     onAppLock: () -> Unit,
-    onMfa: () -> Unit,
     onNotifications: () -> Unit,
     onCloseFriends: () -> Unit,
     onContacts: () -> Unit,
@@ -1033,7 +1029,6 @@ private fun MessengerSettings(
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
         MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF5288C1))
         MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock, Color(0xFF5F9CC8))
-        MessengerSettingRow(Icons.Filled.Security, "تأیید دومرحله‌ای", "کد یک‌بارمصرف با برنامه احراز هویت", onMfa, Color(0xFFCC9B5B))
 
         MessengerSettingsSection("اعلان‌ها")
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications, Color(0xFF5288C1))
