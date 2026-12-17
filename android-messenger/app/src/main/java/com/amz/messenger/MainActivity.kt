@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -87,19 +88,42 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
+
+    // Follow the selected app theme instead of leaving system bars permanently dark.
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? FragmentActivity)?.window ?: return@SideEffect
+        val barColor = if (dark) {
+            SystemBarColor.rgb(14, 22, 33)
+        } else {
+            SystemBarColor.rgb(242, 245, 248)
+        }
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
     val colors = if (dark) darkColorScheme(
-        primary = Color(0xFF6ABBEF),
-        secondary = Color(0xFF4CAF83),
+        primary = Color(0xFF5288C1),
+        secondary = Color(0xFF2B5278),
+        tertiary = Color(0xFF5288C1),
         background = Color(0xFF0E1621),
         surface = Color(0xFF17212B),
-        surfaceVariant = Color(0xFF202B36),
+        surfaceVariant = Color(0xFF1D2A38),
         onBackground = Color(0xFFE7EEF5),
         onSurface = Color(0xFFE7EEF5),
         onSurfaceVariant = Color(0xFFB2C0CD),
         outline = Color(0xFF334352)
     ) else lightColorScheme(
-        primary = Color(0xFF248AC4),
-        secondary = Color(0xFF279A73),
+        primary = Color(0xFF2B5278),
+        secondary = Color(0xFF5288C1),
+        tertiary = Color(0xFF2B5278),
         background = Color(0xFFF2F5F8),
         surface = Color.White,
         surfaceVariant = Color(0xFFE6EDF3),
