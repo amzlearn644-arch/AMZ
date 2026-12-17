@@ -20,6 +20,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1468,6 +1470,7 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                         messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
+                    onReply = { replyTo = it; selectedMessage = null },
                     onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
                     onLongClick = {
                         if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
@@ -1762,6 +1765,7 @@ private fun MessengerMessageBubble(
     groupFirst: Boolean,
     groupLast: Boolean,
     selected: Boolean,
+    onReply: (ChatMessage) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     pollState: PollUiState?,
@@ -1816,6 +1820,21 @@ private fun MessengerMessageBubble(
             modifier = Modifier
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
+                // Telegram-style reply gesture: swipe the bubble to the right.
+                .pointerInput(message.id) {
+                    var horizontalDistance = 0f
+                    val replyThreshold = 72.dp.toPx()
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            horizontalDistance += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (horizontalDistance >= replyThreshold) onReply(message)
+                        },
+                        onDragCancel = { horizontalDistance = 0f }
+                    )
+                }
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = bubbleShape,
             color = when {
