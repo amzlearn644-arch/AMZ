@@ -1217,7 +1217,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                         }
                     }
                 }
-                MessengerMessageBubble(
+                Box(Modifier.animateItem()) {
+                    MessengerMessageBubble(
                     message = message,
                     replyPreview = message.replyTo?.let { replyPreviews[it] },
                     userId = userId,
@@ -1257,7 +1258,8 @@ it.userId != userId && it.typing && (directPeerId == null || it.userId == direct
                             reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                         }
                     }
-                )
+                    )
+                }
             }
         }
     }
