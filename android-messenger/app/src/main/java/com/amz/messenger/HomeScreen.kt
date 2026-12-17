@@ -329,6 +329,14 @@ fun MessengerHome(
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                MessengerBottomBar(selected = tab, onSelect = { next ->
+                    selected = null
+                    tab = next
+                    selectedCustomFolderId = null
+                    if (next == MessengerTab.CHATS) folder = MessengerFolder.ALL
+                })
+            },
             floatingActionButton = {
                 if (tab == MessengerTab.CHATS) FloatingActionButton(
                     onClick = { newChatStartsInGroup = false; showNewChat = true },
@@ -696,6 +704,66 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(story.owner.displayName.take(10), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessengerBottomBar(
+    selected: MessengerTab,
+    onSelect: (MessengerTab) -> Unit
+) {
+    val items = listOf(
+        Triple(MessengerTab.CHATS, Icons.Filled.ChatBubble, "گفتگوها"),
+        Triple(MessengerTab.CONTACTS, Icons.Filled.PeopleAlt, "مخاطبین"),
+        Triple(MessengerTab.SAVED, Icons.Filled.Bookmark, "ذخیره‌ها"),
+        Triple(MessengerTab.SETTINGS, Icons.Filled.Settings, "تنظیمات")
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val isSelected = selected == tab
+                Surface(
+                    modifier = Modifier.weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable { onSelect(tab) },
+                    color = if (isSelected) Color(0xFF5288C1) else Color.Transparent,
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Row(
+                        Modifier.height(42.dp).padding(horizontal = 3.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        if (isSelected) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                label,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
