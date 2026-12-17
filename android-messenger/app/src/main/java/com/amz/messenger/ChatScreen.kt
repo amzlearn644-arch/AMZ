@@ -245,6 +245,11 @@ fun MessengerChatScreen(
                 return@withLock
             }
 
+        // Publish the actual messages before ancillary metadata, cache writes,
+        // receipts, reactions and poll hydration. Those requests must not delay
+        // the first visible frame when a conversation is opened.
+        messages = latest
+
         // Cache I/O is best-effort and must not cancel the chat refresh.
         runCatching {
             withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -272,8 +277,6 @@ fun MessengerChatScreen(
         val totalItems = listState.layoutInfo.totalItemsCount
         val shouldFollow = initialMessageId == null &&
             (totalItems == 0 || lastVisible >= (totalItems - 3).coerceAtLeast(0))
-        messages = latest
-
         val incomingIds = latest.filter { it.senderId != userId }.map { it.id }
         val notYetAcknowledged = incomingIds.filterNot { it in deliveredAckIds }
         if (notYetAcknowledged.isNotEmpty()) {
