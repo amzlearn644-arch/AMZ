@@ -1297,8 +1297,7 @@ private fun MessengerStoryViewer(story: StoryFeedItem, userId: String, repo: Cha
 }
 
 @Composable
-private @Composable
-fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onSaved: (Profile) -> Unit, onError: (String) -> Unit) {
+private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onSaved: (Profile) -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(profile.displayName) }
