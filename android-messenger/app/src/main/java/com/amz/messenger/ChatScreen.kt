@@ -79,6 +79,8 @@ import io.github.jan.supabase.realtime.track
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
@@ -271,7 +273,7 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
-        messages = latest
+        if (messages != latest) messages = latest
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
         // between the send acknowledgement and PostgREST visibility.
@@ -440,9 +442,25 @@ fun MessengerChatScreen(
         }
     }
 
-    LaunchedEffect(messageText) {
-        if (messageText.isBlank()) runCatching { updateTypingPresence(false) }
-        else { delay(450); runCatching { updateTypingPresence(true) }; delay(1_800); if (messageText.isNotBlank()) runCatching { updateTypingPresence(false) } }
+    // Typing presence is a conversation-level state, not a per-keystroke UI event.
+    // Send one transition when the composer becomes non-empty/empty, then a slow
+    // heartbeat while the user is still composing. This avoids restarting network
+    // requests on every character and keeps message-list state independent.
+    LaunchedEffect(item.conversation.id) {
+        snapshotFlow { messageText.isNotBlank() }
+            .distinctUntilChanged()
+            .collectLatest { typing ->
+                if (!typing) {
+                    runCatching { updateTypingPresence(false) }
+                } else {
+                    delay(450)
+                    runCatching { updateTypingPresence(true) }
+                    while (isActive && messageText.isNotBlank()) {
+                        delay(4_000)
+                        if (messageText.isNotBlank()) runCatching { updateTypingPresence(true) }
+                    }
+                }
+            }
     }
 
     LaunchedEffect(item.conversation.id) {
