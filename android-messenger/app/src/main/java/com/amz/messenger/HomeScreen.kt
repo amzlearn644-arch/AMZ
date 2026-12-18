@@ -271,6 +271,7 @@ fun MessengerHome(
         label = "home-chat-navigation"
     ) { targetConversationId ->
         val targetChat = selected?.takeIf { it.conversation.id == targetConversationId }
+            ?: conversations.firstOrNull { it.conversation.id == targetConversationId }
         if (targetChat != null) {
             MessengerChatScreen(
                 item = targetChat,
