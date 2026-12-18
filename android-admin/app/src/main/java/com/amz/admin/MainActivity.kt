@@ -32,7 +32,7 @@ import com.amz.admin.data.Auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { AdminApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); Auth.initialize(applicationContext); setContent { AdminApp() } }
 }
 
 private val navy = Color(0xFF0D1722)
