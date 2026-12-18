@@ -520,8 +520,8 @@ fun MessengerHome(
             title = { Text("حذف دائمی حساب") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("با حذف حساب، پروفایل، تصاویر پروفایل، استوری‌ها، یادداشت‌های ذخیره‌شده، دستگاه‌های فعال و تنظیمات شخصی پاک می‌شوند.")
-                    Text("پیام‌هایی که قبلاً در گفتگوها فرستاده‌ای ممکن است برای حفظ تاریخچهٔ طرف مقابل باقی بمانند.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("با حذف حساب، پروفایل، تصاویر، استوری‌ها، یادداشت‌ها، فایل‌های بارگذاری‌شده، دستگاه‌های فعال و تنظیمات شخصی پاک می‌شوند.")
+                    Text("متن پیام‌های قبلی ممکن است برای حفظ تاریخچهٔ گفتگو نزد طرف مقابل باقی بماند؛ پیوست‌های بارگذاری‌شده توسط حسابت حذف می‌شوند.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("این عملیات قابل بازگشت نیست.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = deleteAccountPhrase,
