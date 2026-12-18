@@ -107,6 +107,9 @@ fun MessengerHome(
     var showLanguage by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
+    var deleteAccountPhrase by remember { mutableStateOf("") }
+    var deletingAccount by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -252,7 +255,10 @@ fun MessengerHome(
     }
 
     AnimatedContent(
-        targetState = selected,
+        // Keep the animation identity tied to the conversation, not the changing
+        // ConversationItem snapshot. Refreshing a chat preview must not dispose and
+        // recreate the open chat screen (which resets scroll and composer state).
+        targetState = selected?.conversation?.id,
         transitionSpec = {
             (if (targetState != null) {
                 (slideInHorizontally(tween(230)) { it / 5 } + fadeIn(tween(230))) togetherWith
@@ -263,7 +269,9 @@ fun MessengerHome(
             }).using(SizeTransform(clip = false))
         },
         label = "home-chat-navigation"
-    ) { targetChat ->
+    ) { targetConversationId ->
+        val targetChat = selected?.takeIf { it.conversation.id == targetConversationId }
+            ?: conversations.firstOrNull { it.conversation.id == targetConversationId }
         if (targetChat != null) {
             MessengerChatScreen(
                 item = targetChat,
@@ -495,7 +503,8 @@ fun MessengerHome(
                         onLanguage = { showLanguage = true },
                         onTheme = onThemeToggle,
                         onChangePassword = { showChangePassword = true },
-                        onSignOut = { showSignOutConfirm = true }
+                        onSignOut = { showSignOutConfirm = true },
+                        onDeleteAccount = { showDeleteAccountConfirm = true }
                     )
                 }
                 }
@@ -504,6 +513,58 @@ fun MessengerHome(
     }
 
     if (showChangePassword) ChangePasswordDialog(auth, { showChangePassword = false }, onError)
+
+    if (showDeleteAccountConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!deletingAccount) { showDeleteAccountConfirm = false; deleteAccountPhrase = "" } },
+            title = { Text("حذف دائمی حساب") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("با حذف حساب، پروفایل، تصاویر، استوری‌ها، یادداشت‌ها، فایل‌های بارگذاری‌شده، دستگاه‌های فعال و تنظیمات شخصی پاک می‌شوند.")
+                    Text("متن پیام‌های قبلی ممکن است برای حفظ تاریخچهٔ گفتگو نزد طرف مقابل باقی بماند؛ پیوست‌های بارگذاری‌شده توسط حسابت حذف می‌شوند.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("این عملیات قابل بازگشت نیست.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = deleteAccountPhrase,
+                        onValueChange = { deleteAccountPhrase = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !deletingAccount,
+                        label = { Text("برای تأیید بنویس: حذف حساب") }
+                    )
+                    if (deletingAccount) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("در حال حذف امن حساب و اطلاعات…", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingAccount && deleteAccountPhrase.trim() == "حذف حساب",
+                    onClick = {
+                        deletingAccount = true
+                        scope.launch {
+                            runCatching { auth.deleteAccount() }
+                                .onSuccess {
+                                    showDeleteAccountConfirm = false
+                                    deleteAccountPhrase = ""
+                                    onSignOut()
+                                }
+                                .onFailure { onError(it.message ?: "حذف حساب انجام نشد.") }
+                            deletingAccount = false
+                        }
+                    }
+                ) { Text("حذف دائمی", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(enabled = !deletingAccount, onClick = {
+                    showDeleteAccountConfirm = false
+                    deleteAccountPhrase = ""
+                }) { Text("انصراف") }
+            }
+        )
+    }
 
     if (showSignOutConfirm) {
         AlertDialog(
@@ -1219,7 +1280,8 @@ private fun MessengerSettings(
     onLanguage: () -> Unit,
     onTheme: () -> Unit,
     onChangePassword: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit
 ) {
 
     Column(
@@ -1278,6 +1340,7 @@ private fun MessengerSettings(
 
         Spacer(Modifier.height(12.dp))
         MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
+        MessengerSettingRow(Icons.Filled.DeleteForever, "حذف حساب کاربری", "حذف دائمی پروفایل و اطلاعات شخصی", onDeleteAccount, Color(0xFFE05252))
     }
 
 }
