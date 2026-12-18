@@ -1,0 +1,47 @@
+name: Build AMZ Admin APK
+
+on:
+  push:
+    paths:
+      - "android-admin/**"
+      - ".github/workflows/build-admin-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build AMZ Admin APK
+        working-directory: android-admin
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AMZ-Admin-debug
+          path: android-admin/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish private-admin APK release
+        if: github.ref == 'refs/heads/rozhinagram-polish-2026-12'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: amz-admin-build-${{ github.run_number }}
+          name: AMZ Admin build ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: true
+          files: android-admin/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
