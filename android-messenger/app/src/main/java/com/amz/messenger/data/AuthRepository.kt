@@ -139,6 +139,36 @@ class AuthRepository {
         }
     }
 
+    suspend fun deleteAccount() {
+        val token = auth.currentSessionOrNull()?.accessToken
+            ?: throw IllegalStateException("نشست کاربری معتبر نیست؛ دوباره وارد شو.")
+        withContext(Dispatchers.IO) {
+            val url = URL(com.amz.messenger.BuildConfig.SUPABASE_URL + "/functions/v1/delete-account")
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 60_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer " + token)
+                connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                    throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "حذف حساب ناموفق بود. دوباره تلاش کن.")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        // Revoke the local session immediately after the server confirms deletion.
+        auth.signOut()
+    }
+
     suspend fun signOut() = auth.signOut()
 
     fun currentUserId(): String? = auth.currentUserOrNull()?.id
