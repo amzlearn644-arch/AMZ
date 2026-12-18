@@ -27,7 +27,7 @@ jobs:
     name: Build and publish Rozhinagram APK
     runs-on: ubuntu-latest
     env:
-      SIGNING_KEY_PRESENT: ${{ env.SIGNING_KEY_PRESENT == 'true' }}
+      SIGNING_KEY_PRESENT: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 != '' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
