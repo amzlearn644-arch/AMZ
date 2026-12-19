@@ -434,17 +434,19 @@ class ChatRepository {
     }
 
     suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
-        val deletedForMe = runCatching {
-            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
-                filter { eq("user_id", userId) }
-                limit(500)
-            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
-        }.getOrDefault(emptySet())
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 500).toLong())
-        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        // Scope deletion lookup to this page. Loading only the first 500
+        // deletions globally caused older hidden messages to reappear.
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.asReversed().filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun getOlderMessages(
@@ -453,17 +455,17 @@ class ChatRepository {
         beforeCreatedAt: String,
         pageSize: Int = 50
     ): List<ChatMessage> {
-        val deletedForMe = runCatching {
-            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
-                filter { eq("user_id", userId) }
-                limit(500)
-            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
-        }.getOrDefault(emptySet())
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId); lt("created_at", beforeCreatedAt) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 100).toLong())
-        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.asReversed().filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
