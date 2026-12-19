@@ -522,7 +522,7 @@ private fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
-                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         colors = loginColors(),
                         isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
                         supportingText = {
@@ -549,7 +549,7 @@ private fun LoginScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("شماره تلفن الزامی") },
-                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             colors = loginColors()
                         )
@@ -560,7 +560,7 @@ private fun LoginScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("نام نمایشی") },
-                            leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             colors = loginColors()
                         )
                         }
@@ -572,13 +572,13 @@ private fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("رمز عبور") },
-                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = localizeUiText(if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز")
-                                )
+                                , tint = MaterialTheme.colorScheme.primary)
                             }
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -749,7 +749,7 @@ private fun PhoneNumberSetupScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("09xxxxxxxxx") },
-            leadingIcon = { Icon(Icons.Filled.Phone, null) },
+            leadingIcon = { Icon(Icons.Filled.Phone, null, tint = MaterialTheme.colorScheme.primary) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             isError = phone.isNotEmpty() && !valid
         )
