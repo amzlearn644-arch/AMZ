@@ -41,7 +41,7 @@ fun StoryCloseFriendsDialog(userId: String, repository: ChatRepository, onDismis
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 MessengerAvatar(person.avatarUrl, person.displayName, 32)
                                 Spacer(Modifier.width(8.dp))
-                                androidx.compose.material3.Text(person.displayName, modifier = Modifier.weight(1f))
+                                Text(person.displayName, modifier = Modifier.weight(1f))
                                 TextButton(onClick = {
                                     scope.launch {
                                         runCatching { repository.removeStoryCloseFriend(userId, person.id) }
@@ -66,8 +66,8 @@ fun StoryCloseFriendsDialog(userId: String, repository: ChatRepository, onDismis
                                 MessengerAvatar(person.avatarUrl, person.displayName, 32)
                                 Spacer(Modifier.width(8.dp))
                                 Column {
-                                    androidx.compose.material3.Text(person.displayName)
-                                    androidx.compose.material3.Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
+                                    Text(person.displayName)
+                                    Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
