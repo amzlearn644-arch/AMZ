@@ -116,6 +116,16 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+// Physical alignments keep message bubble positions independent of the
+// phone's locale as well as the app language.
+private object PhysicalLeftAlignment : Alignment.Horizontal {
+    override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int = 0
+}
+
+private object PhysicalRightAlignment : Alignment.Horizontal {
+    override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int = space - size
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MessengerChatScreen(
@@ -2333,9 +2343,8 @@ private fun MessengerMessageBubble(
     }
     Column(
         Modifier.fillMaxWidth(),
-        // Keep chat geometry independent of the selected UI language:
-        // outgoing bubbles stay physically on the right and incoming on the left.
-        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+        // Physical anchors are stable on both RTL and LTR system locales.
+        horizontalAlignment = if (mine) PhysicalRightAlignment else PhysicalLeftAlignment
     ) {
         Surface(
             modifier = Modifier
