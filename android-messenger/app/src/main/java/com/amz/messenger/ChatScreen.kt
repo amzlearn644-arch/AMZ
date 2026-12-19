@@ -1155,9 +1155,9 @@ fun MessengerChatScreen(
                     } else {
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val canSeePeerTyping = peerProfile?.typingVisibility == "everyone" ||
-
-                            (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct")
+                        val canSeePeerTyping = item.conversation.conversationType == "group" ||
+                            (peerProfile?.typingVisibility == "everyone" ||
+                                (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct"))
 
                         val typingPresence = if (canSeePeerTyping) presenceByUser.values.firstOrNull {
                             it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
@@ -1176,7 +1176,9 @@ fun MessengerChatScreen(
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            MessengerAvatar(if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null, item.title, 42)
+                            val headerAvatarUrl = if (directPeerId == null) item.avatarUrl
+                                else if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null
+                            MessengerAvatar(headerAvatarUrl, item.title, 42)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 androidx.compose.material3.Text(
