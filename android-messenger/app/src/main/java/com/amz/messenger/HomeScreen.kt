@@ -2507,7 +2507,7 @@ private fun MessengerSearchDialog(
                     }
                 }
                 if (query.trim().length < 2) {
-                    Text("برای جستجو دست‌کم دو نویسه وارد کن.", Modifier.padding(top = 8.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("برای جستجو دست‌کم ۳ نویسه وارد کن.", Modifier.padding(top = 8.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
