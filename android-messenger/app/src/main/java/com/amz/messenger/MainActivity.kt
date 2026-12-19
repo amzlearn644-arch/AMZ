@@ -75,6 +75,22 @@ object AMZLanguageState {
     val isEnglish: Boolean get() = language == "en"
 }
 
+object MessengerChatStyleState {
+    var accentIndex by mutableIntStateOf(0)
+    var wallpaperIndex by mutableIntStateOf(0)
+    var messageFontSize by mutableFloatStateOf(14f)
+    val accentPalette = listOf(
+        Color(0xFF2B5278), Color(0xFF229ED9), Color(0xFF16A085),
+        Color(0xFF8E63CE), Color(0xFFE05C91), Color(0xFFE28B36), Color(0xFF4D83C5)
+    )
+    val wallpaperPalette = listOf(
+        Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF142A3A),
+        Color(0xFF102B2A), Color(0xFF241D32), Color(0xFF31232A), Color(0xFFF0F3F6)
+    )
+    fun accentColor(): Color = accentPalette[accentIndex.coerceIn(0, accentPalette.lastIndex)]
+    fun wallpaperColor(): Color = wallpaperPalette[wallpaperIndex.coerceIn(0, wallpaperPalette.lastIndex)]
+}
+
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,10 +124,21 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var language by remember(preferences) {
         mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
+    LaunchedEffect(preferences) {
+        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0).coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
+        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0).coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
+        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f).coerceIn(12f, 22f)
+    }
+    val accentIndex = MessengerChatStyleState.accentIndex
+    val wallpaperIndex = MessengerChatStyleState.wallpaperIndex
+    val messageFontSize = MessengerChatStyleState.messageFontSize
     SideEffect {
         preferences.edit()
             .putBoolean("dark_theme", dark)
             .putString("app_language", language)
+            .putInt("chat_accent_index", accentIndex)
+            .putInt("chat_wallpaper_index", wallpaperIndex)
+            .putFloat("chat_font_size", messageFontSize)
             .apply()
     }
     AMZLanguageState.language = language
@@ -140,9 +167,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         }
     }
     val colors = if (dark) darkColorScheme(
-        primary = Color(0xFF5288C1),
-        secondary = Color(0xFF2B5278),
-        tertiary = Color(0xFF5288C1),
+        primary = MessengerChatStyleState.accentColor(),
+        secondary = MessengerChatStyleState.accentColor().copy(alpha = .80f),
+        tertiary = MessengerChatStyleState.accentColor(),
         background = Color(0xFF0E1621),
         surface = Color(0xFF17212B),
         surfaceVariant = Color(0xFF1D2A38),
@@ -151,9 +178,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Color(0xFFB2C0CD),
         outline = Color(0xFF334352)
     ) else lightColorScheme(
-        primary = Color(0xFF2B5278),
-        secondary = Color(0xFF5288C1),
-        tertiary = Color(0xFF2B5278),
+        primary = MessengerChatStyleState.accentColor(),
+        secondary = MessengerChatStyleState.accentColor().copy(alpha = .80f),
+        tertiary = MessengerChatStyleState.accentColor(),
         background = Color(0xFFF2F5F8),
         surface = Color.White,
         surfaceVariant = Color(0xFFE6EDF3),
