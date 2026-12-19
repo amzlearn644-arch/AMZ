@@ -81,6 +81,7 @@ fun MessengerHome(
     onThemeToggle: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val showStatus: (String) -> Unit = { message ->
         scope.launch { snackbarHostState.showSnackbar(localizeUiText(message)) }
@@ -765,7 +766,7 @@ fun MessengerHome(
                     onClick = {
                         deletingAccount = true
                         scope.launch {
-                            runCatching { auth.deleteAccount() }
+                            runCatching { auth.deleteAccount(context) }
                                 .onSuccess {
                                     showDeleteAccountConfirm = false
                                     deleteAccountPhrase = ""
