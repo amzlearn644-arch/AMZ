@@ -1017,124 +1017,12 @@ fun MessengerChatScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { replyTo = target; quickReactionMessage = null }) { Text("پاسخ") } },
-            dismissButton = { TextButton(onClick = { quickReactionMessage = null }) { Text("بستن") } }
-        )
-    }
-
-    if (showDeleteSelectedConfirm) {
-        val selected = messages.filter { it.id in selectedMessageIds }
-        val canDeleteEveryone = selected.isNotEmpty() && selected.all { it.senderId == userId }
-        AlertDialog(
-            onDismissRequest = { showDeleteSelectedConfirm = false },
-            title = { Text("حذف پیام‌های انتخاب‌شده") },
-            text = { Text("برای حذف پیام‌ها مشخص کن فقط از گفتگوی خودت پاک شوند یا برای همه حذف شوند.") },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showDeleteSelectedConfirm = false
-                        scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForMe(message.id) }.onFailure { failed = true } }
-                            selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف بعضی پیام‌ها ناموفق بود." else "پیام‌ها برای شما حذف شدند.")
-                        }
-                    }) { Text("فقط من") }
-                    if (canDeleteEveryone) TextButton(onClick = {
-                        showDeleteSelectedConfirm = false
-                        scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForEveryone(message.id) }.onFailure { failed = true } }
-                            selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف برای همه ناموفق بود." else "پیام‌ها برای همه حذف شدند.")
-                        }
-                    }) { Text("برای همه") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { replyTo = target; quickReactionMessage = null }) { Text("پاسخ") }
+                    TextButton(onClick = { selectedMessage = target; quickReactionMessage = null }) { Text("بیشتر") }
                 }
             },
-            dismissButton = { TextButton(onClick = { showDeleteSelectedConfirm = false }) { Text("انصراف") } }
-        )
-    }
-
-    if (showHistoryDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showHistoryDeleteConfirm = false },
-            title = { Text("پاک‌کردن تاریخچه") },
-            text = { Text("تاریخچهٔ این گفتگو از کدام طرف پاک شود؟") },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showHistoryDeleteConfirm = false
-                        scope.launch {
-                            runCatching { repository.clearConversationHistoryForMe(item.conversation.id) }
-                                .onSuccess { refresh(); reportChatMessage("تاریخچه فقط برای شما پاک شد.") }
-                                .onFailure { reportChatMessage(it.message ?: "پاک‌کردن تاریخچه ناموفق بود.") }
-                        }
-                    }) { Text("فقط من") }
-                    if (item.conversation.conversationType == "direct") TextButton(onClick = {
-                        showHistoryDeleteConfirm = false
-                        scope.launch {
-                            runCatching { repository.clearDirectHistoryForEveryone(item.conversation.id) }
-                                .onSuccess { refresh(); reportChatMessage("تاریخچه برای هر دو طرف پاک شد.") }
-                                .onFailure { reportChatMessage(it.message ?: "پاک‌کردن تاریخچه ناموفق بود.") }
-                        }
-                    }) { Text("هر دو طرف") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { showHistoryDeleteConfirm = false }) { Text("انصراف") } }
-        )
-    }
-
-    if (showChatDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showChatDeleteConfirm = false },
-            title = { Text("حذف گفتگوی خصوصی") },
-            text = { Text("با حذف از سمت خودت، گفتگو از فهرست تو برداشته می‌شود. می‌توانی پیش از آن تاریخچه را برای هر دو طرف هم پاک کنی.") },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showChatDeleteConfirm = false
-                        scope.launch {
-                            runCatching { repository.deleteDirectChatForMe(item.conversation.id) }
-                                .onSuccess { onChanged(); onBack() }
-                                .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
-                        }
-                    }) { Text("حذف برای من") }
-                    TextButton(onClick = {
-                        showChatDeleteConfirm = false
-                        scope.launch {
-                            runCatching {
-                                repository.deleteDirectChatForEveryone(item.conversation.id)
-                            }.onSuccess { onChanged(); onBack() }
-                                .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
-                        }
-                    }) { Text("پاک‌کردن برای هر دو") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { showChatDeleteConfirm = false }) { Text("انصراف") } }
-        )
-    }
-
-    quickReactionMessage?.let { target ->
-        AlertDialog(
-            onDismissRequest = { quickReactionMessage = null },
-            title = { Text("واکنش سریع") },
-            text = {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("👍", "❤️", "😂", "🔥", "👏", "😮").forEach { emoji ->
-                        TextButton(onClick = {
-                            quickReactionMessage = null
-                            scope.launch {
-                                runCatching { repository.toggleReaction(target.id, userId, emoji) }
-                                    .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
-                                reactions = reactions + (target.id to runCatching { repository.getReactions(target.id, userId) }.getOrDefault(emptyList()))
-                            }
-                        }) { Text(emoji, fontSize = 21.sp) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { replyTo = target; quickReactionMessage = null }) { Text("پاسخ") } },
             dismissButton = { TextButton(onClick = { quickReactionMessage = null }) { Text("بستن") } }
         )
     }
