@@ -986,10 +986,11 @@ class ChatRepository {
         }.decodeList()
 
     suspend fun deleteMessageForEveryone(messageId: String) {
-        db["messages"].update({
-            set("body", "این پیام حذف شد")
-            set("deleted_at", Instant.now().toString())
-        }) { filter { eq("id", messageId) } }
+        val deleted = client.postgrest.rpc(
+            "delete_message_for_everyone",
+            buildJsonObject { put("p_message_id", messageId) }
+        ).decodeAs<Boolean>()
+        check(deleted) { "پیام پیدا نشد یا اجازهٔ حذف برای همه را نداری." }
     }
 
     suspend fun deleteMessageForMe(messageId: String) {
