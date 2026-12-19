@@ -2304,7 +2304,7 @@ private fun MessengerMessageBubble(
     )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
     val statusTextColor =
-        if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
+        if (messageStatus == MessageDeliveryStatus.READ) MaterialTheme.colorScheme.primary else timeColor
     val bubbleShape = if (mine) {
         RoundedCornerShape(
             topStart = if (groupFirst) 17.dp else 6.dp,
