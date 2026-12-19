@@ -2459,7 +2459,7 @@ private fun MessengerMessageBubble(
                     "sticker" -> Text(
                         message.body,
                         fontSize = if (emojiOnly) 40.sp else 46.sp,
-                        lineHeight = if (emojiOnly) 54.sp else 54.sp
+                        lineHeight = 54.sp
                     )
                     "poll" -> {
                         if (pollState == null) {
@@ -2988,14 +2988,15 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
             Text("😀 آدمک‌ها و شکلک‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
             LazyVerticalGrid(
-                columns = GridCells.Fixed(8),
+                columns = GridCells.Adaptive(minSize = 38.dp),
                 modifier = Modifier.fillMaxWidth().height(184.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(emojiCategories[selectedEmojiCategory].second) { emoji ->
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                            .clickable { chooseEmoji(emoji) },
                         contentAlignment = Alignment.Center
                     ) { Text(emoji, fontSize = 23.sp) }
                 }
