@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <application
@@ -15,13 +16,14 @@
         android:label="Rozhinagram"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <service
-            android:name=".AmzPushMessagingService"
+        <receiver
+            android:name=".PushReceiver"
+            android:enabled="true"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                <action android:name="pushy.me" />
             </intent-filter>
-        </service>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"
