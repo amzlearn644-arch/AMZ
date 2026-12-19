@@ -955,6 +955,7 @@ fun MessengerChatScreen(
                                 )
                             }.onSuccess {
                                 messageText = ""
+                                messageSelection = TextRange(0)
                                 replyTo = null
                                 draftPreferences.edit().remove(draftKey).apply()
                                 showScheduleDialog = false
@@ -974,6 +975,7 @@ fun MessengerChatScreen(
                             runCatching { repository.scheduleWhenOnline(item.conversation.id, body, replyTo?.id, messageTtlSeconds.takeIf { it > 0L }) }
                                 .onSuccess {
                                     messageText = ""
+                                    messageSelection = TextRange(0)
                                     replyTo = null
                                     draftPreferences.edit().remove(draftKey).apply()
                                     showScheduleDialog = false
