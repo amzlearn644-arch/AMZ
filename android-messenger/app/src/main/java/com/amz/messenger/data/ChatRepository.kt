@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
@@ -225,6 +226,13 @@ class ChatRepository {
 
     private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
         profiles.map { resolveAvatar(it) }
+
+    suspend fun setActiveChat(conversationId: String?, deviceId: String) {
+        client.postgrest.rpc("set_my_active_chat", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_conversation_id", conversationId?.let(::JsonPrimitive) ?: JsonNull)
+        })
+    }
 
     suspend fun setTypingStatus(conversationId: String, userId: String, displayName: String, typing: Boolean) {
         db["chat_typing_status"].upsert(buildJsonObject {
