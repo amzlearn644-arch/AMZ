@@ -2506,8 +2506,14 @@ private fun MessengerSearchDialog(
                         }
                     }
                 }
-                if (query.trim().length < 2) {
-                    Text("برای جستجو دست‌کم ۳ نویسه وارد کن.", Modifier.padding(top = 8.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val minimumSearchLength = if (selectedTab == 0) 3 else 2
+                if (query.trim().length < minimumSearchLength) {
+                    val hint = if (selectedTab == 0) {
+                        "برای جستجوی مخاطب، ۳ نویسه وارد کن."
+                    } else {
+                        "برای جستجو دست‌کم دو نویسه وارد کن."
+                    }
+                    Text(hint, Modifier.padding(top = 8.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
