@@ -2407,7 +2407,7 @@ private fun MessengerMessageBubble(
                                         }
                                     }
                                 },
-                                fontSize = 14.sp
+                                fontSize = MessengerChatStyleState.messageFontSize.sp
                             )
                         } else {
                             Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
