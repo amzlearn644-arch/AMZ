@@ -893,7 +893,11 @@ fun MessengerChatScreen(
     if (showConversationSettings) {
         ConversationSettingsDialog(
             item = item,
+            repository = repository,
+            userId = userId,
             canEdit = item.myRole == "owner" || item.myRole == "admin",
+            onChanged = onChanged,
+            onError = reportChatMessage,
             onDismiss = { showConversationSettings = false },
             onSave = { title, description, slowMode, requiresApproval ->
                 scope.launch {
@@ -983,7 +987,10 @@ fun MessengerChatScreen(
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                .clickable(enabled = directPeerId != null) { showPeerProfile = true },
+                                .clickable {
+                                    if (directPeerId != null) showPeerProfile = true
+                                    else showConversationSettings = true
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MessengerAvatar(if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null, item.title, 42)
@@ -1049,7 +1056,6 @@ fun MessengerChatScreen(
                         }) { Icon(Icons.Filled.DeleteOutline, "حذف برای من", tint = MaterialTheme.colorScheme.error) }
                         IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
                     } else {
-                    IconButton(onClick = { showPinned = true }) { Icon(Icons.Filled.PushPin, "پیام‌های سنجاق‌شده") }
                     if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
                     IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو") }
                     var menu by remember { mutableStateOf(false) }
@@ -2141,6 +2147,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>>(emptyList()) }
     var permissionTarget by remember { mutableStateOf<Pair<Profile, MemberRow>?>(null) }
+    var ownerCandidate by remember { mutableStateOf<Profile?>(null) }
     LaunchedEffect(item.conversation.id) { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2170,6 +2177,10 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                                                 .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                         }
                                     })
+                                    if (item.myRole == "owner") DropdownMenuItem(
+                                        text = { Text("واگذاری مالکیت") },
+                                        onClick = { menu = false; ownerCandidate = person }
+                                    )
                                     if (item.myRole == "owner" && member.role == "admin") DropdownMenuItem(
                                         text = { Text("دسترسی‌های مدیر") },
                                         onClick = { menu = false; permissionTarget = person to member }
@@ -2196,6 +2207,24 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
     )
+    ownerCandidate?.let { person ->
+        AlertDialog(
+            onDismissRequest = { ownerCandidate = null },
+            title = { Text("واگذاری مالکیت گفتگو") },
+            text = { Text("مالکیت گفتگو به ${person.displayName} منتقل می‌شود. شما مدیر باقی می‌مانید.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    ownerCandidate = null
+                    scope.launch {
+                        runCatching { repo.transferConversationOwnership(item.conversation.id, person.id) }
+                            .onSuccess { onChanged(); onDismiss() }
+                            .onFailure { onError(it.message ?: "واگذاری مالکیت ناموفق بود.") }
+                    }
+                }) { Text("تأیید و انتقال") }
+            },
+            dismissButton = { TextButton(onClick = { ownerCandidate = null }) { Text("انصراف") } }
+        )
+    }
     permissionTarget?.let { (person, member) ->
         AdminPermissionsDialog(
             conversationId = item.conversation.id,
@@ -2518,10 +2547,24 @@ private fun CreatePollDialog(
 @Composable
 private fun ConversationSettingsDialog(
     item: ConversationItem,
+    repository: ChatRepository,
+    userId: String,
     canEdit: Boolean,
+    onChanged: () -> Unit,
+    onError: (String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, Int, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var avatarUrl by remember(item.conversation.id) { mutableStateOf(item.avatarUrl) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { repository.updateConversationAvatar(item.conversation.id, userId, uri, context) }
+                .onSuccess { avatarUrl = it; onChanged() }
+                .onFailure { onError(it.message ?: "آپلود عکس گروه ناموفق بود.") }
+        }
+    }
     var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
@@ -2538,6 +2581,24 @@ private fun ConversationSettingsDialog(
                     .heightIn(max = 430.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    MessengerAvatar(avatarUrl, title, 64)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (item.conversation.conversationType == "channel") "عکس کانال" else "عکس گروه", fontWeight = FontWeight.SemiBold)
+                        if (canEdit) TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("تغییر عکس") }
+                    }
+                    if (canEdit && item.conversation.avatarPath != null) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                runCatching { repository.deleteConversationAvatar(item.conversation.id) }
+                                    .onSuccess { avatarUrl = null; onChanged() }
+                                    .onFailure { onError(it.message ?: "حذف عکس گفتگو ناموفق بود.") }
+                            }
+                        }) { Icon(Icons.Filled.DeleteOutline, "حذف عکس گفتگو", tint = MaterialTheme.colorScheme.error) }
+                    }
+                }
+                Spacer(Modifier.height(9.dp))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(60) },
