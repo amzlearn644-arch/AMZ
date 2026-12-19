@@ -43,7 +43,7 @@ fun MessengerFullScreenPage(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Column(
-                    Modifier.weight(1f).imePadding().imeNestedScroll().verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
                         .padding(18.dp),
                     content = content
                 )
