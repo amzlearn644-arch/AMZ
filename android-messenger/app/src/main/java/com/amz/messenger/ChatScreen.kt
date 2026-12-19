@@ -240,7 +240,8 @@ fun MessengerChatScreen(
     }
     val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
     val pendingAttachmentTransfers = conversationTransfers.filter { transfer ->
-        transfer.topicId == activeTopicId &&
+        transfer.userId == userId &&
+            transfer.topicId == activeTopicId &&
             transfer.id !in persistedMessageIdsForTransfers &&
             (transfer.status in setOf("queued", "uploading", "retrying", "paused", "failed") ||
                 (transfer.status == "completed" && System.currentTimeMillis() - transfer.createdAt < 180_000L))
@@ -2586,6 +2587,7 @@ private fun MessengerMessageBubble(
                                     CircularProgressIndicator(
                                         progress = { attachmentTransfer.progress / 100f },
                                         modifier = Modifier.size(40.dp),
+                                        trackColor = MaterialTheme.colorScheme.outlineVariant,
                                         strokeWidth = 3.dp
                                     )
                                     Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -2668,6 +2670,7 @@ private fun MessengerMessageBubble(
                                 CircularProgressIndicator(
                                     progress = { attachmentTransfer.progress / 100f },
                                     modifier = Modifier.size(38.dp),
+                                    trackColor = MaterialTheme.colorScheme.outlineVariant,
                                     strokeWidth = 3.dp
                                 )
                                 Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
