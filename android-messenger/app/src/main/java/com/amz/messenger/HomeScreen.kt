@@ -1138,14 +1138,14 @@ private fun MessengerNewChat(
             { query = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("جستجوی نام کاربری (حداقل ۳ حرف)") },
+            label = { Text("جستجوی نام یا نام کاربری (حداقل ۲ نویسه)") },
             leadingIcon = { Icon(Icons.Filled.Search, null) }
         )
         Spacer(Modifier.height(8.dp))
         when {
-            query.trim().length < 2 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
+            query.trim().length < 2 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل دو نویسه وارد کن.")
             searching -> Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام کاربری را بررسی کن.")
+            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام یا نام کاربری را بررسی کن.")
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
                 items(people, key = { it.id }) { person ->
                     val checked = selected.any { it.id == person.id }
@@ -1953,7 +1953,7 @@ private fun MessengerSearchDialog(
 
     LaunchedEffect(query, selectedTab) {
         val clean = query.trim()
-        if (clean.length < if (selectedTab == 0) 3 else 2) {
+        if (clean.length < 2) {
             users = emptyList()
             messages = emptyList()
             channels = emptyList()
