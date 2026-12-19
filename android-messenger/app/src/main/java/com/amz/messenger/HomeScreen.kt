@@ -17,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -89,6 +91,9 @@ fun MessengerHome(
     var showCustomFolders by remember { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
+    var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteSelectedChats by remember { mutableStateOf(false) }
+    var bulkChatMenuExpanded by remember { mutableStateOf(false) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var newChatStartsInGroup by remember { mutableStateOf(false) }
@@ -288,6 +293,7 @@ fun MessengerHome(
                 onChanged = { reload() }
             )
         } else {
+    val selectedChats = conversations.filter { it.conversation.id in selectedConversationIds }
     val activeCustomFolder = customFolders.firstOrNull { it.id == selectedCustomFolderId }
     val visible = conversations.filter { item ->
         if (activeCustomFolder != null) {
@@ -391,7 +397,9 @@ fun MessengerHome(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(
+                        if (selectedConversationIds.isNotEmpty()) {
+                            Text("${selectedConversationIds.size} گفتگو انتخاب شد", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        } else Row(
                             modifier = Modifier.clickable { showProfile = true },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -407,17 +415,77 @@ fun MessengerHome(
                             }
                         }
                     },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "منو") } },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (selectedConversationIds.isNotEmpty()) selectedConversationIds = emptySet()
+                            else scope.launch { drawer.open() }
+                        }) {
+                            Icon(if (selectedConversationIds.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Menu,
+                                if (selectedConversationIds.isNotEmpty()) "لغو انتخاب" else "منو")
+                        }
+                    },
                     actions = {
-                        IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Filled.Search, "جستجو", tint = Color(0xFF9FB4C8))
+                        if (selectedConversationIds.isNotEmpty()) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val targets = selectedChats
+                                    var failed = 0
+                                    targets.forEach { row ->
+                                        runCatching { repository.setConversationPreference(row.conversation.id, userId, archived = true) }.onFailure { failed++ }
+                                    }
+                                    selectedConversationIds = emptySet()
+                                    reload()
+                                    snackbarHostState.showSnackbar(if (failed == 0) "گفتگوها بایگانی شدند." else "بایگانی بعضی گفتگوها انجام نشد.")
+                                }
+                            }) { Icon(Icons.Filled.Archive, "بایگانی انتخاب‌شده‌ها") }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val targets = selectedChats
+                                    val mute = !targets.all { it.muted }
+                                    var failed = 0
+                                    targets.forEach { row ->
+                                        runCatching { repository.setConversationPreference(row.conversation.id, userId, muted = mute) }.onFailure { failed++ }
+                                    }
+                                    selectedConversationIds = emptySet()
+                                    reload()
+                                    snackbarHostState.showSnackbar(if (failed == 0) (if (mute) "گفتگوها بی‌صدا شدند." else "صدای گفتگوها فعال شد.") else "تغییر اعلان بعضی گفتگوها انجام نشد.")
+                                }
+                            }) { Icon(Icons.Filled.NotificationsOff, "بی‌صداکردن انتخاب‌شده‌ها") }
+                            IconButton(onClick = { showDeleteSelectedChats = true }) {
+                                Icon(Icons.Filled.DeleteOutline, "حذف گفتگوهای انتخاب‌شده", tint = MaterialTheme.colorScheme.error)
+                            }
+                            Box {
+                                IconButton(onClick = { bulkChatMenuExpanded = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
+                                DropdownMenu(bulkChatMenuExpanded, { bulkChatMenuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("مسدودکردن مخاطبین انتخاب‌شده") },
+                                        leadingIcon = { Icon(Icons.Filled.Block, null) },
+                                        enabled = selectedChats.any { it.conversation.conversationType == "direct" && it.peerId != null },
+                                        onClick = {
+                                            bulkChatMenuExpanded = false
+                                            scope.launch {
+                                                val peers = selectedChats.filter { it.conversation.conversationType == "direct" }.mapNotNull { it.peerId }.distinct()
+                                                var failed = 0
+                                                peers.forEach { peer -> runCatching { repository.blockUser(userId, peer) }.onFailure { failed++ } }
+                                                selectedConversationIds = emptySet()
+                                                snackbarHostState.showSnackbar(if (failed == 0) "مخاطبین انتخاب‌شده مسدود شدند." else "مسدودسازی بعضی مخاطبین انجام نشد.")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            IconButton(onClick = { showSearch = true }) {
+                                Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                MessengerBottomBar(selected = tab, onSelect = { next ->
+                if (selectedConversationIds.isEmpty()) MessengerBottomBar(selected = tab, onSelect = { next ->
+                    selectedConversationIds = emptySet()
                     selected = null
                     tab = next
                     selectedCustomFolderId = null
@@ -494,7 +562,19 @@ fun MessengerHome(
                                 }
                             } else {
                                 items(visible, key = { it.conversation.id }) { row ->
-                                    MessengerConversationRow(row, userId) { selected = row }
+                                    MessengerConversationRow(
+                                        item = row,
+                                        userId = userId,
+                                        selected = row.conversation.id in selectedConversationIds,
+                                        onClick = {
+                                            if (selectedConversationIds.isNotEmpty()) {
+                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                            } else selected = row
+                                        },
+                                        onLongClick = {
+                                            selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -951,14 +1031,21 @@ private fun MessengerBottomBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessengerConversationRow(item: ConversationItem, userId: String, onClick: () -> Unit) {
+private fun MessengerConversationRow(
+    item: ConversationItem,
+    userId: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val canonicalLastStatus = item.lastMessage?.let { MessageStatusStore.status(it.id, item.lastMessageStatus) } ?: item.lastMessageStatus
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
         shadowElevation = 3.dp,
         tonalElevation = 2.dp
     ) {
@@ -966,7 +1053,11 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MessengerAvatar(item.avatarUrl, item.title, 52)
+        if (selected) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+            }
+        } else MessengerAvatar(item.avatarUrl, item.title, 52)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
