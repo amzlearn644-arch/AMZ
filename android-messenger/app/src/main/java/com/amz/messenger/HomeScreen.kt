@@ -824,6 +824,7 @@ fun MessengerHome(
     )
     if (showSearch) MessengerSearchDialog(
         repo = repository,
+        userId = userId,
         conversations = conversations,
         onDismiss = { showSearch = false },
         onUser = { person ->
@@ -2199,6 +2200,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
 @Composable
 private fun MessengerSearchDialog(
     repo: ChatRepository,
+    userId: String,
     conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onUser: (Profile) -> Unit,
@@ -2221,7 +2223,7 @@ private fun MessengerSearchDialog(
             delay(250)
             when (selectedTab) {
                 0 -> users = runCatching { repo.searchUsers(clean, 50) }.getOrDefault(emptyList())
-                1 -> messages = runCatching { repo.searchAllMessages(clean, 60) }.getOrDefault(emptyList())
+                1 -> messages = runCatching { repo.searchAllMessages(clean, userId, 60) }.getOrDefault(emptyList())
                 2 -> channels = runCatching { repo.searchPublicChannels(clean, 40) }.getOrDefault(emptyList())
             }
         }
