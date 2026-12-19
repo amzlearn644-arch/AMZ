@@ -302,8 +302,21 @@ fun MessengerChatScreen(
             messages = latest
             hasOlderMessages = latest.size >= 50
         } else {
-            val latestById = (messages + latest).associateBy { it.id }
-            val merged = latestById.values.sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+            // Reconcile messages outside the newest server page as well. A union-only
+            // merge resurrected deleted bubbles forever, even after the database RPC
+            // had successfully removed them.
+            val latestIds = latest.map { it.id }.toSet()
+            val missingFromLatest = messages.filterNot { it.id in latestIds }.map { it.id }
+            val confirmedOlder = if (missingFromLatest.isEmpty()) emptyMap() else {
+                runCatching { repository.getMessagesByIds(missingFromLatest, userId) }.getOrNull()
+            }
+            val retainedOlder = if (confirmedOlder == null) {
+                messages.filterNot { it.id in latestIds }
+            } else {
+                messages.filter { it.id in confirmedOlder }
+            }
+            val merged = (retainedOlder + latest).distinctBy { it.id }
+                .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
             if (messages != merged) messages = merged
         }
         // Keep the optimistic bubble visible until the persisted row is actually
@@ -406,21 +419,30 @@ fun MessengerChatScreen(
         }
     }
 
-    fun animateDeleteForEveryone(targets: List<ChatMessage>) {
+    fun animateDeleteMessages(targets: List<ChatMessage>, forEveryone: Boolean) {
         val ids = targets.map { it.id }.toSet()
         if (ids.isEmpty() || ids.any { it in powderingMessageIds }) return
         powderingMessageIds = powderingMessageIds + ids
         scope.launch {
-            delay(380)
+            // Let the same dissolve animation finish for both delete scopes.
+            delay(520)
             val failed = targets.mapNotNull { message ->
-                runCatching { repository.deleteMessageForEveryone(message.id) }
-                    .exceptionOrNull()?.let { message.id }
+                runCatching {
+                    if (forEveryone) repository.deleteMessageForEveryone(message.id)
+                    else repository.deleteMessageForMe(message.id)
+                }.exceptionOrNull()?.let { message.id }
             }
+            val deletedIds = ids - failed.toSet()
+            messages = messages.filterNot { it.id in deletedIds }
             powderingMessageIds = powderingMessageIds - ids
+            selectedMessageIds = selectedMessageIds - ids
             refresh()
             onChanged()
-            if (failed.isNotEmpty()) reportChatMessage("حذف ${failed.size} پیام برای همه انجام نشد؛ پیام‌ها دوباره نمایش داده شدند.")
-            else reportChatMessage(if (targets.size == 1) "پیام برای همه حذف شد." else "پیام‌ها برای همه حذف شدند.")
+            if (failed.isNotEmpty()) {
+                reportChatMessage("حذف ${failed.size} پیام انجام نشد؛ پیام‌های ناموفق باقی ماندند.")
+            } else {
+                reportChatMessage(if (forEveryone) "پیام برای همه حذف شد." else "پیام برای شما حذف شد.")
+            }
         }
     }
 
@@ -783,15 +805,11 @@ fun MessengerChatScreen(
                 selectedMessage = null
             },
             onDeleteMe = {
-                scope.launch {
-                    runCatching { repository.deleteMessageForMe(it.id) }
-                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
-                    refresh()
-                }
+                animateDeleteMessages(listOf(it), forEveryone = false)
                 selectedMessage = null
             },
             onDeleteAll = {
-                animateDeleteForEveryone(listOf(it))
+                animateDeleteMessages(listOf(it), forEveryone = true)
                 selectedMessage = null
             },
             onPin = {
@@ -1080,18 +1098,13 @@ fun MessengerChatScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         showDeleteSelectedConfirm = false
-                        scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForMe(message.id) }.onFailure { failed = true } }
-                            selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف بعضی پیام‌ها ناموفق بود." else "پیام‌ها برای شما حذف شدند.")
-                        }
+                        animateDeleteMessages(selected, forEveryone = false)
+                        selectedMessageIds = emptySet()
                     }) { Text("فقط من") }
                     if (canDeleteEveryone) TextButton(onClick = {
                         showDeleteSelectedConfirm = false
                         scope.launch {
-                            animateDeleteForEveryone(selected)
+                            animateDeleteMessages(selected, forEveryone = true)
                             selectedMessageIds = emptySet()
                         }
                     }) { Text("برای همه") }
@@ -1131,29 +1144,57 @@ fun MessengerChatScreen(
     }
 
     if (showChatDeleteConfirm) {
+        val isDirect = item.conversation.conversationType == "direct"
+        val isOwner = item.myRole == "owner"
+        val kind = if (item.conversation.conversationType == "channel") "کانال" else "گروه"
         AlertDialog(
             onDismissRequest = { showChatDeleteConfirm = false },
-            title = { Text("حذف گفتگوی خصوصی") },
-            text = { Text("با حذف از سمت خودت، گفتگو از فهرست تو برداشته می‌شود. می‌توانی پیش از آن تاریخچه را برای هر دو طرف هم پاک کنی.") },
+            title = { Text(if (isDirect) "حذف گفتگوی خصوصی" else "حذف $kind") },
+            text = {
+                Text(
+                    when {
+                        isDirect -> "گفتگو فقط از حساب تو حذف شود یا برای هر دو طرف پاک شود؟"
+                        isOwner -> "این $kind به‌طور کامل برای همهٔ اعضا حذف می‌شود. این عملیات قابل بازگشت نیست."
+                        else -> "با تأیید، از این $kind خارج می‌شوی و گفتگو از فهرست تو حذف می‌شود."
+                    }
+                )
+            },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showChatDeleteConfirm = false
-                        scope.launch {
-                            runCatching { repository.deleteDirectChatForMe(item.conversation.id) }
-                                .onSuccess { onChanged(); onBack() }
-                                .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
-                        }
-                    }) { Text("حذف برای من") }
+                if (isDirect) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            showChatDeleteConfirm = false
+                            scope.launch {
+                                runCatching { repository.deleteDirectChatForMe(item.conversation.id) }
+                                    .onSuccess { onChanged(); onBack() }
+                                    .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
+                            }
+                        }) { Text("حذف برای من") }
+                        TextButton(onClick = {
+                            showChatDeleteConfirm = false
+                            scope.launch {
+                                runCatching { repository.deleteDirectChatForEveryone(item.conversation.id) }
+                                    .onSuccess { onChanged(); onBack() }
+                                    .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
+                            }
+                        }) { Text("حذف برای هر دو", color = MaterialTheme.colorScheme.error) }
+                    }
+                } else {
                     TextButton(onClick = {
                         showChatDeleteConfirm = false
                         scope.launch {
                             runCatching {
-                                repository.deleteDirectChatForEveryone(item.conversation.id)
+                                if (isOwner) repository.deleteGroupChannelForEveryone(item.conversation.id)
+                                else repository.leaveConversation(item.conversation.id, userId)
                             }.onSuccess { onChanged(); onBack() }
                                 .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
                         }
-                    }) { Text("پاک‌کردن برای هر دو") }
+                    }) {
+                        Text(
+                            if (isOwner) "حذف کامل برای همه" else "ترک و حذف از فهرست",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = { TextButton(onClick = { showChatDeleteConfirm = false }) { Text("انصراف") } }
@@ -1312,9 +1353,9 @@ fun MessengerChatScreen(
                                 leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = { menu = false; showHistoryDeleteConfirm = true }
                             )
-                            if (item.conversation.conversationType == "direct") DropdownMenuItem(
-                                text = { Text("حذف گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.primary) },
+                            DropdownMenuItem(
+                                text = { Text("حذف گفتگو", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; showChatDeleteConfirm = true }
                             )
                             DropdownMenuItem(
@@ -1353,18 +1394,7 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("ترک گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.ExitToApp, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.leaveConversation(item.conversation.id, userId) }
-                                            .onFailure { reportChatMessage(it.message ?: "ترک گفتگو ناموفق بود.") }
-                                        onBack()
-                                    }
-                                }
-                            )
+
                         }
                     }
                     }
@@ -2100,7 +2130,7 @@ private fun MessengerMessageBubble(
     val swipeScope = rememberCoroutineScope()
     val powderProgress by animateFloatAsState(
         targetValue = if (powdering) 1f else 0f,
-        animationSpec = tween(durationMillis = 380),
+        animationSpec = tween(durationMillis = 520),
         label = "message-powder"
     )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2158,14 +2188,18 @@ private fun MessengerMessageBubble(
                 .drawWithContent {
                     drawContent()
                     if (powderProgress > 0f) {
-                        val count = 22
+                        val count = 38
                         for (particle in 0 until count) {
-                            val angle = particle * (6.2831853f / count)
-                            val distance = powderProgress * (18f + (particle % 4) * 8f).dp.toPx()
+                            val angle = particle * (6.2831853f / count) + (particle % 5) * .13f
+                            val spread = (22f + (particle % 7) * 8f).dp.toPx()
+                            val distance = powderProgress * spread
+                            val driftX = cos(angle) * distance * (1f + (particle % 3) * .18f)
+                            val driftY = sin(angle) * distance * (1f + (particle % 4) * .16f)
+                            val radius = (0.7f + (particle % 4) * .42f).dp.toPx()
                             drawCircle(
-                                color = Color(0xFFB8C9D8).copy(alpha = (1f - powderProgress) * .9f),
-                                radius = (1.2f + (particle % 3) * .55f).dp.toPx(),
-                                center = Offset(size.width / 2f + cos(angle) * distance, size.height / 2f + sin(angle) * distance)
+                                color = Color(0xFFCFD8E0).copy(alpha = (1f - powderProgress) * .95f),
+                                radius = radius,
+                                center = Offset(size.width / 2f + driftX, size.height / 2f + driftY)
                             )
                         }
                     }
