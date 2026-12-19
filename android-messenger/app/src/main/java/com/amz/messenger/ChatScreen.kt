@@ -1796,6 +1796,7 @@ fun MessengerChatScreen(
                         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
                     }
                 }
+                }
             }
         },
     ) { padding ->
