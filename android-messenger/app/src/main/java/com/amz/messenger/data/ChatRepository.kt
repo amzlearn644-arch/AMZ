@@ -466,12 +466,22 @@ class ChatRepository {
         }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
     }
 
-    suspend fun getMessagesByIds(messageIds: List<String>): Map<String, ChatMessage> {
+    suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
         if (messageIds.isEmpty()) return emptyMap()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
-            filter { isIn("id", messageIds) }
-            limit(200)
-        }.decodeList<ChatMessage>().associateBy { it.id }
+        val rows = messageIds.distinct().chunked(200).flatMap { batch ->
+            db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+                filter { isIn("id", batch) }
+                limit(batch.size.toLong())
+            }.decodeList<ChatMessage>()
+        }
+        val visibleRows = if (userId.isNullOrBlank() || rows.isEmpty()) rows else {
+            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id")) {
+                filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+                limit(rows.size.toLong())
+            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+            rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
+        }
+        return visibleRows.associateBy { it.id }
     }
 
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
@@ -564,6 +574,31 @@ class ChatRepository {
     suspend fun deleteDirectChatForEveryone(conversationId: String) {
         try {
             client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillExists = runCatching {
+                db["conversations"].select(columns = Columns.raw("id")) {
+                    filter { eq("id", conversationId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (stillExists != false) throw failure
+        }
+    }
+
+    suspend fun deleteGroupChannelForEveryone(conversationId: String) {
+        try {
+            val deleted = client.postgrest.rpc(
+                "delete_group_channel_for_everyone",
+                buildJsonObject { put("p_conversation_id", conversationId) }
+            ).decodeAs<Boolean>()
+            if (deleted) return
+            val stillExists = db["conversations"].select(columns = Columns.raw("id")) {
+                filter { eq("id", conversationId) }
+                limit(1)
+            }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            check(!stillExists) { "گروه یا کانال پیدا نشد یا اجازهٔ حذف آن را نداری." }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
