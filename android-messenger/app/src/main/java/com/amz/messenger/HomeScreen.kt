@@ -803,7 +803,10 @@ fun MessengerHome(
         }
     )
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
-    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError) { person ->
+        showContactsSync = false
+        openDirectContact(person)
+    }
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
     if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
@@ -857,7 +860,12 @@ fun MessengerHome(
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(messengerAccent, Color(messengerAccent.red * 0.62f, messengerAccent.green * 0.62f, messengerAccent.blue * 0.62f, 1f))))
+            .background(Brush.horizontalGradient(listOf(
+                messengerAccent.copy(alpha = 0.88f),
+                messengerAccent.copy(alpha = 0.62f),
+                messengerAccent.copy(alpha = 0.30f),
+                MaterialTheme.colorScheme.surface
+            )))
             .clickable(onClick = onClick)
             .padding(19.dp)
     ) {
@@ -1364,6 +1372,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedNoteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    val selectedCount = selectedNoteIds.size + selectedMessageIds.size
+    fun toggleNote(id: String) { selectedNoteIds = if (id in selectedNoteIds) selectedNoteIds - id else selectedNoteIds + id }
+    fun toggleMessage(id: String) { selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id }
+    fun exitSelection() { selectionMode = false; selectedNoteIds = emptySet(); selectedMessageIds = emptySet() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
 
     suspend fun refreshSaved() {
@@ -1383,7 +1399,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (selectionMode) "$selectedCount مورد انتخاب شده" else "فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (selectionMode) {
+                TextButton(onClick = { confirmDelete = "selected" }, enabled = selectedCount > 0) { Text("حذف") }
+                TextButton(onClick = { exitSelection() }) { Text("لغو") }
+            } else {
+                TextButton(onClick = { selectionMode = true }) { Text("انتخاب") }
+                IconButton(onClick = { confirmDelete = "all" }) { Icon(Icons.Filled.DeleteSweep, "پاک‌کردن تاریخچه", tint = MaterialTheme.colorScheme.error) }
             }
             IconButton(onClick = {
                 scope.launch {
@@ -1414,10 +1437,17 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             }
             items(notes, key = { "note-${it.id}" }) { note ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))
+                    modifier = Modifier.fillMaxWidth().combinedClickable(
+                        onClick = { if (selectionMode) toggleNote(note.id) },
+                        onLongClick = { selectionMode = true; toggleNote(note.id) }
+                    ),
+                    colors = CardDefaults.cardColors(containerColor = if (note.id in selectedNoteIds) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        if (selectionMode) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = note.id in selectedNoteIds, onCheckedChange = { toggleNote(note.id) })
+                            Text("انتخاب یادداشت", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
                         if (note.body.isNotBlank()) Text(note.body)
                         if (!note.signedUrl.isNullOrBlank()) {
                             Spacer(Modifier.height(7.dp))
@@ -1443,16 +1473,20 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             }
             items(messages, key = { "saved-${it.id}" }) { msg ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 5.dp),
+                    Modifier.fillMaxWidth().combinedClickable(
+                        onClick = { if (selectionMode) toggleMessage(msg.id) else onOpen(msg) },
+                        onLongClick = { selectionMode = true; toggleMessage(msg.id) }
+                    ).background(if (msg.id in selectedMessageIds) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(10.dp)).padding(vertical = 5.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
+                    if (selectionMode) Checkbox(checked = msg.id in selectedMessageIds, onCheckedChange = { toggleMessage(msg.id) })
+                    else Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(msg.body.ifBlank { messengerPreview(msg) }, maxLines = 2)
                         Text("پیام ذخیره‌شده از گفتگو • ${messengerTime(msg.createdAt)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!selectionMode) Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
             }
@@ -1504,6 +1538,38 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 else Icon(Icons.Filled.Send, "ذخیره", tint = messengerAccent)
             }
         }
+    }
+    if (confirmDelete != null) {
+        val action = confirmDelete
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(if (action == "all") "پاک‌کردن تاریخچه؟" else "حذف موارد انتخاب‌شده؟") },
+            text = { Text(if (action == "all") "تمام یادداشت‌ها، فایل‌ها و پیام‌های ذخیره‌شده از فضای شخصی تو حذف می‌شوند. این کار قابل بازگشت نیست." else "$selectedCount مورد انتخاب‌شده از پیام‌های ذخیره‌شده حذف می‌شود.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    confirmDelete = null
+                    busy = true
+                    scope.launch {
+                        runCatching {
+                            if (action == "all") {
+                                repository.deleteAllSavedNotes(userId)
+                                repository.deleteAllSavedMessages(userId)
+                            } else {
+                                selectedNoteIds.forEach { repository.deleteSavedNote(userId, it) }
+                                selectedMessageIds.forEach { repository.deleteSavedMessage(userId, it) }
+                            }
+                            refreshSaved()
+                        }.onSuccess {
+                            exitSelection()
+                            info = if (action == "all") "تاریخچهٔ پیام‌های ذخیره‌شده پاک شد." else "موارد انتخاب‌شده حذف شدند."
+                            error = null
+                        }.onFailure { error = it.message ?: "حذف موارد انتخاب‌شده ناموفق بود." }
+                        busy = false
+                    }
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("انصراف") } }
+        )
     }
 }
 

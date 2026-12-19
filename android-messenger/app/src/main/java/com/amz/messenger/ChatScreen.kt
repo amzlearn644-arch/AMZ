@@ -2458,7 +2458,11 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
-                    "sticker" -> Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
+                    "sticker" -> Text(
+                        message.body,
+                        fontSize = if (emojiOnly) 40.sp else 46.sp,
+                        lineHeight = if (emojiOnly) 54.sp else 54.sp
+                    )
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -2698,7 +2702,12 @@ private fun MessengerMessageBubble(
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            Text(message.body, fontSize = 40.sp)
+                            Text(
+                                message.body,
+                                fontSize = 40.sp,
+                                lineHeight = 54.sp,
+                                modifier = Modifier.padding(vertical = 3.dp)
+                            )
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {

@@ -1160,6 +1160,18 @@ class ChatRepository {
         return client.postgrest.rpc("get_my_saved_messages").decodeList<ChatMessage>()
     }
 
+    suspend fun deleteSavedMessage(userId: String, messageId: String) {
+        require(userId.isNotBlank() && messageId.isNotBlank()) { "شناسه پیام معتبر نیست." }
+        db["saved_messages"].delete {
+            filter { eq("user_id", userId); eq("message_id", messageId) }
+        }
+    }
+
+    suspend fun deleteAllSavedMessages(userId: String) {
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        db["saved_messages"].delete { filter { eq("user_id", userId) } }
+    }
+
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
         val existing = runCatching {
             db["message_reactions"].select(columns = Columns.raw("message_id,user_id,emoji,created_at")) {
@@ -1463,6 +1475,29 @@ class ChatRepository {
             }
             note.copy(signedUrl = signed)
         }
+    }
+
+    suspend fun deleteSavedNote(userId: String, noteId: String) {
+        require(userId.isNotBlank() && noteId.isNotBlank()) { "شناسه یادداشت معتبر نیست." }
+        val row = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
+            filter { eq("id", noteId); eq("user_id", userId) }
+            limit(1)
+        }.decodeList<SavedNote>().firstOrNull()
+        db["saved_notes"].delete { filter { eq("id", noteId); eq("user_id", userId) } }
+        row?.attachmentPath?.let { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
+        }
+    }
+
+    suspend fun deleteAllSavedNotes(userId: String) {
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        val rows = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
+            filter { eq("user_id", userId) }
+            limit(500)
+        }.decodeList<SavedNote>()
+        db["saved_notes"].delete { filter { eq("user_id", userId) } }
+        val paths = rows.mapNotNull { it.attachmentPath }
+        paths.forEach { path -> runCatching { client.storage.from("amz-saved-notes").delete(path) } }
     }
 
     suspend fun createSavedNote(context: Context, userId: String, body: String, uri: Uri? = null): SavedNote {
