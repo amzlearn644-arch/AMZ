@@ -590,7 +590,16 @@ private val faToEn = mapOf(
     "بازکردن تلگرام" to "Open Telegram",
     "کپی شناسه" to "Copy username",
     "Dark" to "Dark",
-    "Light" to "Light"
+    "Light" to "Light",
+    "می‌خواهی این گفتگوها فقط از حساب خودت حذف شوند یا برای هر دو طرف پاک شوند؟" to "Do you want to delete these chats only from your account or for both sides?",
+    "گفتگوهای خصوصی از فهرست تو حذف می‌شوند و از گروه‌ها و کانال‌ها خارج خواهی شد." to "Private chats will be removed from your list, and you will leave selected groups and channels.",
+    "دسترسی دستگاه لغو شد." to "Device access revoked.",
+    "دستگاه پیدا نشد یا قبلاً لغو شده است." to "Device not found or access was already revoked.",
+    "دستگاه‌های ثبت‌شده برای حساب تو. پس از لغو دسترسی، دستگاه دیگر حداکثر تا ۴۵ ثانیه یا در بررسی بعدی اتصال، از حساب خارج می‌شود." to "These devices are registered to your account. After revocation, the other device will be signed out within 45 seconds or at its next connection check.",
+    "فهرست پیام‌های ذخیره‌شده به‌روزرسانی شد." to "Saved messages list refreshed.",
+    "یادداشت ذخیره شد." to "Note saved.",
+    "یادداشت ذخیره شد، اما فهرست به‌روزرسانی نشد. برای تازه‌سازی از دکمهٔ بالای صفحه استفاده کن." to "Note saved, but the list could not be refreshed. Use the refresh button at the top.",
+    "برای دریافت پشتیبانی، لطفاً در تلگرام به شناسهٔ زیر پیام دهید:" to "For support, please message the Telegram username below:"
 )
 
 
