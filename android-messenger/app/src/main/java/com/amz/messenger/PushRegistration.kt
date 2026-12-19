@@ -2,6 +2,7 @@ package com.amz.messenger
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import com.amz.messenger.data.SupabaseProvider
 import io.github.jan.supabase.postgrest.postgrest
@@ -21,7 +22,14 @@ import java.util.UUID
  * ships in the Android application.
  */
 object PushRegistration {
-    suspend fun initialize(activity: Activity) {
+    suspend fun initialize(context: Context) {
+        val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+        if (activity == null) {
+            Log.w("AMZ-Push", "Pushy registration skipped because no Activity context is available.")
+            return
+        }
         try {
             // Pushy.register is synchronous and must not run on the main thread.
             // Passing the Activity lets the SDK request Android 13+ notification permission.
