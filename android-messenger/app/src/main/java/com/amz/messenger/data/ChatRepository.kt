@@ -1035,16 +1035,11 @@ class ChatRepository {
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
-        val saved = db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
-            filter { eq("user_id", userId) }
-            order("saved_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(100)
-        }.decodeList<SavedMessageRow>()
-        return saved.mapNotNull { row ->
-            runCatching {
-                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
-            }.getOrNull()
-        }
+        // The RPC scopes results to auth.uid() on the server and returns the
+        // saved message rows in one request instead of silently swallowing
+        // per-message RLS failures in a mapNotNull loop.
+        require(client.auth.currentUserOrNull()?.id == userId) { "برای دیدن پیام‌های ذخیره‌شده باید وارد همان حساب شوی." }
+        return client.postgrest.rpc("get_my_saved_messages").decodeList<ChatMessage>()
     }
 
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
