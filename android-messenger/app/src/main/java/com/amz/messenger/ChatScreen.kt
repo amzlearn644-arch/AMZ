@@ -1214,7 +1214,7 @@ fun MessengerChatScreen(
                             MessengerAvatar(headerAvatarUrl, item.title, 42)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                androidx.compose.material3.Text(
+                                Text(
                                     item.title,
                                     modifier = Modifier.fillMaxWidth(),
                                     fontWeight = FontWeight.Bold,
@@ -1872,7 +1872,7 @@ private fun MessageActionsDialog(
         title = { Text("مدیریت پیام") },
         text = {
             Column {
-                androidx.compose.material3.Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 HorizontalDivider(Modifier.padding(vertical = 5.dp))
                 MessageAction(Icons.AutoMirrored.Filled.Reply, "پاسخ", { onReply(message) })
                 MessageAction(Icons.Filled.CheckCircleOutline, "انتخاب برای عملیات گروهی", { onSelect(message) })
@@ -2240,7 +2240,7 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
-                    "sticker" -> androidx.compose.material3.Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
+                    "sticker" -> Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -2323,7 +2323,7 @@ private fun MessengerMessageBubble(
                             }
                         }
                         if (message.body != "تصویر" && message.body.isNotBlank()) {
-                            androidx.compose.material3.Text(message.body, Modifier.padding(top = 5.dp))
+                            Text(message.body, Modifier.padding(top = 5.dp))
                         }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
@@ -2338,7 +2338,7 @@ private fun MessengerMessageBubble(
                                     Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    androidx.compose.material3.Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
+                                    Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
                                     Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو") }
@@ -2370,7 +2370,7 @@ private fun MessengerMessageBubble(
                         Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
@@ -2379,7 +2379,7 @@ private fun MessengerMessageBubble(
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            androidx.compose.material3.Text(message.body, fontSize = 40.sp)
+                            Text(message.body, fontSize = 40.sp)
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {
@@ -2409,7 +2409,7 @@ private fun MessengerMessageBubble(
                                 fontSize = 14.sp
                             )
                         } else {
-                            androidx.compose.material3.Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
+                            Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                 }
@@ -2470,8 +2470,8 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                         MessengerAvatar(person.avatarUrl, person.displayName, 38)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(person.displayName, fontSize = 13.sp)
-                            androidx.compose.material3.Text(when (member.role) { "owner" -> localizeUiText("سازنده"); "admin" -> localizeUiText("مدیر"); else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(person.displayName, fontSize = 13.sp)
+                            Text(when (member.role) { "owner" -> localizeUiText("سازنده"); "admin" -> localizeUiText("مدیر"); else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
@@ -2565,7 +2565,7 @@ private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationI
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         MessengerAvatar(item.avatarUrl, item.title, 36)
                         Spacer(Modifier.width(8.dp))
-                        androidx.compose.material3.Text(item.title, fontSize = 13.sp)
+                        Text(item.title, fontSize = 13.sp)
                     }
                 }
             }
@@ -2723,9 +2723,9 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
                 MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
             }
             Spacer(Modifier.height(16.dp))
-            androidx.compose.material3.Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
                 IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = MaterialTheme.colorScheme.primary) }
             }
         }
@@ -2747,7 +2747,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
             HorizontalDivider(Modifier.padding(vertical = 14.dp))
             Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(6.dp))
-            androidx.compose.material3.Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         HorizontalDivider(Modifier.padding(vertical = 14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
