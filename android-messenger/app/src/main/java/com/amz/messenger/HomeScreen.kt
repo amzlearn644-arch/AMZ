@@ -857,7 +857,7 @@ fun MessengerHome(
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Color(0xFF234A68), Color(0xFF142638))))
+            .background(Brush.linearGradient(listOf(messengerAccent, Color(messengerAccent.red * 0.62f, messengerAccent.green * 0.62f, messengerAccent.blue * 0.62f, 1f))))
             .clickable(onClick = onClick)
             .padding(19.dp)
     ) {
@@ -1063,7 +1063,7 @@ private fun MessengerBottomBar(
                     modifier = Modifier.weight(1f).animateContentSize()
                         .clip(RoundedCornerShape(22.dp))
                         .clickable { onSelect(tab) },
-                    color = if (isSelected) Color(0xFF5288C1) else Color.Transparent,
+                    color = if (isSelected) messengerAccent else Color.Transparent,
                     shape = RoundedCornerShape(22.dp),
                     shadowElevation = if (isSelected) 5.dp else 0.dp,
                     tonalElevation = if (isSelected) 2.dp else 0.dp
