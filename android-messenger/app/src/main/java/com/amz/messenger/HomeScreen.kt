@@ -612,6 +612,68 @@ fun MessengerHome(
         }
     }
 
+    if (showDeleteSelectedChats) {
+        val targets = selectedChats
+        val canDeleteForEveryone = targets.isNotEmpty() && targets.all {
+            it.conversation.conversationType == "direct"
+        }
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedChats = false },
+            title = { Text("حذف گفتگوهای انتخاب‌شده") },
+            text = {
+                Text(
+                    if (canDeleteForEveryone) {
+                        "می‌خواهی این گفتگوها فقط از حساب خودت حذف شوند یا برای هر دو طرف پاک شوند؟"
+                    } else {
+                        "گفتگوهای خصوصی از فهرست تو حذف می‌شوند و از گروه‌ها و کانال‌ها خارج خواهی شد."
+                    }
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    TextButton(onClick = {
+                        showDeleteSelectedChats = false
+                        scope.launch {
+                            var failed = 0
+                            targets.forEach { row ->
+                                runCatching {
+                                    if (row.conversation.conversationType == "direct") {
+                                        repository.deleteDirectChatForMe(row.conversation.id)
+                                    } else {
+                                        repository.leaveConversation(row.conversation.id, userId)
+                                    }
+                                }.onFailure { failed++ }
+                            }
+                            selectedConversationIds = emptySet()
+                            reload()
+                            snackbarHostState.showSnackbar(
+                                if (failed == 0) "گفتگوهای انتخاب‌شده حذف شدند." else "حذف یا خروج از $failed گفتگو انجام نشد."
+                            )
+                        }
+                    }) { Text("فقط من") }
+                    if (canDeleteForEveryone) TextButton(onClick = {
+                        showDeleteSelectedChats = false
+                        scope.launch {
+                            var failed = 0
+                            targets.forEach { row ->
+                                runCatching { repository.deleteDirectChatForEveryone(row.conversation.id) }
+                                    .onFailure { failed++ }
+                            }
+                            selectedConversationIds = emptySet()
+                            reload()
+                            snackbarHostState.showSnackbar(
+                                if (failed == 0) "گفتگوها برای هر دو طرف حذف شدند." else "حذف برای هر دو طرف در $failed گفتگو انجام نشد."
+                            )
+                        }
+                    }) { Text("برای هر دو طرف", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSelectedChats = false }) { Text("انصراف") }
+            }
+        )
+    }
+
     if (showChatAppearance) MessengerChatAppearanceDialog(
         onDismiss = { showChatAppearance = false },
         onSaved = { onError("تنظیمات ظاهر چت ذخیره شد.") }
