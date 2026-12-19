@@ -1392,7 +1392,7 @@ private fun MessengerSettings(
                 Text(messengerUsername(profile?.username.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Text("ویرایش پروفایل", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
             }
-            Icon(Icons.AutoMirrored.Filled.ChevronRight, null)
+            Icon(if (AMZLanguageState.isEnglish) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, null)
         }
 
         if (matches("چت", "chat")) MessengerSettingsSection("چت")
