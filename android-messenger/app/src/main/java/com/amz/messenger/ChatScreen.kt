@@ -1711,11 +1711,11 @@ fun MessengerChatScreen(
             }
         },
     ) { padding ->
-        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
+        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor())) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
-                .background(MessengerChatStyleState.wallpaperColor()),
+                .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor()),
             contentPadding = PaddingValues(vertical = 9.dp),
             verticalArrangement = Arrangement.Bottom
         ) {
