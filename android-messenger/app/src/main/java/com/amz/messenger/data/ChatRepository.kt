@@ -581,10 +581,11 @@ class ChatRepository {
         return client.postgrest.rpc("create_channel", params).decodeAs<String>()
     }
 
-    suspend fun joinPublicChannel(conversationId: String, userId: String) {
-        db["conversation_members"].insert(buildJsonObject {
-            put("conversation_id", conversationId); put("user_id", userId); put("role", "member")
-        })
+    suspend fun joinPublicChannel(conversationId: String) {
+        val joined = client.postgrest.rpc("join_public_channel", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeAs<Boolean>()
+        check(joined) { "پیوستن به کانال تأیید نشد." }
     }
 
     suspend fun requestJoinByInvite(code: String): String? =
