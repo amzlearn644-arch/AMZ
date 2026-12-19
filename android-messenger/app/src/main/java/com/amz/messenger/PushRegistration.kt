@@ -91,6 +91,9 @@ object PushRegistration {
     fun markSignedOut(context: Context) {
         context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
             .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, false).apply()
+        // Remove notifications already posted for the account being signed out.
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+            ?.cancelAll()
     }
 
     fun currentDeviceId(context: Context): String {
