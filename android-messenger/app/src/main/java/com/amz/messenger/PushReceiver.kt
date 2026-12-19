@@ -13,6 +13,9 @@ import androidx.core.app.RemoteInput
 /** Displays Pushy messages with branded icon and Telegram-style quick actions. */
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Do not display delayed/queued private messages after the user signs out.
+        val pushState = context.getSharedPreferences("amz_push_preferences", Context.MODE_PRIVATE)
+        if (!pushState.getBoolean(PushRegistration.ACCOUNT_SIGNED_IN_KEY, false)) return
         val prefs = context.getSharedPreferences("amz_notification_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", true)) return
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
