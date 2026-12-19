@@ -9,6 +9,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -382,6 +383,19 @@ private fun LoginScreen(
     var register by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var showRecoveryInfo by rememberSaveable { mutableStateOf(false) }
+    var usernameAvailability by remember { mutableStateOf<Boolean?>(null) }
+    var checkingUsername by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+
+    LaunchedEffect(username, register) {
+        usernameAvailability = null
+        if (!register || username.length < 3 || !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) return@LaunchedEffect
+        delay(400)
+        checkingUsername = true
+        runCatching { AuthRepository().checkUsernameAvailability(username) }
+            .onSuccess { usernameAvailability = it }
+        checkingUsername = false
+    }
 
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0E1621)),
@@ -412,7 +426,16 @@ private fun LoginScreen(
             Text("Rozhinagram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") }) {
+                    Text(if (AMZLanguageState.isEnglish) "فارسی" else "English")
+                }
+                OutlinedButton(onClick = { AMZThemeState.setDark(!AMZThemeState.dark) }) {
+                    Text(if (AMZThemeState.dark) "☀ Light" else "☾ Dark")
+                }
+            }
+            Spacer(Modifier.height(13.dp))
 
             Surface(
                 color = Color(0xFF17212B),
@@ -439,7 +462,17 @@ private fun LoginScreen(
                         singleLine = true,
                         label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
                         leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
-                        colors = loginColors()
+                        colors = loginColors(),
+                        isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
+                        supportingText = {
+                            if (register && username.length >= 3) Text(when {
+                                !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$")) -> "فقط حروف انگلیسی، عدد و _ مجاز است."
+                                checkingUsername -> "در حال بررسی نام کاربری…"
+                                usernameAvailability == true -> "این نام کاربری آزاد است."
+                                usernameAvailability == false -> "این نام کاربری قبلاً انتخاب شده است."
+                                else -> "بررسی نام کاربری…"
+                            })
+                        }
                     )
                     if (register) {
                         Spacer(Modifier.height(10.dp))
@@ -499,7 +532,7 @@ private fun LoginScreen(
                             else onLogin(username, password)
                         },
                         enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
-                            (!register || (displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
+                            (!register || (usernameAvailability == true && displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -520,9 +553,16 @@ private fun LoginScreen(
                         }
                     }
                     TextButton(
+                        onClick = { showRecoveryInfo = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("نمی‌توانید ثبت‌نام یا وارد شوید؟", color = Color(0xFF86B8E5), fontSize = 12.sp)
+                    }
+                    TextButton(
                         onClick = {
                             register = !register
                             passwordVisible = false
+                            usernameAvailability = null
                             onClear()
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -534,6 +574,8 @@ private fun LoginScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Created by Amin", color = Color(0xFF8299AB), fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
         }
@@ -544,9 +586,21 @@ private fun LoginScreen(
             onDismissRequest = { showRecoveryInfo = false },
             title = { Text("بازیابی رمز عبور") },
             text = {
-                Text(
-                    "حساب‌های فعلی با ایمیل واقعی ثبت‌نام نشده‌اند؛ بنابراین بازیابی ایمیلی هنوز برای آن‌ها فعال نیست."
-                )
+                Column {
+                    Text("برای بازیابی رمز عبور یا رفع مشکل ثبت‌نام و ورود، در تلگرام به این حساب پیام بده:")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "@Ammmin_33",
+                        color = Color(0xFF6ABBEF),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
+                        }
+                    )
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
+                    }) { Text("کپی شناسه پشتیبانی") }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showRecoveryInfo = false }) { Text("متوجه شدم") }
