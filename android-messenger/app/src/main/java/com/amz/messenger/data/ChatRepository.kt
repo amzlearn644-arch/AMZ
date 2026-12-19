@@ -310,11 +310,12 @@ class ChatRepository {
 
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
-        if (clean.length < 3) return emptyList()
-        return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
-            filter { ilike("username", "%$clean%") }
-            limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList<Profile>())
+        if (clean.length < 2) return emptyList()
+        val results = client.postgrest.rpc("search_profiles_normalized", buildJsonObject {
+            put("p_query", clean)
+            put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList<Profile>()
+        return resolveAvatars(results)
     }
 
     suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {
@@ -330,15 +331,10 @@ class ChatRepository {
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
-        return db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
-            filter {
-                eq("conversation_type", "channel")
-                eq("is_public", true)
-                ilike("title", "%$clean%")
-            }
-            order("updated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList()
+        return client.postgrest.rpc("search_public_channels_normalized", buildJsonObject {
+            put("p_query", clean)
+            put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList<Conversation>()
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
