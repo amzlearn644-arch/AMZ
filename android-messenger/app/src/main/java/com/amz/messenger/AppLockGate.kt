@@ -58,7 +58,7 @@ fun AppLockGate(content: @Composable () -> Unit) {
                 Text("برای ورود رمز برنامه را وارد کن.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
-                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(12) },
+                    value = pin, onValueChange = { pin = AppLockStore.normalizeDigits(it).filter(Char::isDigit).take(12) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("رمز ۶ تا ۱۲ رقمی") },
                     visualTransformation = PasswordVisualTransformation(),

@@ -654,13 +654,16 @@ fun MessengerHome(
         }
     )
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
-    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError) { person ->
+        showContactsSync = false
+        openDirectContact(person)
+    }
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
     if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
-    if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
+    if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false })
     if (showDeviceManagement) DeviceManagementDialog(repository, PushRegistration.currentDeviceId(androidx.compose.ui.platform.LocalContext.current), { showDeviceManagement = false }, onError)
     if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
         profile = profile,
@@ -689,9 +692,7 @@ fun MessengerHome(
             showSearch = false
             scope.launch {
                 runCatching {
-                    if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id, userId)
-                    }
+                    repository.joinPublicChannel(channel.id)
                     val refreshed = repository.getConversations(userId, includeArchived = true)
                     conversations = refreshed
                     selected = refreshed.firstOrNull { it.conversation.id == channel.id }
@@ -708,7 +709,9 @@ fun MessengerHome(
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Color(0xFF234A68), Color(0xFF142638))))
+            // Telegram-inspired soft horizontal gradient: deeper blue on the left,
+            // gradually fading into a lighter muted blue on the right.
+            .background(Brush.horizontalGradient(listOf(Color(0xFF172F46), Color(0xFF294D69), Color(0xFF496F8C), Color(0xFF6D8DA5))))
             .clickable(onClick = onClick)
             .padding(19.dp)
     ) {
@@ -1054,14 +1057,24 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            people = emptyList()
+            searching = false
+        } else {
+            delay(250)
+            searching = true
+            people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
+            searching = false
+        }
+    }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        OutlinedTextField(query, {
-            query = it
-            scope.launch { people = runCatching { repository.searchUsers(it) }.getOrDefault(emptyList()) }
-        }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
-        if (query.trim().length < 3) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
-        else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام کاربری را دوباره بررسی کن.")
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام یا نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+        if (query.trim().length < 2) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل دو نویسه وارد کن.")
+        else if (searching) Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+        else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام یا نام کاربری را دوباره بررسی کن.")
         else LazyColumn {
             items(people, key = { it.id }) { person ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(person) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1099,11 +1112,11 @@ private fun MessengerNewChat(
 
     LaunchedEffect(query) {
         val clean = query.trim()
-        if (clean.length < 3) {
+        if (clean.length < 2) {
             people = emptyList()
             searching = false
         } else {
-            delay(300)
+            delay(250)
             searching = true
             people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
             searching = false
@@ -1128,14 +1141,14 @@ private fun MessengerNewChat(
             { query = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("جستجوی نام کاربری (حداقل ۳ حرف)") },
+            label = { Text("جستجوی نام یا نام کاربری (حداقل ۲ نویسه)") },
             leadingIcon = { Icon(Icons.Filled.Search, null) }
         )
         Spacer(Modifier.height(8.dp))
         when {
-            query.trim().length < 3 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
+            query.trim().length < 2 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل دو نویسه وارد کن.")
             searching -> Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام کاربری را بررسی کن.")
+            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام یا نام کاربری را بررسی کن.")
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
                 items(people, key = { it.id }) { person ->
                     val checked = selected.any { it.id == person.id }
@@ -1203,11 +1216,22 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
     var selectedFile by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedNoteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteSelected by remember { mutableStateOf(false) }
+    var showClearHistory by remember { mutableStateOf(false) }
+    val selectedCount = selectedMessageIds.size + selectedNoteIds.size
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
 
     suspend fun refreshSaved() {
         notes = repository.getSavedNotes(userId)
         messages = repository.getSavedMessages(userId)
+    }
+    fun exitSelection() {
+        selectionMode = false
+        selectedMessageIds = emptySet()
+        selectedNoteIds = emptySet()
     }
     LaunchedEffect(userId) {
         runCatching { refreshSaved() }.onFailure { error = it.message ?: "بارگذاری پیام‌های ذخیره‌شده ناموفق بود." }
@@ -1215,14 +1239,31 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Filled.Bookmark, null, tint = messengerAccent, modifier = Modifier.size(23.dp))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (selectionMode) "$selectedCount مورد انتخاب شده" else "فضای شخصی برای یادداشت‌ها و فایل‌ها",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (selectionMode && selectedCount > 0) {
+                IconButton(onClick = { showDeleteSelected = true }, enabled = !busy) {
+                    Icon(Icons.Filled.DeleteOutline, "حذف موارد انتخاب‌شده", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+            TextButton(onClick = {
+                if (selectionMode) exitSelection() else selectionMode = true
+            }) { Text(if (selectionMode) "لغو" else "انتخاب") }
+            if (!selectionMode) {
+                IconButton(onClick = { showClearHistory = true }, enabled = !busy && (notes.isNotEmpty() || messages.isNotEmpty())) {
+                    Icon(Icons.Filled.DeleteSweep, "پاک کردن تاریخچه", tint = MaterialTheme.colorScheme.error)
+                }
             }
         }
         HorizontalDivider()
@@ -1244,12 +1285,28 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 }
             }
             items(notes, key = { "note-${it.id}" }) { note ->
+                val isSelected = note.id in selectedNoteIds
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = selectionMode) {
+                        selectedNoteIds = if (isSelected) selectedNoteIds - note.id else selectedNoteIds + note.id
+                    },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f)
+                    )
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        if (note.body.isNotBlank()) Text(note.body)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectionMode) {
+                                Icon(
+                                    if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                    null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            if (note.body.isNotBlank()) Text(note.body, modifier = Modifier.weight(1f))
+                        }
                         if (!note.signedUrl.isNullOrBlank()) {
                             Spacer(Modifier.height(7.dp))
                             when {
@@ -1259,13 +1316,13 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                                     OutlinedButton(onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(note.signedUrl))) }
                                             .onFailure { error = "بازکردن ویدئو ناموفق بود." }
-                                    }) { Icon(Icons.Filled.PlayArrow, null); Text(note.attachmentName ?: "پخش ویدئو") }
+                                    }, enabled = !selectionMode) { Icon(Icons.Filled.PlayArrow, null); Text(note.attachmentName ?: "پخش ویدئو") }
                                 else ->
                                     OutlinedButton(onClick = {
                                         runCatching {
                                             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(note.signedUrl), note.attachmentMime ?: "*/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }.onFailure { error = "بازکردن فایل ناموفق بود." }
-                                    }) { Icon(Icons.Filled.AttachFile, null); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
+                                    }, enabled = !selectionMode) { Icon(Icons.Filled.AttachFile, null); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
                             }
                         }
                         Text(messengerTime(note.createdAt), modifier = Modifier.align(Alignment.End).padding(top = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1273,17 +1330,34 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 }
             }
             items(messages, key = { "saved-${it.id}" }) { msg ->
+                val isSelected = msg.id in selectedMessageIds
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 5.dp),
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .clickable {
+                            if (selectionMode) {
+                                selectedMessageIds = if (isSelected) selectedMessageIds - msg.id else selectedMessageIds + msg.id
+                            } else onOpen(msg)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
+                    if (selectionMode) {
+                        Icon(
+                            if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(msg.body.ifBlank { messengerPreview(msg) }, maxLines = 2)
                         Text("پیام ذخیره‌شده از گفتگو • ${messengerTime(msg.createdAt)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!selectionMode) Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
             }
@@ -1333,6 +1407,46 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             }
         }
     }
+
+    if (showDeleteSelected) AlertDialog(
+        onDismissRequest = { showDeleteSelected = false },
+        title = { Text("حذف موارد انتخاب‌شده؟") },
+        text = { Text("$selectedCount مورد از پیام‌های ذخیره‌شده حذف می‌شود. پیام اصلی در گفتگوی مبدأ حذف نخواهد شد.") },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                showDeleteSelected = false
+                busy = true
+                scope.launch {
+                    runCatching {
+                        selectedMessageIds.forEach { repository.deleteSavedMessage(userId, it) }
+                        selectedNoteIds.forEach { repository.deleteSavedNote(userId, it) }
+                        refreshSaved()
+                    }.onFailure { error = it.message ?: "حذف موارد انتخاب‌شده ناموفق بود." }
+                    busy = false
+                    exitSelection()
+                }
+            }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { showDeleteSelected = false }) { Text("انصراف") } }
+    )
+    if (showClearHistory) AlertDialog(
+        onDismissRequest = { showClearHistory = false },
+        title = { Text("پاک کردن تاریخچه؟") },
+        text = { Text("تمام یادداشت‌ها، فایل‌های ذخیره‌شده و پیام‌های نشان‌گذاری‌شده از این فهرست حذف می‌شوند. پیام‌های اصلی در گفتگوهای مبدأ باقی می‌مانند. این کار قابل بازگشت نیست.") },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                showClearHistory = false
+                busy = true
+                scope.launch {
+                    runCatching { repository.clearSavedHistory(userId); refreshSaved() }
+                        .onFailure { error = it.message ?: "پاک کردن تاریخچه ناموفق بود." }
+                    busy = false
+                    exitSelection()
+                }
+            }) { Text("پاک کردن همه", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { showClearHistory = false }) { Text("انصراف") } }
+    )
 }
 
 @Composable
@@ -1814,6 +1928,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     var showDeleteMainAvatarConfirm by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var galleryBusy by remember { mutableStateOf(false) }
+    var galleryMessage by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repo.updateAvatar(userId, uri, context) }
@@ -1821,12 +1936,23 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
         }
     }
-    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
             galleryBusy = true
-            runCatching { repo.addProfilePhoto(userId, uri, context) }
-                .onSuccess { photos = (photos + it).sortedBy { photo -> photo.position } }
-                .onFailure { onError(it.message ?: "افزودن عکس پروفایل ناموفق بود.") }
+            galleryMessage = null
+            val capacity = (6 - photos.size).coerceAtLeast(0)
+            val selectedUris = uris.take(capacity)
+            var addedCount = 0
+            var lastError: String? = null
+            selectedUris.forEach { selectedUri ->
+                runCatching { repo.addProfilePhoto(userId, selectedUri, context) }
+                    .onSuccess { addedCount++ }
+                    .onFailure { lastError = it.message ?: "افزودن عکس پروفایل ناموفق بود." }
+            }
+            photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(photos)
+            if (addedCount > 0) galleryMessage = "$addedCount عکس پروفایل اضافه شد."
+            if (lastError != null) onError(lastError!!)
+            if (uris.size > capacity) galleryMessage = "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی."
             galleryBusy = false
         }
     }
@@ -1863,9 +1989,12 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 }
             }
         }
+        if (galleryMessage != null) {
+            Text(galleryMessage.orEmpty(), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
+        }
         OutlinedButton(
             enabled = photos.size < 6 && !galleryBusy,
-            onClick = { galleryPicker.launch("image/*") },
+            onClick = { galleryPicker.launch(arrayOf("image/*")) },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (galleryBusy) "در حال افزودن..." else "افزودن عکس پروفایل (${photos.size}/6)") }
         Spacer(Modifier.height(18.dp))
@@ -1943,7 +2072,7 @@ private fun MessengerSearchDialog(
 
     LaunchedEffect(query, selectedTab) {
         val clean = query.trim()
-        if (clean.length < if (selectedTab == 0) 3 else 2) {
+        if (clean.length < 2) {
             users = emptyList()
             messages = emptyList()
             channels = emptyList()

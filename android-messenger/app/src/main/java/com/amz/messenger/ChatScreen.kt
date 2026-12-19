@@ -199,22 +199,6 @@ fun MessengerChatScreen(
         .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
-    val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
-    var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
-    LaunchedEffect(item.conversation.id) {
-        // Transfer history is disk-backed: keep file I/O off the UI thread.
-        while (isActive) {
-            val snapshot = runCatching {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    attachmentTransferStore.all()
-                        .filter { it.conversationId == item.conversation.id }
-                        .sortedByDescending { it.createdAt }
-                }
-            }.getOrNull()
-            if (snapshot != null) conversationTransfers = snapshot
-            delay(1_500)
-        }
-    }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -246,7 +230,6 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -954,6 +937,17 @@ fun MessengerChatScreen(
             repository = repository,
             userId = userId,
             canEdit = item.myRole == "owner" || item.myRole == "admin",
+            canDelete = item.myRole == "owner" || item.myAdminPermissions["delete_conversation"] == true,
+            onDelete = {
+                scope.launch {
+                    runCatching { repository.deleteGroupChannelForEveryone(item.conversation.id) }
+                        .onSuccess {
+                            showConversationSettings = false
+                            onBack()
+                        }
+                        .onFailure { reportChatMessage(it.message ?: "حذف گروه یا کانال ناموفق بود.") }
+                }
+            },
             onChanged = onChanged,
             onError = reportChatMessage,
             onManageMembers = { showConversationSettings = false; showMembers = true },
@@ -1616,20 +1610,17 @@ fun MessengerChatScreen(
                                     voiceRecorder = null
                                     recording = false
                                     if (file != null) scope.launch {
-                                        voiceUploadProgress = 0L to file.length()
                                         runCatching {
                                             repository.uploadVoiceFile(
                                                 file = file,
                                                 conversationId = item.conversation.id,
                                                 userId = userId,
                                                 ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
-                                                topicId = activeTopicId,
-                                                onProgress = { uploaded, total -> voiceUploadProgress = uploaded to total }
+                                                topicId = activeTopicId
                                             )
                                         }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                             .onSuccess { refresh(); onChanged() }
                                         file.delete()
-                                        voiceUploadProgress = null
                                     } else {
                                         reportChatMessage("ضبط ویس خیلی کوتاه بود یا ضبط صدا با خطا روبه‌رو شد. دوباره تلاش کن.")
                                     }
@@ -1654,40 +1645,12 @@ fun MessengerChatScreen(
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
-                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
-                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        LinearProgressIndicator(
-                            progress = { transfer.progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(3.dp)
-                        )
-                        if (transfer.totalBytes > 0L) {
-                            Text(
-                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
                 if (recording) {
                     Text(
                         "در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.",
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
-                }
-                voiceUploadProgress?.let { (sent, total) ->
-                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
-                    }
                 }
                 }
             }
@@ -2307,7 +2270,13 @@ private fun MessengerMessageBubble(
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            androidx.compose.material3.Text(message.body, fontSize = 40.sp)
+                            androidx.compose.material3.Text(
+                                message.body,
+                                fontSize = 40.sp,
+                                lineHeight = 54.sp,
+                                letterSpacing = 0.sp,
+                                softWrap = true
+                            )
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {
@@ -2820,6 +2789,8 @@ private fun ConversationSettingsDialog(
     repository: ChatRepository,
     userId: String,
     canEdit: Boolean,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
     onChanged: () -> Unit,
     onError: (String) -> Unit,
     onManageMembers: () -> Unit,
@@ -2840,6 +2811,7 @@ private fun ConversationSettingsDialog(
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
     var requiresApproval by remember(item.conversation.id) { mutableStateOf(item.conversation.requiresInviteApproval) }
+    var showDeleteConfirm by remember(item.conversation.id) { mutableStateOf(false) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -2849,7 +2821,7 @@ private fun ConversationSettingsDialog(
         text = {
             Column(
                 Modifier.fillMaxWidth()
-                    .heightIn(max = 430.dp)
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2916,6 +2888,18 @@ private fun ConversationSettingsDialog(
                         Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF5288C1), checkedBorderColor = Color(0xFF5288C1), uncheckedThumbColor = Color(0xFFD4DDE5), uncheckedTrackColor = Color(0xFF344453), uncheckedBorderColor = Color(0xFF526879)))
                     }
                 }
+                if (canDelete) {
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Icon(Icons.Filled.DeleteForever, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (item.conversation.conversationType == "channel") "حذف دائمی کانال" else "حذف دائمی گروه")
+                    }
+                }
                 if (!canEdit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -2938,6 +2922,24 @@ private fun ConversationSettingsDialog(
         },
         dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
     )
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(if (item.conversation.conversationType == "channel") "حذف دائمی کانال؟" else "حذف دائمی گروه؟") },
+            text = { Text("این گفتگو، پیام‌ها و فایل‌های وابسته از سرور حذف می‌شوند و دیگر برای هیچ‌یک از اعضا قابل دسترسی نخواهند بود. این عملیات برگشت‌پذیر نیست.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("حذف دائمی") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 private val emojiOnlyMessageRegex = Regex("^[\\p{So}\\p{Sk}\\p{M}\\s\\u200D\\uFE0F\\u20E3]+$")

@@ -81,7 +81,8 @@ data class ConversationItem(
     val archived: Boolean = false,
     val muted: Boolean = false,
     val myRole: String = "member",
-    val peerId: String? = null
+    val peerId: String? = null,
+    val myAdminPermissions: Map<String, Boolean> = emptyMap()
 )
 
 @Serializable

@@ -11,13 +11,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError: (String) -> Unit) {
+fun AppLockSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var oldPin by remember { mutableStateOf("") }
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
     var inlineError by remember { mutableStateOf<String?>(null) }
+    var inlineSuccess by remember { mutableStateOf<String?>(null) }
     val invalidLength = first.isNotEmpty() && first.length !in 6..12
     val validNewPin = first.length in 6..12 && first == second
 
@@ -35,7 +36,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         if (enabled) {
             OutlinedTextField(
                 value = oldPin,
-                onValueChange = { oldPin = it.filter(Char::isDigit).take(16); inlineError = null },
+                onValueChange = { oldPin = AppLockStore.normalizeDigits(it).filter(Char::isDigit).take(16); inlineError = null; inlineSuccess = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(localizeUiText("رمز فعلی")) },
@@ -48,7 +49,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
 
         OutlinedTextField(
             value = first,
-            onValueChange = { first = it.filter(Char::isDigit).take(16); inlineError = null },
+            onValueChange = { first = AppLockStore.normalizeDigits(it).filter(Char::isDigit).take(16); inlineError = null; inlineSuccess = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(localizeUiText(if (enabled) "رمز جدید" else "رمز جدید")) },
@@ -67,7 +68,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = second,
-            onValueChange = { second = it.filter(Char::isDigit).take(16); inlineError = null },
+            onValueChange = { second = AppLockStore.normalizeDigits(it).filter(Char::isDigit).take(16); inlineError = null; inlineSuccess = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(localizeUiText("تکرار رمز")) },
@@ -78,6 +79,10 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         if (inlineError != null) {
             Spacer(Modifier.height(7.dp))
             Text(inlineError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (inlineSuccess != null) {
+            Spacer(Modifier.height(7.dp))
+            Text(inlineSuccess.orEmpty(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(18.dp))
 
@@ -97,8 +102,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
                         first = ""
                         second = ""
                         inlineError = null
-                        onChanged()
-                        onError(localizeUiText("رمز قفل برنامه با موفقیت ذخیره شد."))
+                        inlineSuccess = localizeUiText("رمز قفل برنامه با موفقیت ذخیره شد.")
                     }
                     .onFailure { inlineError = it.message ?: localizeUiText("ذخیره رمز ناموفق بود.") }
             }
@@ -113,14 +117,19 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
                         inlineError = localizeUiText("رمز فعلی اشتباه است.")
                         oldPin = ""
                     } else {
-                        AppLockStore.remove(context)
-                        enabled = false
-                        oldPin = ""
-                        first = ""
-                        second = ""
-                        inlineError = null
-                        onChanged()
-                        onError(localizeUiText("قفل برنامه غیرفعال شد."))
+                        runCatching { AppLockStore.remove(context) }
+                            .onSuccess {
+                                enabled = false
+                                oldPin = ""
+                                first = ""
+                                second = ""
+                                inlineError = null
+                                inlineSuccess = localizeUiText("قفل برنامه غیرفعال شد.")
+                            }
+                            .onFailure {
+                                inlineError = it.message ?: localizeUiText("غیرفعال‌کردن قفل ناموفق بود.")
+                                inlineSuccess = null
+                            }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
