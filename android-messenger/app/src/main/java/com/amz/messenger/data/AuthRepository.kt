@@ -52,6 +52,29 @@ class AuthRepository {
         }
     }
 
+    suspend fun checkUsernameAvailability(username: String): Boolean {
+        val clean = username.trim().removePrefix("@").lowercase()
+        require(clean.matches(Regex("^[a-z0-9_]{3,24}$"))) { "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد." }
+        return withContext(Dispatchers.IO) {
+            val connection = (URL(com.amz.messenger.BuildConfig.SUPABASE_URL + "/functions/v1/check-username").openConnection() as HttpURLConnection)
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 12_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer " + com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.outputStream.use { it.write(JSONObject().put("username", clean).toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) throw IllegalStateException("بررسی نام کاربری فعلاً در دسترس نیست.")
+                JSONObject(body).optBoolean("available", false)
+            } finally { connection.disconnect() }
+        }
+    }
+
     suspend fun register(username: String, displayName: String, phoneNumber: String, password: String) {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."

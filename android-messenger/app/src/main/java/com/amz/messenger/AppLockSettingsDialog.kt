@@ -13,26 +13,126 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
+    var oldPin by remember { mutableStateOf("") }
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
+    var inlineError by remember { mutableStateOf<String?>(null) }
+    val invalidLength = first.isNotEmpty() && first.length !in 6..12
+    val validNewPin = first.length in 6..12 && first == second
+
     MessengerFullScreenPage("قفل برنامه", onDismiss) {
-        Text(if (enabled) "قفل برنامه فعال است. می‌توانی رمز را تغییر بدهی یا قفل را برداری." else "برای محافظت از پیام‌ها یک رمز ۶ تا ۱۲ رقمی انتخاب کن. در دستگاه‌های سازگار، اثر انگشت نیز برای بازکردن قفل در دسترس است.")
+        Text(
+            localizeUiText(
+                if (enabled)
+                    "قفل برنامه فعال است. برای تغییر یا لغو آن ابتدا رمز فعلی را وارد کن."
+                else
+                    "پس از نصب، قفل برنامه خاموش است. برای فعال‌سازی، یک رمز ۶ تا ۱۲ رقمی انتخاب کن."
+            )
+        )
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(first, { first = it.filter(Char::isDigit).take(12) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("رمز جدید") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+
+        if (enabled) {
+            OutlinedTextField(
+                value = oldPin,
+                onValueChange = { oldPin = it.filter(Char::isDigit).take(16); inlineError = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(localizeUiText("رمز فعلی")) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                isError = inlineError != null
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+
+        OutlinedTextField(
+            value = first,
+            onValueChange = { first = it.filter(Char::isDigit).take(16); inlineError = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(localizeUiText(if (enabled) "رمز جدید" else "رمز جدید")) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            isError = invalidLength
+        )
+        if (invalidLength) {
+            Text(
+                localizeUiText("رمز باید حداقل ۶ و حداکثر ۱۲ رقم باشد."),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+            )
+        }
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(second, { second = it.filter(Char::isDigit).take(12) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("تکرار رمز") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+        OutlinedTextField(
+            value = second,
+            onValueChange = { second = it.filter(Char::isDigit).take(16); inlineError = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(localizeUiText("تکرار رمز")) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            isError = second.isNotEmpty() && first != second
+        )
+        if (inlineError != null) {
+            Spacer(Modifier.height(7.dp))
+            Text(inlineError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(18.dp))
-        Button(enabled = first.length in 6..12 && first == second, modifier = Modifier.fillMaxWidth(), onClick = {
-            runCatching { AppLockStore.setPin(context, first) }
-                .onSuccess { enabled = true; first = ""; second = ""; onChanged(); onError("قفل برنامه فعال شد.") }
-                .onFailure { onError(it.message ?: "فعال‌سازی قفل ناموفق بود.") }
-        }) { Text(if (enabled) "تغییر رمز" else "فعال‌سازی") }
+
+        Button(
+            enabled = validNewPin && (!enabled || oldPin.length in 6..12),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (enabled && !AppLockStore.verifyPin(context, oldPin)) {
+                    inlineError = localizeUiText("رمز فعلی اشتباه است.")
+                    oldPin = ""
+                    return@Button
+                }
+                runCatching { AppLockStore.setPin(context, first) }
+                    .onSuccess {
+                        enabled = true
+                        oldPin = ""
+                        first = ""
+                        second = ""
+                        inlineError = null
+                        onChanged()
+                        onError(localizeUiText("رمز قفل برنامه با موفقیت ذخیره شد."))
+                    }
+                    .onFailure { inlineError = it.message ?: localizeUiText("ذخیره رمز ناموفق بود.") }
+            }
+        ) { Text(localizeUiText(if (enabled) "تغییر رمز" else "فعال‌سازی قفل")) }
+
         if (enabled) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { AppLockStore.remove(context); enabled = false; onChanged(); onError("قفل برنامه غیرفعال شد.") }, modifier = Modifier.fillMaxWidth()) {
-                Text("غیرفعال‌سازی قفل", color = MaterialTheme.colorScheme.error)
+            OutlinedButton(
+                enabled = oldPin.length in 6..12,
+                onClick = {
+                    if (!AppLockStore.verifyPin(context, oldPin)) {
+                        inlineError = localizeUiText("رمز فعلی اشتباه است.")
+                        oldPin = ""
+                    } else {
+                        AppLockStore.remove(context)
+                        enabled = false
+                        oldPin = ""
+                        first = ""
+                        second = ""
+                        inlineError = null
+                        onChanged()
+                        onError(localizeUiText("قفل برنامه غیرفعال شد."))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(localizeUiText("غیرفعال‌سازی قفل"), color = MaterialTheme.colorScheme.error)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            localizeUiText("برای تغییر رمز یا غیرفعال‌کردن قفل، واردکردن رمز فعلی الزامی است."),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
