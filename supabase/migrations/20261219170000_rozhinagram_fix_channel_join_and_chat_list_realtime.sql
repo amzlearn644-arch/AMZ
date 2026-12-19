@@ -11,7 +11,7 @@ DECLARE
     v_user_id uuid := (SELECT auth.uid());
 BEGIN
     IF v_user_id IS NULL THEN
-        RAISE EXCEPTION 'Authentication required';
+        RAISE EXCEPTION 'برای پیوستن باید وارد حساب شوی.';
     END IF;
 
     IF NOT EXISTS (
@@ -21,7 +21,7 @@ BEGIN
           AND c.conversation_type = 'channel'
           AND c.is_public IS TRUE
     ) THEN
-        RAISE EXCEPTION 'This channel is not public or does not exist';
+        RAISE EXCEPTION 'این کانال عمومی نیست یا دیگر وجود ندارد.';
     END IF;
 
     INSERT INTO public.conversation_members (conversation_id, user_id, role, is_archived, joined_via_invite)
