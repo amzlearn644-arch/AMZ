@@ -2579,9 +2579,13 @@ private fun buildRozhinagramEmojiList(): List<String> {
 
 @Composable
 private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePhoto>, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var previewPhotoUrl by remember { mutableStateOf<String?>(null) }
     MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
+            Box(Modifier.clickable(enabled = showPhoto && !profile.avatarUrl.isNullOrBlank()) { previewPhotoUrl = profile.avatarUrl }) {
+                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
+            }
             Spacer(Modifier.height(16.dp))
             androidx.compose.material3.Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2595,7 +2599,11 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
             Spacer(Modifier.height(8.dp))
             photos.chunked(3).forEach { photoRow ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    photoRow.forEach { photo -> MessengerAvatar(photo.signedUrl, profile.displayName, 76) }
+                    photoRow.forEach { photo ->
+                        Box(Modifier.clickable(enabled = !photo.signedUrl.isNullOrBlank()) { previewPhotoUrl = photo.signedUrl }) {
+                            MessengerAvatar(photo.signedUrl, profile.displayName, 76)
+                        }
+                    }
                 }
             }
         }
@@ -2615,6 +2623,31 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
         }
         Spacer(Modifier.height(18.dp))
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به گفتگو") }
+    }
+    previewPhotoUrl?.let { url ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { previewPhotoUrl = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(Modifier.padding(10.dp)) {
+                    AMZAnimatedImage(
+                        url,
+                        profile.displayName,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 480.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { downloadAttachment(context, url, "Rozhinagram_profile.jpg") }) {
+                            Icon(Icons.Filled.Download, null)
+                            Text("دانلود عکس")
+                        }
+                        TextButton(onClick = { previewPhotoUrl = null }) { Text("بستن") }
+                    }
+                }
+            }
+        }
     }
 }
 
