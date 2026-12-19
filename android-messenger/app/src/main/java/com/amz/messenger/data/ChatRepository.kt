@@ -1491,13 +1491,24 @@ class ChatRepository {
 
     suspend fun deleteAllSavedNotes(userId: String) {
         require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
-        val rows = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
-            filter { eq("user_id", userId) }
-            limit(500)
-        }.decodeList<SavedNote>()
+        // Read every attachment path before deleting the rows. A single 500-row
+        // page would leave Storage objects orphaned when a user has more notes.
+        val rows = mutableListOf<SavedNote>()
+        var offset = 0L
+        while (true) {
+            val page = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
+                filter { eq("user_id", userId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                range(offset..(offset + 499L))
+            }.decodeList<SavedNote>()
+            rows += page
+            if (page.size < 500) break
+            offset += 500L
+        }
         db["saved_notes"].delete { filter { eq("user_id", userId) } }
-        val paths = rows.mapNotNull { it.attachmentPath }
-        paths.forEach { path -> runCatching { client.storage.from("amz-saved-notes").delete(path) } }
+        rows.mapNotNull { it.attachmentPath }.forEach { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
+        }
     }
 
     suspend fun createSavedNote(context: Context, userId: String, body: String, uri: Uri? = null): SavedNote {
