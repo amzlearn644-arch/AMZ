@@ -1430,7 +1430,7 @@ fun MessengerChatScreen(
                 if (directBlockState == 0) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) {
-                        Icon(Icons.Outlined.Mood, "ایموجی", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Mood, "ایموجی", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides if (AMZLanguageState.isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl) {
@@ -1454,7 +1454,7 @@ fun MessengerChatScreen(
 
                     Box {
                         IconButton(onClick = { attachmentMenuExpanded = true }) {
-                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                         }
                         DropdownMenu(
                             expanded = attachmentMenuExpanded,
@@ -1671,7 +1671,7 @@ fun MessengerChatScreen(
                         }
                     ) {
                         if (messageText.isNotBlank()) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = Color(0xFF8DB9DC), modifier = Modifier.size(22.dp))
+                            Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                         } else {
                             Icon(
                                 if (recording) Icons.Filled.Stop else Icons.Outlined.Mic,
@@ -1991,7 +1991,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
+        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -2208,7 +2208,7 @@ private fun MessengerMessageBubble(
         ) {
             Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Forward, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.Forward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("فوروارد شده", color = Color(0xFF6ABBEF), fontSize = 10.sp)
                 }
@@ -2327,7 +2327,7 @@ private fun MessengerMessageBubble(
                                     enabled = url != null,
                                     onClick = { showInlineVideo = true }
                                 ) {
-                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     androidx.compose.material3.Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
@@ -2359,7 +2359,7 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.InsertDriveFile, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(30.dp))
+                        Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f)) {
                             androidx.compose.material3.Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
@@ -2689,7 +2689,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
             androidx.compose.material3.Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         if (photos.isNotEmpty()) {
@@ -3028,7 +3028,7 @@ fun MessengerEmpty(title: String, subtitle: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(shape = CircleShape, color = Color(0xFF6ABBEF).copy(alpha = .12f), modifier = Modifier.size(67.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(31.dp)) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(31.dp)) }
             }
             Spacer(Modifier.height(14.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
