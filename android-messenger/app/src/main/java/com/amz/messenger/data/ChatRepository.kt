@@ -1038,7 +1038,7 @@ class ChatRepository {
         // The RPC scopes results to auth.uid() on the server and returns the
         // saved message rows in one request instead of silently swallowing
         // per-message RLS failures in a mapNotNull loop.
-        require(client.auth.currentUserOrNull()?.id == userId) { "برای دیدن پیام‌های ذخیره‌شده باید وارد همان حساب شوی." }
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
         return client.postgrest.rpc("get_my_saved_messages").decodeList<ChatMessage>()
     }
 
