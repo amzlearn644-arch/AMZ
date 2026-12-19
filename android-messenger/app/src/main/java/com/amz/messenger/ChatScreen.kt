@@ -206,15 +206,14 @@ fun MessengerChatScreen(
                 topicId = pending.topicId
             )
         }
-    val displayedMessages = (messages + localPendingMessages)
-        .distinctBy { it.id }
-        .filter { it.deletedAt == null }
-        .filter { activeTopicId == null || it.topicId == activeTopicId }
-        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
     var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
+    var pendingMediaUri by remember(item.conversation.id) { mutableStateOf<android.net.Uri?>(null) }
+    var pendingMediaName by remember(item.conversation.id) { mutableStateOf("") }
+    var pendingMediaMime by remember(item.conversation.id) { mutableStateOf("") }
+    var pendingMediaCaption by remember(item.conversation.id) { mutableStateOf("") }
     LaunchedEffect(item.conversation.id) {
         // Transfer history is disk-backed: keep file I/O off the UI thread.
         while (isActive) {
@@ -226,9 +225,49 @@ fun MessengerChatScreen(
                 }
             }.getOrNull()
             if (snapshot != null) conversationTransfers = snapshot
-            delay(1_500)
+            delay(650)
         }
     }
+    val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
+    val pendingAttachmentTransfers = conversationTransfers.filter { transfer ->
+        transfer.topicId == activeTopicId &&
+            transfer.id !in persistedMessageIdsForTransfers &&
+            (transfer.status in setOf("queued", "uploading", "retrying", "paused", "failed") ||
+                (transfer.status == "completed" && System.currentTimeMillis() - transfer.createdAt < 180_000L))
+    }
+    val localAttachmentMessages = pendingAttachmentTransfers.map { transfer ->
+        val mime = transfer.mimeType.orEmpty()
+        val type = when {
+            mime.startsWith("image/") -> if (mime == "image/gif") "gif" else "image"
+            mime.startsWith("video/") -> "video"
+            mime.startsWith("audio/") -> "voice"
+            else -> "file"
+        }
+        val fallbackBody = when (type) {
+            "image", "gif" -> "تصویر"
+            "video" -> "ویدئو"
+            "voice" -> "پیام صوتی"
+            else -> transfer.fileName
+        }
+        ChatMessage(
+            id = transfer.id,
+            conversationId = transfer.conversationId,
+            senderId = transfer.userId,
+            body = transfer.caption.ifBlank { fallbackBody },
+            createdAt = Instant.ofEpochMilli(transfer.createdAt).toString(),
+            messageType = type,
+            attachmentName = transfer.fileName,
+            attachmentMime = mime,
+            attachmentSize = transfer.totalBytes.takeIf { it > 0L },
+            topicId = transfer.topicId
+        )
+    }
+    val pendingTransferById = pendingAttachmentTransfers.associateBy { it.id }
+    val displayedMessages = (messages + localPendingMessages + localAttachmentMessages)
+        .distinctBy { it.id }
+        .filter { it.deletedAt == null }
+        .filter { activeTopicId == null || it.topicId == activeTopicId }
+        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -490,18 +529,42 @@ fun MessengerChatScreen(
             didJumpToSearchResult = true
         }
     }
-    fun enqueueAttachment(uri: android.net.Uri?) {
+    fun enqueueAttachment(uri: android.net.Uri?, caption: String = "", requestCaption: Boolean = true) {
         if (uri == null) return
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching {
+            if (uri.scheme == "content") {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+        if (requestCaption && (mime.startsWith("image/") || mime.startsWith("video/"))) {
+            pendingMediaUri = uri
+            pendingMediaName = name
+            pendingMediaMime = mime
+            pendingMediaCaption = ""
+            return
+        }
         runCatching {
-            AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
-        }.onSuccess { reportChatMessage("فایل به صف ارسال پس‌زمینه اضافه شد.") }
-            .onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
+            attachmentTransferStore.enqueue(
+                uri = uri,
+                conversationId = item.conversation.id,
+                userId = userId,
+                fileName = name,
+                ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                topicId = activeTopicId,
+                caption = caption,
+                mimeType = mime
+            )
+        }.onSuccess {
+            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+            autoScrollToLatest = true
+            reportChatMessage("رسانه به گفتگو اضافه شد و در حال ارسال است.")
+        }.onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         enqueueAttachment(uri)
@@ -913,6 +976,57 @@ fun MessengerChatScreen(
                     TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") }
                 }
             }
+        )
+    }
+
+    if (pendingMediaUri != null) {
+        val previewUri = pendingMediaUri!!
+        val previewMime = pendingMediaMime
+        AlertDialog(
+            onDismissRequest = { pendingMediaUri = null },
+            title = { Text(if (previewMime.startsWith("video/")) "ارسال ویدئو" else "ارسال تصویر") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (previewMime.startsWith("image/")) {
+                        AMZAnimatedImage(
+                            model = previewUri,
+                            contentDescription = "پیش‌نمایش تصویر",
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                    } else {
+                        Surface(
+                            Modifier.fillMaxWidth().height(130.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.PlayCircleFilled, "ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(58.dp))
+                            }
+                        }
+                    }
+                    Text(pendingMediaName, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = pendingMediaCaption,
+                        onValueChange = { pendingMediaCaption = it.take(1000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("توضیح (اختیاری)") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    enqueueAttachment(previewUri, pendingMediaCaption, requestCaption = false)
+                    pendingMediaUri = null
+                    pendingMediaCaption = ""
+                }) { Text("ارسال") }
+            },
+            dismissButton = { TextButton(onClick = { pendingMediaUri = null }) { Text("لغو") } }
         )
     }
 
@@ -1710,21 +1824,25 @@ fun MessengerChatScreen(
                                     val file = voiceRecorder?.stop()
                                     voiceRecorder = null
                                     recording = false
-                                    if (file != null) scope.launch {
-                                        voiceUploadProgress = 0L to file.length()
+                                    if (file != null) {
                                         runCatching {
-                                            repository.uploadVoiceFile(
-                                                file = file,
+                                            attachmentTransferStore.enqueue(
+                                                uri = android.net.Uri.fromFile(file),
                                                 conversationId = item.conversation.id,
                                                 userId = userId,
+                                                fileName = "voice.m4a",
                                                 ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
                                                 topicId = activeTopicId,
-                                                onProgress = { uploaded, total -> voiceUploadProgress = uploaded to total }
+                                                mimeType = "audio/mp4"
                                             )
-                                        }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                            .onSuccess { refresh(); onChanged() }
-                                        file.delete()
-                                        voiceUploadProgress = null
+                                        }.onSuccess {
+                                            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+                                            autoScrollToLatest = true
+                                            reportChatMessage("پیام صوتی به گفتگو اضافه شد و در حال ارسال است.")
+                                        }.onFailure {
+                                            reportChatMessage(it.message ?: "ثبت پیام صوتی برای ارسال ناموفق بود.")
+                                            file.delete()
+                                        }
                                     } else {
                                         reportChatMessage("ضبط ویس خیلی کوتاه بود یا ضبط صدا با خطا روبه‌رو شد. دوباره تلاش کن.")
                                     }
@@ -1828,7 +1946,7 @@ fun MessengerChatScreen(
                     userId = userId,
                     repository = repository,
                     reactions = reactions,
-                    messageStatus = if (localPendingMessages.any { it.id == message.id }) {
+                    messageStatus = if (localPendingMessages.any { it.id == message.id } || message.id in pendingTransferById) {
                         MessageDeliveryStatus.SENDING
                     } else {
                         MessageStatusStore.status(message.id, messageStatuses[message.id] ?: MessageDeliveryStatus.SENT)
@@ -1865,7 +1983,8 @@ fun MessengerChatScreen(
                                 .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
                             reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                         }
-                    }
+                    },
+                    attachmentTransfer = pendingTransferById[message.id]
                     )
                 }
             }
