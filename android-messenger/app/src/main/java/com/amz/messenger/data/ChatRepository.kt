@@ -18,7 +18,10 @@ import io.github.jan.supabase.storage.resumable.ResumableUpload
 import io.ktor.http.ContentType
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.discard
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -833,8 +836,14 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        // Push notifications are intentionally disabled for this build.
-        // Do not block the first message send on an external notification request.
+        // Dispatch push out-of-band: message delivery must never wait for FCM.
+        // Only a newly inserted message triggers a push; idempotent retries do not duplicate it.
+        if (inserted) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { dispatchPushNotification(clientMessageId) }
+                    .onFailure { Log.w("AMZ-Push", "Push notification dispatch failed; message remains sent.", it) }
+            }
+        }
 
     }
 
