@@ -1824,6 +1824,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     var showDeleteMainAvatarConfirm by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var galleryBusy by remember { mutableStateOf(false) }
+    var galleryMessage by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repo.updateAvatar(userId, uri, context) }
@@ -1834,6 +1835,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             galleryBusy = true
+            galleryMessage = null
             val capacity = (6 - photos.size).coerceAtLeast(0)
             val selectedUris = uris.take(capacity)
             var addedCount = 0
@@ -1844,9 +1846,9 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                     .onFailure { lastError = it.message ?: "افزودن عکس پروفایل ناموفق بود." }
             }
             photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(photos)
-            if (addedCount > 0) onError("$addedCount عکس پروفایل اضافه شد.")
+            if (addedCount > 0) galleryMessage = "$addedCount عکس پروفایل اضافه شد."
             if (lastError != null) onError(lastError!!)
-            if (uris.size > capacity) onError("حداکثر ۶ عکس پروفایل می‌توانی داشته باشی.")
+            if (uris.size > capacity) galleryMessage = "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی."
             galleryBusy = false
         }
     }
@@ -1882,6 +1884,9 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                     }
                 }
             }
+        }
+        if (galleryMessage != null) {
+            Text(galleryMessage.orEmpty(), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
         }
         OutlinedButton(
             enabled = photos.size < 6 && !galleryBusy,
