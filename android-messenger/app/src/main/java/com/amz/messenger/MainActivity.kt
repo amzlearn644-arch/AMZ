@@ -9,6 +9,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +33,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -425,7 +433,7 @@ private fun LoginScreen(
     }
 
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF0E1621)),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -450,9 +458,9 @@ private fun LoginScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text("Rozhinagram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Rozhinagram", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
+            Text("پیام‌رسان شخصی، سریع و ساده", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") }) {
@@ -465,19 +473,21 @@ private fun LoginScreen(
             Spacer(Modifier.height(13.dp))
 
             Surface(
-                color = Color(0xFF17212B),
+                color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, Color(0xFF33495B)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 shadowElevation = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(20.dp)) {
-                    Text(
-                        if (register) "ساخت حساب" else "ورود به حساب",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    AnimatedContent(targetState = register, label = "login-register-title") { isRegister ->
+                        Text(
+                            if (isRegister) "ساخت حساب" else "ورود به حساب",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = username,
@@ -492,7 +502,8 @@ private fun LoginScreen(
                         colors = loginColors(),
                         isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
                         supportingText = {
-                            if (register && username.length >= 3) Text(when {
+                            if (register && username.length in 1..2) Text("نام کاربری باید حداقل ۳ حرف داشته باشد.")
+                            else if (register && username.length >= 3) Text(when {
                                 !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$")) -> "فقط حروف انگلیسی، عدد و _ مجاز است."
                                 checkingUsername -> "در حال بررسی نام کاربری…"
                                 usernameAvailability == true -> "این نام کاربری آزاد است."
@@ -501,7 +512,12 @@ private fun LoginScreen(
                             })
                         }
                     )
-                    if (register) {
+                    AnimatedVisibility(
+                        visible = register,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column {
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = phoneNumber,
@@ -523,6 +539,7 @@ private fun LoginScreen(
                             leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
                             colors = loginColors()
                         )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -548,7 +565,7 @@ private fun LoginScreen(
                         Spacer(Modifier.height(9.dp))
                         Text(
                             safeUiError(error, "عملیات انجام نشد. دوباره تلاش کنید."),
-                            color = Color(0xFFFFA8A8),
+                            color = MaterialTheme.colorScheme.error,
                             fontSize = 12.sp
                         )
                     }
@@ -563,10 +580,10 @@ private fun LoginScreen(
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5288C1),
-                            contentColor = Color.White,
-                            disabledContainerColor = Color(0xFF5288C1).copy(alpha = .46f),
-                            disabledContentColor = Color.White.copy(alpha = .94f)
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .46f),
+                            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .94f)
                         )
                     ) {
                         Text(if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود")
@@ -616,14 +633,16 @@ private fun LoginScreen(
                 Column {
                     Text("برای بازیابی رمز عبور یا رفع مشکل ثبت‌نام و ورود، در تلگرام به این حساب پیام بده:")
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "@Ammmin_33",
-                        color = Color(0xFF6ABBEF),
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
-                        }
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            "@Ammmin_33",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
+                            }
+                        )
+                    }
                     TextButton(onClick = {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
                     }) { Text("کپی شناسه پشتیبانی") }
@@ -637,14 +656,15 @@ private fun LoginScreen(
 }
 
 @Composable
+@Composable
 private fun loginColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedBorderColor = Color(0xFF526879),
-    focusedBorderColor = Color(0xFF5288C1),
-    unfocusedTextColor = Color.White,
-    focusedLabelColor = Color(0xFF8FC2F0),
-    unfocusedLabelColor = Color(0xFF9BB0C0),
-    cursorColor = Color(0xFF5288C1)
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary
 )
 
 /**
