@@ -170,7 +170,7 @@ fun MessengerChatScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> chatInForeground = true
-                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_DESTROY -> chatInForeground = false
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> chatInForeground = false
                 else -> Unit
             }
         }
