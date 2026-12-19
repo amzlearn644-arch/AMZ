@@ -317,14 +317,20 @@ class ChatRepository {
         }.decodeList<Profile>())
     }
 
-    suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {
+    suspend fun searchAllMessages(query: String, userId: String, pageSize: Int = 50): List<ChatMessage> {
         val clean = query.trim()
-        if (clean.length < 2) return emptyList()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        if (clean.length < 2 || userId.isBlank()) return emptyList()
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 100).toLong())
-        }.decodeList()
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
@@ -1302,14 +1308,20 @@ class ChatRepository {
         }
     }
 
-    suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> {
+    suspend fun searchMessages(conversationId: String, query: String, userId: String): List<ChatMessage> {
         val clean = query.trim()
-        if (clean.isBlank()) return emptyList()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        if (clean.isBlank() || userId.isBlank()) return emptyList()
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId); ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(50)
-        }.decodeList()
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun uploadAttachment(
