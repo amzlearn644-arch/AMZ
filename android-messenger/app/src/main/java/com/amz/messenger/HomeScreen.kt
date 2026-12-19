@@ -1191,7 +1191,7 @@ private fun MessengerConversationRow(
                     MessageDeliveryStatus.SENDING -> Icon(Icons.Filled.Schedule, "در حال ارسال", tint = messengerAccent, modifier = Modifier.size(14.dp))
                     MessageDeliveryStatus.SENT -> Icon(Icons.Filled.Done, "ارسال‌شده", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     MessageDeliveryStatus.DELIVERED -> Icon(Icons.Filled.DoneAll, "تحویل‌شده", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    MessageDeliveryStatus.READ -> Icon(Icons.Filled.DoneAll, "خوانده‌شده", tint = Color(0xFF63B8F4), modifier = Modifier.size(14.dp))
+                    MessageDeliveryStatus.READ -> Icon(Icons.Filled.DoneAll, "خوانده‌شده", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                 }
             }
         }
