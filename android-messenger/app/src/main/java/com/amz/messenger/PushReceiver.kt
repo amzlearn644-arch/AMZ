@@ -10,7 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 
-/** Displays Pushy messages with branded icon and Telegram-style quick actions. */
+/** Displays Pushy messages with the sender name and Telegram-style quick actions. */
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Do not display delayed/queued private messages after the user signs out.
@@ -20,14 +20,15 @@ class PushReceiver : BroadcastReceiver() {
         if (!prefs.getBoolean("enabled", true)) return
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
             .getString("app_language", "fa") == "en"
+        // The notification title is the person who sent the message, never the app name.
         val title = intent.getStringExtra("title")?.takeIf { it.isNotBlank() }
-            ?: if (isEnglish) "Rozhinagram" else "روزیناگرام"
+            ?: if (isEnglish) "New message" else "پیام جدید"
         val body = intent.getStringExtra("body") ?: intent.getStringExtra("message")
             ?: if (isEnglish) "New message" else "پیام جدید"
         val visibleBody = if (prefs.getBoolean("preview", true)) body
             else if (isEnglish) "New message" else "پیام جدید"
         val channelId = if (isEnglish) "rozhinagram_messages_en" else "rozhinagram_messages_fa"
-        val channelName = if (isEnglish) "Messages" else "پیام‌های روزیناگرام"
+        val channelName = if (isEnglish) "Messages" else "پیام‌ها"
         val conversationId = intent.getStringExtra("conversation_id")
         val notificationId = conversationId?.hashCode() ?: System.currentTimeMillis().toInt()
 
