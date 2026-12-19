@@ -50,11 +50,12 @@ fun Modifier.rozhinagramDoodleWallpaper(baseColor: Color): Modifier = drawBehind
                 val cx = x + step * .5f
                 val cy = y + step * .5f
                 canvas.rotate(if ((row + col) % 2 == 0) -13f else 11f, cx, cy)
+                canvas.drawText(if ((row + col) % 2 == 0) "π  ∑  √x  E=mc²" else "∫ dx  •  F=ma", x + 12f, y + 25f, textPaint)
 
                 when ((row * 3 + col) % 5) {
                     0 -> {
-                        canvas.drawText("π  ∑  √x  E=mc²", x + 12f, y + 34f, textPaint)
-                        canvas.drawText("a² + b² = c²", x + 28f, y + 58f, textPaint)
+                        canvas.drawText("a² + b² = c²", x + 24f, y + 52f, textPaint)
+                        canvas.drawText("x² + y²", x + 32f, y + 72f, textPaint)
                         canvas.drawCircle(x + 105f, y + 105f, 17f, linePaint)
                         canvas.drawLine(x + 84f, y + 105f, x + 126f, y + 105f, linePaint)
                     }
