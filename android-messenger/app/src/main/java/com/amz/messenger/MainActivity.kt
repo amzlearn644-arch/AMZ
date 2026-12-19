@@ -26,6 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
@@ -441,6 +444,38 @@ private fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.clickable { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        AnimatedContent(targetState = AMZLanguageState.language, label = "login-language-toggle") { languageCode ->
+                            Text(if (languageCode == "en") "English" else "فارسی", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    modifier = Modifier.clickable { AMZThemeState.setDark(!AMZThemeState.dark) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimatedContent(targetState = AMZThemeState.dark, label = "login-theme-toggle") { darkMode ->
+                            Icon(if (darkMode) Icons.Filled.DarkMode else Icons.Filled.LightMode, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        AnimatedContent(targetState = AMZThemeState.dark, label = "login-theme-label") { darkMode ->
+                            Text(if (darkMode) "Dark" else "Light", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.size(76.dp).background(
                     Brush.linearGradient(listOf(Color(0xFF75C9F5), Color(0xFF247CB5))),
@@ -459,14 +494,6 @@ private fun LoginScreen(
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") }) {
-                    Text(if (AMZLanguageState.isEnglish) "فارسی" else "English")
-                }
-                OutlinedButton(onClick = { AMZThemeState.setDark(!AMZThemeState.dark) }) {
-                    Text(if (AMZThemeState.dark) "☀ Light" else "☾ Dark")
-                }
-            }
             Spacer(Modifier.height(13.dp))
 
             Surface(
