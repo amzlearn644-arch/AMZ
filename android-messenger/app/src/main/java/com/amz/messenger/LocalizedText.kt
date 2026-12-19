@@ -577,6 +577,15 @@ private val faToEn = mapOf(
 fun localizeUiText(value: String): String {
     if (!AMZLanguageState.isEnglish) return value
     faToEn[value]?.let { return englishDigits(it) }
+    Regex("^شما توسط (.+) بلاک شده‌اید$").matchEntire(value)?.let {
+        return "You have been blocked by ${it.groupValues[1]}"
+    }
+    Regex("^(.+) در حال نوشتن(?:\\.\\.\\.)?$").matchEntire(value)?.let {
+        return "${it.groupValues[1]} is typing…"
+    }
+    Regex("^(.+) نفر آنلاین • گروه • (.+) عضو$").matchEntire(value)?.let {
+        return englishDigits("${it.groupValues[1]} online • ${it.groupValues[2]} members")
+    }
     Regex("^پیام برای (.+) دقیقهٔ دیگر زمان‌بندی شد\\.$").matchEntire(value)?.let {
         return englishDigits("Message scheduled in ${it.groupValues[1]} minutes.")
     }
