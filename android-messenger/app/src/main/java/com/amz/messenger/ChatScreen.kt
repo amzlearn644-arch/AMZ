@@ -84,6 +84,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
 import io.github.jan.supabase.realtime.PostgresAction
@@ -158,6 +161,45 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var chatInForeground by remember(item.conversation.id) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+
+    DisposableEffect(lifecycleOwner, item.conversation.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> chatInForeground = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_DESTROY -> chatInForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Tell the backend which conversation this installation is actively showing.
+    // The 20-second heartbeat expires server-side after 60 seconds if the app dies.
+    LaunchedEffect(item.conversation.id, userId, chatInForeground) {
+        val deviceId = PushRegistration.currentDeviceId(context)
+        if (!chatInForeground) {
+            runCatching { repository.setActiveChat(null, deviceId) }
+                .onFailure { Log.w("AMZ-Push", "Could not clear active chat state", it) }
+            return@LaunchedEffect
+        }
+        try {
+            while (isActive) {
+                runCatching { repository.setActiveChat(item.conversation.id, deviceId) }
+                    .onFailure { Log.w("AMZ-Push", "Could not update active chat state", it) }
+                delay(20_000)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { repository.setActiveChat(null, deviceId) }
+                    .onFailure { Log.w("AMZ-Push", "Could not clear active chat state", it) }
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
