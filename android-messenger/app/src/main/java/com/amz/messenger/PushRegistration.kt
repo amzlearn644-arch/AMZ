@@ -33,6 +33,7 @@ object PushRegistration {
                 .putString(PUSH_TOKEN_KEY, token)
                 .apply()
             registerToken(activity.applicationContext, token)
+            Pushy.listen(activity)
             Log.i("AMZ-Push", "Pushy device registration completed.")
         } catch (cancelled: CancellationException) {
             throw cancelled
