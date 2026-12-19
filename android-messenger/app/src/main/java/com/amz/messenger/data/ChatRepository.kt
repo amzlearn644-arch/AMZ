@@ -1455,13 +1455,31 @@ class ChatRepository {
             }
             size = bytes.size.toLong()
         }
+        val noteId = UUID.randomUUID().toString()
         return try {
-            val inserted = db["saved_notes"].insert(NewSavedNote(userId, cleanBody, path, name, mime, size)).decodeSingle<SavedNote>()
-            val signed = inserted.attachmentPath?.let { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }
+            val inserted = db["saved_notes"].insert(
+                NewSavedNote(userId, cleanBody, path, name, mime, size, id = noteId)
+            ).decodeSingle<SavedNote>()
+            val signed = inserted.attachmentPath?.let {
+                runCatching { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }.getOrNull()
+            }
             inserted.copy(signedUrl = signed)
-        } catch (error: Throwable) {
+        } catch (failure: Throwable) {
+            if (failure is CancellationException) throw failure
+            val committed = runCatching {
+                db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+                    filter { eq("id", noteId); eq("user_id", userId) }
+                    limit(1)
+                }.decodeList<SavedNote>().firstOrNull()
+            }.getOrNull()
+            if (committed != null) {
+                val signed = committed.attachmentPath?.let {
+                    runCatching { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }.getOrNull()
+                }
+                return committed.copy(signedUrl = signed)
+            }
             path?.let { runCatching { client.storage.from("amz-saved-notes").delete(it) } }
-            throw error
+            throw failure
         }
     }
 
