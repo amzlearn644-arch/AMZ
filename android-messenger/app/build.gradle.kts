@@ -18,8 +18,8 @@ android {
         applicationId = "com.rozhinagram.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.6.5"
+        versionCode = 14
+        versionName = "0.6.6"
     }
 
     signingConfigs {
@@ -55,7 +55,7 @@ android {
 
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"https://jpimozrtiganabybumcp.supabase.co\"")
-        buildConfigField("String", "BUILD_DATE", "\"2026-12-18\"")
+        buildConfigField("String", "BUILD_DATE", "\"2026-12-20\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_30CK_uveRK3rY2hRxqgCDQ_ygwb5Yt7\"")
     }
 }
