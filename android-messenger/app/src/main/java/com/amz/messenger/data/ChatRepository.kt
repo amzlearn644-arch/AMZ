@@ -475,7 +475,7 @@ class ChatRepository {
             }.decodeList<ChatMessage>()
         }
         val visibleRows = if (userId.isNullOrBlank() || rows.isEmpty()) rows else {
-            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id")) {
+            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
                 filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
                 limit(rows.size.toLong())
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
