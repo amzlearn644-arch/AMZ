@@ -8,57 +8,82 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 
-/**
- * Displays data-only Pushy messages using the same local privacy preferences
- * that were already used by the former FCM notification receiver.
- */
+/** Displays Pushy messages with branded icon and Telegram-style quick actions. */
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = context.getSharedPreferences("amz_notification_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", true)) return
-
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
             .getString("app_language", "fa") == "en"
-        val title = intent.getStringExtra("title")
-            ?.takeIf { it.isNotBlank() }
+        val title = intent.getStringExtra("title")?.takeIf { it.isNotBlank() }
             ?: if (isEnglish) "Rozhinagram" else "روزیناگرام"
-        val body = intent.getStringExtra("body")
-            ?: intent.getStringExtra("message")
+        val body = intent.getStringExtra("body") ?: intent.getStringExtra("message")
             ?: if (isEnglish) "New message" else "پیام جدید"
-        val preview = prefs.getBoolean("preview", true)
-        val visibleBody = if (preview) body else if (isEnglish) "New message" else "پیام جدید"
-
+        val visibleBody = if (prefs.getBoolean("preview", true)) body
+            else if (isEnglish) "New message" else "پیام جدید"
         val channelId = if (isEnglish) "rozhinagram_messages_en" else "rozhinagram_messages_fa"
         val channelName = if (isEnglish) "Messages" else "پیام‌های روزیناگرام"
         val conversationId = intent.getStringExtra("conversation_id")
+        val notificationId = conversationId?.hashCode() ?: System.currentTimeMillis().toInt()
+
         val openChat = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("conversation_id", conversationId)
         }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            conversationId?.hashCode() ?: 0,
-            openChat,
+        val contentIntent = PendingIntent.getActivity(
+            context, notificationId, openChat,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH)
             )
         }
-
-        val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_rozhinagram)
             .setContentTitle(title)
             .setContentText(visibleBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(visibleBody))
-            .setContentIntent(pendingIntent)
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .build()
 
-        manager.notify(conversationId?.hashCode() ?: System.currentTimeMillis().toInt(), notification)
+        if (!conversationId.isNullOrBlank()) {
+            val markIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_READ
+                putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val markPending = PendingIntent.getBroadcast(
+                context, notificationId + 1, markIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val replyIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_REPLY
+                putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val replyPending = PendingIntent.getBroadcast(
+                context, notificationId + 2, replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_TEXT_REPLY)
+                .setLabel(if (isEnglish) "Write a reply…" else "نوشتن پاسخ…")
+                .build()
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
+                if (isEnglish) "Reply" else "پاسخ",
+                replyPending
+            ).addRemoteInput(remoteInput).setAllowGeneratedReplies(true).build()
+            builder.addAction(replyAction)
+            builder.addAction(
+                android.R.drawable.ic_menu_view,
+                if (isEnglish) "Mark as read" else "خوانده شد",
+                markPending
+            )
+        }
+        manager.notify(notificationId, builder.build())
     }
 }
