@@ -204,15 +204,18 @@ class AuthRepository {
     suspend fun signOut(context: Context) {
         // Hide queued/stale notifications immediately, even if the device is offline.
         PushRegistration.markSignedOut(context)
-        // Clear this installation's server token before ending the authenticated session.
-        runCatching {
-            SupabaseProvider.client.postgrest.rpc("unregister_my_device_push_token", buildJsonObject {
-                put("p_device_id", PushRegistration.currentDeviceId(context))
-            })
-        }.onFailure {
-            Log.w("AMZ-Push", "Could not clear this device's push token during sign out.", it)
+        // Account deletion may already have cleared the local session.
+        if (auth.currentSessionOrNull() != null) {
+            // Clear this installation's server token before ending the authenticated session.
+            runCatching {
+                SupabaseProvider.client.postgrest.rpc("unregister_my_device_push_token", buildJsonObject {
+                    put("p_device_id", PushRegistration.currentDeviceId(context))
+                })
+            }.onFailure {
+                Log.w("AMZ-Push", "Could not clear this device's push token during sign out.", it)
+            }
+            auth.signOut()
         }
-        auth.signOut()
     }
 
     fun currentUserId(): String? = auth.currentUserOrNull()?.id
