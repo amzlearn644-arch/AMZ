@@ -62,9 +62,11 @@ object PushRegistration {
                 if (token == null) put("p_push_token", JsonNull) else put("p_push_token", token)
                 put("p_app_version", BuildConfig.VERSION_NAME)
             })
-            SupabaseProvider.client.postgrest.rpc("check_current_device", buildJsonObject {
+            val allowed = SupabaseProvider.client.postgrest.rpc("check_current_device", buildJsonObject {
                 put("p_device_id", deviceId)
             }).decodeAs<Boolean>()
+            if (allowed) markSignedIn(context)
+            allowed
         }.onFailure {
             Log.w("AMZ-Push", "Could not sync device registration with Supabase.", it)
         }.getOrDefault(false)
@@ -81,6 +83,16 @@ object PushRegistration {
         })
     }
 
+    fun markSignedIn(context: Context) {
+        context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, true).apply()
+    }
+
+    fun markSignedOut(context: Context) {
+        context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, false).apply()
+    }
+
     fun currentDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences("amz_device", Context.MODE_PRIVATE)
         return prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
@@ -90,4 +102,5 @@ object PushRegistration {
 
     private const val PUSH_PREFERENCES = "amz_push_preferences"
     private const val PUSH_TOKEN_KEY = "pushy_device_token"
+    const val ACCOUNT_SIGNED_IN_KEY = "account_signed_in"
 }
