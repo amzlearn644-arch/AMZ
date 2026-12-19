@@ -2264,7 +2264,8 @@ private fun MessengerMessageBubble(
     onLongClick: () -> Unit,
     pollState: PollUiState?,
     onPollVote: (String) -> Unit,
-    onReaction: (String) -> Unit
+    onReaction: (String) -> Unit,
+    attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null
 ) {
     val mine = message.senderId == userId
     val context = LocalContext.current
@@ -2444,7 +2445,43 @@ private fun MessengerMessageBubble(
                                 .clip(RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (url != null) {
+                            if (attachmentTransfer != null) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AMZAnimatedImage(
+                                        model = attachmentTransfer.uri,
+                                        contentDescription = "در حال ارسال تصویر",
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                    Surface(
+                                        color = Color(0xB9000000),
+                                        shape = CircleShape,
+                                        modifier = Modifier.size(58.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (attachmentTransfer.status == "failed") {
+                                                Icon(Icons.Filled.ErrorOutline, "ارسال ناموفق", tint = Color.White, modifier = Modifier.size(28.dp))
+                                            } else {
+                                                CircularProgressIndicator(
+                                                    progress = { attachmentTransfer.progress / 100f },
+                                                    modifier = Modifier.size(42.dp),
+                                                    color = Color.White,
+                                                    trackColor = Color.White.copy(alpha = .25f),
+                                                    strokeWidth = 3.dp
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ناموفق" else "${attachmentTransfer.progress}٪",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                                            .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else if (url != null) {
                                 AMZAnimatedImage(
                                     model = url,
                                     contentDescription = localizeUiText("تصویر پیام"),
@@ -2512,7 +2549,27 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
-                        if (showInlineVideo && url != null) {
+                        if (attachmentTransfer != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        progress = { attachmentTransfer.progress / 100f },
+                                        modifier = Modifier.size(40.dp),
+                                        strokeWidth = 3.dp
+                                    )
+                                    Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(attachmentTransfer.fileName, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویدئو · ${attachmentTransfer.progress}٪",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else if (showInlineVideo && url != null) {
                             MessengerInlineVideoPlayer(url!!, onClose = { showInlineVideo = false })
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2531,7 +2588,27 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "voice" -> {
-                        if (url != null) {
+                        if (attachmentTransfer != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        progress = { attachmentTransfer.progress / 100f },
+                                        modifier = Modifier.size(40.dp),
+                                        strokeWidth = 3.dp
+                                    )
+                                    Icon(Icons.Filled.Mic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("پیام صوتی", fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویس · ${attachmentTransfer.progress}٪",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else if (url != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
                                     MessengerInlineAudioPlayer(
@@ -2552,13 +2629,33 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                            Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (attachmentTransfer != null) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    progress = { attachmentTransfer.progress / 100f },
+                                    modifier = Modifier.size(38.dp),
+                                    strokeWidth = 3.dp
+                                )
+                                Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(attachmentTransfer.fileName, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(
+                                    if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال · ${attachmentTransfer.progress}٪",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل", tint = MaterialTheme.colorScheme.primary) }
                         }
-                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل", tint = MaterialTheme.colorScheme.primary) }
                     }
                     else -> {
                         if (message.deletedAt != null) {
