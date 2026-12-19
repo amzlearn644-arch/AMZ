@@ -113,6 +113,7 @@ fun MessengerHome(
     var showDataStorage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showLanguage by remember { mutableStateOf(false) }
+    var showCalendar by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteAccountConfirm by remember { mutableStateOf(false) }
@@ -604,6 +605,7 @@ fun MessengerHome(
                         onDataStorage = { showDataStorage = true },
                         onAbout = { showAbout = true },
                         onLanguage = { showLanguage = true },
+                        onCalendar = { showCalendar = true },
                         onTheme = onThemeToggle,
                         onChatAppearance = { showChatAppearance = true },
                         onSignOut = { showSignOutConfirm = true },
@@ -810,6 +812,7 @@ fun MessengerHome(
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
     if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
+    if (showCalendar) MessengerCalendarPage(onDismiss = { showCalendar = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
@@ -1587,6 +1590,7 @@ private fun MessengerSettings(
     onDataStorage: () -> Unit,
     onAbout: () -> Unit,
     onLanguage: () -> Unit,
+    onCalendar: () -> Unit,
     onTheme: () -> Unit,
     onChatAppearance: () -> Unit,
     onSignOut: () -> Unit,
@@ -1654,6 +1658,7 @@ private fun MessengerSettings(
 
         if (matches("زبان برنامه", "فارسی English")) MessengerSettingsSection("زبان")
         if (matches("زبان برنامه", "فارسی English")) MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی / English", onLanguage, Color(0xFF6B9DD1))
+        if (matches("تقویم تاریخ", "شمسی میلادی")) MessengerSettingRow(Icons.Filled.CalendarMonth, "تقویم تاریخ", if (MessengerCalendarState.isJalali) "شمسی" else "میلادی", onCalendar, Color(0xFF6B9DD1))
 
         if (matches("درباره Rozhinagram", "نسخه")) MessengerSettingsSection("درباره")
         if (matches("درباره Rozhinagram", "نسخه")) MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ " + BuildConfig.VERSION_NAME, onAbout, Color(0xFF8F9DAA))
