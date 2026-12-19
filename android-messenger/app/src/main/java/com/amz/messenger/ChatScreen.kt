@@ -22,7 +22,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +42,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +52,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -139,6 +141,14 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
+    var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
+    var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
+    var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    var showHistoryDeleteConfirm by remember { mutableStateOf(false) }
+    var showChatDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteAllConfirm by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -240,7 +250,7 @@ fun MessengerChatScreen(
     }
 
     suspend fun refresh() = refreshMutex.withLock {
-        var latest = runCatching { repository.getMessages(item.conversation.id, userId, pageSize = 100) }
+        var latest = runCatching { repository.getMessages(item.conversation.id, userId, pageSize = 50) }
             .getOrElse {
                 Log.w("AMZ-Chat", "Message refresh failed; showing cached conversation", it)
                 val cached = runCatching {
@@ -273,7 +283,14 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
-        if (messages != latest) messages = latest
+        if (messages.isEmpty()) {
+            messages = latest
+            hasOlderMessages = latest.size >= 50
+        } else {
+            val latestById = (messages + latest).associateBy { it.id }
+            val merged = latestById.values.sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+            if (messages != merged) messages = merged
+        }
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
         // between the send acknowledgement and PostgREST visibility.
@@ -329,6 +346,42 @@ fun MessengerChatScreen(
         MessageStatusStore.update(fetchedStatuses)
         messageStatuses = MessageStatusStore.snapshot(latest.filter { it.senderId == userId }.map { it.id })
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
+    }
+
+    LaunchedEffect(directPeerId) {
+        directBlockState = if (directPeerId == null) 0 else runCatching {
+            repository.getDirectBlockState(directPeerId)
+        }.getOrDefault(0)
+    }
+
+    LaunchedEffect(listState, item.conversation.id) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collectLatest { firstVisible ->
+                if (firstVisible <= 1 && messages.isNotEmpty() && hasOlderMessages && !loadingOlderMessages && initialMessageId == null) {
+                    val cursor = messages.firstOrNull()?.createdAt ?: return@collectLatest
+                    loadingOlderMessages = true
+                    val oldIndex = listState.firstVisibleItemIndex
+                    val oldOffset = listState.firstVisibleItemScrollOffset
+                    val older = runCatching { repository.getOlderMessages(item.conversation.id, userId, cursor, 50) }.getOrDefault(emptyList())
+                    if (older.isEmpty()) hasOlderMessages = false
+                    else {
+                        val distinct = older.filterNot { old -> messages.any { it.id == old.id } }
+                        if (distinct.isEmpty()) hasOlderMessages = false
+                        else {
+                            val newDayHeaders = distinct.indices.count { i ->
+                                (i == 0 && messengerDateKey(distinct[i].createdAt) != messengerDateKey(messages.first().createdAt)) ||
+                                    (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
+                            }
+                            messages = (distinct + messages).distinctBy { it.id }
+                            withFrameNanos { }
+                            runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
+                            if (distinct.size < 50) hasOlderMessages = false
+                        }
+                    }
+                    loadingOlderMessages = false
+                }
+            }
     }
 
     LaunchedEffect(chatRetryRequested) {
@@ -962,6 +1015,7 @@ fun MessengerChatScreen(
     }
 
     Scaffold(
+        containerColor = MessengerChatStyleState.wallpaperColor(),
         snackbarHost = { SnackbarHost(chatSnackbarHostState) },
         topBar = {
             TopAppBar(
@@ -1480,7 +1534,8 @@ fun MessengerChatScreen(
         if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp).imeNestedScroll(),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
+                .background(MessengerChatStyleState.wallpaperColor()),
             contentPadding = PaddingValues(vertical = 9.dp),
             verticalArrangement = Arrangement.Bottom
         ) {
@@ -1884,7 +1939,7 @@ private fun MessengerMessageBubble(
                             change.consume()
                         },
                         onDragEnd = {
-                            if (horizontalDistance >= replyThreshold) onReply(message)
+                            if (horizontalDistance <= -replyThreshold) onReply(message)
                         },
                         onDragCancel = { horizontalDistance = 0f }
                     )
@@ -1894,7 +1949,7 @@ private fun MessengerMessageBubble(
             color = when {
                 emojiOnly -> Color.Transparent
                 selected -> Color(0xFF355F83)
-                mine -> Color(0xFF2B5278)
+                mine -> MessengerChatStyleState.accentColor()
                 else -> Color(0xFF182533)
             },
             contentColor = Color.White,
@@ -2100,7 +2155,7 @@ private fun MessengerMessageBubble(
                                 fontSize = 14.sp
                             )
                         } else {
-                            androidx.compose.material3.Text(message.body, fontSize = 14.sp)
+                            androidx.compose.material3.Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                 }
