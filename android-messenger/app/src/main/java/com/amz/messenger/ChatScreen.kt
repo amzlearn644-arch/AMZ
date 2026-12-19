@@ -954,6 +954,17 @@ fun MessengerChatScreen(
             repository = repository,
             userId = userId,
             canEdit = item.myRole == "owner" || item.myRole == "admin",
+            canDelete = item.myRole == "owner" || item.myAdminPermissions["delete_conversation"] == true,
+            onDelete = {
+                scope.launch {
+                    runCatching { repository.deleteGroupChannelForEveryone(item.conversation.id) }
+                        .onSuccess {
+                            showConversationSettings = false
+                            onBack()
+                        }
+                        .onFailure { reportChatMessage(it.message ?: "حذف گروه یا کانال ناموفق بود.") }
+                }
+            },
             onChanged = onChanged,
             onError = reportChatMessage,
             onManageMembers = { showConversationSettings = false; showMembers = true },
@@ -2820,6 +2831,8 @@ private fun ConversationSettingsDialog(
     repository: ChatRepository,
     userId: String,
     canEdit: Boolean,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
     onChanged: () -> Unit,
     onError: (String) -> Unit,
     onManageMembers: () -> Unit,
@@ -2840,6 +2853,7 @@ private fun ConversationSettingsDialog(
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
     var requiresApproval by remember(item.conversation.id) { mutableStateOf(item.conversation.requiresInviteApproval) }
+    var showDeleteConfirm by remember(item.conversation.id) { mutableStateOf(false) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -2849,7 +2863,7 @@ private fun ConversationSettingsDialog(
         text = {
             Column(
                 Modifier.fillMaxWidth()
-                    .heightIn(max = 430.dp)
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2916,6 +2930,18 @@ private fun ConversationSettingsDialog(
                         Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF5288C1), checkedBorderColor = Color(0xFF5288C1), uncheckedThumbColor = Color(0xFFD4DDE5), uncheckedTrackColor = Color(0xFF344453), uncheckedBorderColor = Color(0xFF526879)))
                     }
                 }
+                if (canDelete) {
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Icon(Icons.Filled.DeleteForever, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (item.conversation.conversationType == "channel") "حذف دائمی کانال" else "حذف دائمی گروه")
+                    }
+                }
                 if (!canEdit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -2938,6 +2964,24 @@ private fun ConversationSettingsDialog(
         },
         dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text("لغو") } }
     )
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(if (item.conversation.conversationType == "channel") "حذف دائمی کانال؟" else "حذف دائمی گروه؟") },
+            text = { Text("این گفتگو، پیام‌ها و فایل‌های وابسته از سرور حذف می‌شوند و دیگر برای هیچ‌یک از اعضا قابل دسترسی نخواهند بود. این عملیات برگشت‌پذیر نیست.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("حذف دائمی") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 private val emojiOnlyMessageRegex = Regex("^[\\p{So}\\p{Sk}\\p{M}\\s\\u200D\\uFE0F\\u20E3]+$")
