@@ -143,7 +143,6 @@ fun MessengerChatScreen(
     val listState = rememberLazyListState()
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
-    var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var showHistoryDeleteConfirm by remember { mutableStateOf(false) }
@@ -151,6 +150,7 @@ fun MessengerChatScreen(
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
+    var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
     var peerPhotos by remember(directPeerId) { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var showPeerProfile by remember { mutableStateOf(false) }
@@ -382,6 +382,10 @@ fun MessengerChatScreen(
                     loadingOlderMessages = false
                 }
             }
+    }
+
+    LaunchedEffect(directPeerId) {
+        directBlockState = if (directPeerId == null) 0 else runCatching { repository.getDirectBlockState(directPeerId) }.getOrDefault(0)
     }
 
     LaunchedEffect(chatRetryRequested) {
@@ -1039,6 +1043,7 @@ fun MessengerChatScreen(
                         } else null
                         val peerTyping = typingPresence != null || fallbackTyping != null
                         val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
+                        val onlineGroupMembers = presenceByUser.values.map { it.userId }.filter { it != userId }.distinct().size
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                 .clickable {
@@ -1061,8 +1066,11 @@ fun MessengerChatScreen(
                                 Text(
                                     when {
                                         connectionStatus != "Rozhinagram" -> "Connecting…"
+                                        directPeerId != null && directBlockState == 1 -> "شما توسط ${item.title} بلاک شده‌اید"
+                                        directPeerId != null && directBlockState == 2 -> "این مخاطب توسط شما بلاک شده است"
                                         item.conversation.conversationType == "channel" -> "کانال عمومی"
                                         peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: fallbackTyping?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
+                                        directPeerId == null && item.conversation.conversationType == "group" -> "${onlineGroupMembers} نفر آنلاین • ${item.subtitle}"
                                         peerOnline && canShowPeerLastSeen -> "آنلاین"
                                         canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
                                         directPeerId != null -> "آخرین بازدید مخفی است"
@@ -1096,18 +1104,14 @@ fun MessengerChatScreen(
                             reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
                         }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها") }
                         IconButton(onClick = {
-                            val ids = selectedMessageIds.toList()
-                            scope.launch {
-                                var failures = 0
-                                ids.forEach { id ->
-                                    runCatching { repository.deleteMessageForMe(id) }.onFailure { failures++ }
-                                }
-                                selectedMessageIds = emptySet()
-                                refresh()
-                                if (failures == 0) reportChatMessage("پیام‌های انتخاب‌شده برای شما حذف شدند.")
-                                else reportChatMessage("حذف بعضی پیام‌ها ناموفق بود.")
-                            }
-                        }) { Icon(Icons.Filled.DeleteOutline, "حذف برای من", tint = MaterialTheme.colorScheme.error) }
+                            messages.firstOrNull { it.id in selectedMessageIds }?.let { replyTo = it }
+                            selectedMessageIds = emptySet()
+                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ") }
+                        IconButton(onClick = {
+                            messages.firstOrNull { it.id in selectedMessageIds }?.let { forwardingMessage = it }
+                            selectedMessageIds = emptySet()
+                        }) { Icon(Icons.Filled.Forward, "فوروارد") }
+                        IconButton(onClick = { showDeleteSelectedConfirm = true }) { Icon(Icons.Filled.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error) }
                         IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
                     } else {
                     if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
@@ -1144,11 +1148,25 @@ fun MessengerChatScreen(
                                 )
                             }
                             DropdownMenuItem(
+                                text = { Text("پاک‌کردن تاریخچه") },
+                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) },
+                                onClick = { menu = false; showHistoryDeleteConfirm = true }
+                            )
+                            if (item.conversation.conversationType == "direct") DropdownMenuItem(
+                                text = { Text("حذف گفتگو") },
+                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null) },
+                                onClick = { menu = false; showChatDeleteConfirm = true }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
                                 leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
                                 onClick = {
                                     menu = false
-                                    scope.launch { runCatching { repository.setConversationPreference(item.conversation.id, userId, muted = !item.muted) }; onChanged() }
+                                    scope.launch {
+                                        runCatching { repository.setConversationPreference(item.conversation.id, userId, muted = !item.muted) }
+                                            .onSuccess { onChanged() }
+                                            .onFailure { reportChatMessage(it.message ?: "تغییر اعلان‌ها ناموفق بود.") }
+                                    }
                                 }
                             )
                             DropdownMenuItem(
@@ -1170,8 +1188,8 @@ fun MessengerChatScreen(
                                     menu = false
                                     scope.launch {
                                         runCatching { repository.blockUser(userId, item.peerId) }
+                                            .onSuccess { directBlockState = 2; reportChatMessage("این مخاطب مسدود شد.") }
                                             .onFailure { reportChatMessage(it.message ?: "مسدودسازی ناموفق بود.") }
-                                        onBack()
                                     }
                                 }
                             )
@@ -1201,7 +1219,22 @@ fun MessengerChatScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
-                if (pendingOutboxCount > 0) {
+                if (directPeerId != null && directBlockState != 0) {
+                    Text(
+                        if (directBlockState == 1) "شما توسط ${item.title} بلاک شده‌اید؛ امکان ارسال پیام وجود ندارد." else "این مخاطب توسط شما بلاک شده است؛ برای گفتگو ابتدا او را از بلاک خارج کنید.",
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
+                    )
+                    if (directBlockState == 2) TextButton(onClick = {
+                        scope.launch {
+                            runCatching { repository.unblockUser(userId, directPeerId) }
+                                .onSuccess { directBlockState = 0; reportChatMessage("بلاک کاربر برداشته شد.") }
+                                .onFailure { reportChatMessage(it.message ?: "رفع بلاک ناموفق بود.") }
+                        }
+                    }) { Text("رفع مسدودیت") }
+                } else {
+                if (directBlockState == 0 && pendingOutboxCount > 0) {
                     Text(
                         "در صف ارسال: $pendingOutboxCount پیام • تلاش مجدد خودکار",
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp),
@@ -1209,7 +1242,7 @@ fun MessengerChatScreen(
                         fontSize = 10.sp
                     )
                 }
-                if (replyTo != null) {
+                if (directBlockState == 0 && replyTo != null) {
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
@@ -1228,7 +1261,7 @@ fun MessengerChatScreen(
                     Spacer(Modifier.height(5.dp))
                 }
 
-                if (messageTtlSeconds > 0L) {
+                if (directBlockState == 0 && messageTtlSeconds > 0L) {
                     Text(
                         "حذف خودکار پیام‌های جدید: " + when (messageTtlSeconds) {
                             60L -> "۱ دقیقه"
@@ -1243,11 +1276,13 @@ fun MessengerChatScreen(
                     )
                 }
 
+                if (directBlockState == 0) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emojiVisible = !emojiVisible }) {
                         Icon(Icons.Outlined.Mood, "ایموجی", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
                     }
 
+                    CompositionLocalProvider(LocalLayoutDirection provides if (AMZLanguageState.isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                     OutlinedTextField(
                         value = messageText,
                         onValueChange = { messageText = it },
@@ -1264,6 +1299,7 @@ fun MessengerChatScreen(
                             cursorColor = Color(0xFF8DB9DC)
                         )
                     )
+                    }
 
                     Box {
                         IconButton(onClick = { attachmentMenuExpanded = true }) {
@@ -1414,10 +1450,8 @@ fun MessengerChatScreen(
                                             confirmedSent = true
                                             replyTo = null
                                             runCatching { draftPreferences.edit().remove(draftKey).apply() }
-                                            runCatching { refresh() }
-                                                .onFailure { Log.w("AMZ-Chat", "Post-send refresh failed", it) }
-                                            runCatching { onChanged() }
-                                                .onFailure { Log.w("AMZ-Chat", "Post-send conversation update failed", it) }
+                                            scope.launch { runCatching { refresh() } }
+                                            scope.launch { runCatching { onChanged() } }
                                         }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
@@ -1490,6 +1524,7 @@ fun MessengerChatScreen(
                     }
                 }
 
+                }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
@@ -1574,10 +1609,12 @@ fun MessengerChatScreen(
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
                     onReply = { replyTo = it; selectedMessage = null },
-                    onClick = { if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id) },
-                    onLongClick = {
+                    onClick = {
                         if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
-                        else selectedMessage = message
+                        else quickReactionMessage = message
+                    },
+                    onLongClick = {
+                        selectedMessageIds = if (message.id in selectedMessageIds) selectedMessageIds - message.id else selectedMessageIds + message.id
                     },
                     onPollVote = { optionId ->
                         scope.launch {
