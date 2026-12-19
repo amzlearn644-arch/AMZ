@@ -16,6 +16,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +49,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -2043,6 +2047,8 @@ private fun MessengerMessageBubble(
         message.messageType !in setOf("sticker", "poll", "image", "gif", "video", "voice", "file") &&
         !emojiOnly
     val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
+    var dragOffset by remember(message.id) { mutableFloatStateOf(0f) }
+    val swipeScope = rememberCoroutineScope()
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
     val statusTextColor =
         if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
@@ -2087,19 +2093,35 @@ private fun MessengerMessageBubble(
             modifier = Modifier
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
-                // Telegram-style reply gesture: swipe the bubble to the right.
+                // Physically drag the bubble from right to left; snap back with a spring.
+                .graphicsLayer { translationX = dragOffset }
                 .pointerInput(message.id) {
                     var horizontalDistance = 0f
                     val replyThreshold = 72.dp.toPx()
+                    val maxDrag = 104.dp.toPx()
+                    fun settleBack() {
+                        swipeScope.launch {
+                            Animatable(dragOffset).animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(stiffness = Spring.StiffnessMedium)
+                            ) { value, _ -> dragOffset = value }
+                        }
+                    }
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             horizontalDistance += dragAmount
+                            dragOffset = horizontalDistance.coerceIn(-maxDrag, 0f)
                             change.consume()
                         },
                         onDragEnd = {
                             if (horizontalDistance <= -replyThreshold) onReply(message)
+                            horizontalDistance = 0f
+                            settleBack()
                         },
-                        onDragCancel = { horizontalDistance = 0f }
+                        onDragCancel = {
+                            horizontalDistance = 0f
+                            settleBack()
+                        }
                     )
                 }
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
