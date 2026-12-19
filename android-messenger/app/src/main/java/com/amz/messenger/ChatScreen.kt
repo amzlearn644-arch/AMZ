@@ -1621,9 +1621,15 @@ fun MessengerChatScreen(
                             messageText = it.text
                             messageSelection = it.selection
                             emojiVisible = false
+                            emojiPickerRequested = false
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .onFocusChanged { state -> if (state.isFocused) emojiVisible = false },
+                            .onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    emojiVisible = false
+                                    emojiPickerRequested = false
+                                }
+                            },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
