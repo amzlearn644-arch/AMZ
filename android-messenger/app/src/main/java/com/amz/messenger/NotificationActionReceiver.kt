@@ -24,6 +24,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 withTimeout(25_000) {
+                    // A notification action can cold-start the process. Wait until
+                    // Supabase has restored the persisted session before issuing RPCs.
+                    SupabaseProvider.client.auth.awaitInitialization()
                     val repository = ChatRepository()
                     when (intent.action) {
                         ACTION_MARK_READ -> repository.markRead(conversationId, "")
