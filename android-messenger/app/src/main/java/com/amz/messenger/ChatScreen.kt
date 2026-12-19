@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.AnnotatedString
@@ -135,6 +136,7 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
@@ -1452,6 +1454,14 @@ fun MessengerChatScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("ارسال ویدئو") },
+                                leadingIcon = { Icon(Icons.Filled.Videocam, null) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    attachmentPicker.launch(arrayOf("video/*"))
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("نظرسنجی") },
                                 leadingIcon = { Icon(Icons.Filled.Poll, null) },
                                 onClick = {
@@ -1652,7 +1662,10 @@ fun MessengerChatScreen(
 
                 }
                 AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
+                    MessengerEmojiPicker({ emoji ->
+                        messageText += emoji
+                        keyboardController?.hide()
+                    }, { emojiVisible = false })
                 }
                 conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
