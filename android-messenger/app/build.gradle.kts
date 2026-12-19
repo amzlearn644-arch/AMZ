@@ -5,16 +5,37 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val signingStoreFilePath = providers.gradleProperty("ROZHINAGRAM_STORE_FILE").orNull
+val signingStorePassword = providers.gradleProperty("ROZHINAGRAM_STORE_PASSWORD").orNull
+val signingKeyAlias = providers.gradleProperty("ROZHINAGRAM_KEY_ALIAS").orNull
+val signingKeyPassword = providers.gradleProperty("ROZHINAGRAM_KEY_PASSWORD").orNull
+
 android {
     namespace = "com.amz.messenger"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.amz.messenger"
+        applicationId = "com.rozhinagram.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.6.2"
+        versionCode = 12
+        versionName = "0.6.4"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = signingStoreFilePath?.let { file(it) }
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
@@ -34,6 +55,7 @@ android {
 
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"https://jpimozrtiganabybumcp.supabase.co\"")
+        buildConfigField("String", "BUILD_DATE", "\"2026-12-18\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_30CK_uveRK3rY2hRxqgCDQ_ygwb5Yt7\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${providers.gradleProperty("FIREBASE_API_KEY").orNull.orEmpty()}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${providers.gradleProperty("FIREBASE_APP_ID").orNull.orEmpty()}\"")

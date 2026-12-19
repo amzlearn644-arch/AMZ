@@ -1,10 +1,7 @@
 package com.amz.messenger
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,26 +31,45 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
         }
     }
     LaunchedEffect(Unit) { reload() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("دستگاه‌های فعال") },
-        text = {
+    MessengerFullScreenPage("دستگاه‌های فعال", onDismiss) {
+        Text("دستگاه‌های ثبت‌شده برای حساب تو. با لغو یک دستگاه، دسترسی برنامه در اجرای بعدی آن مسدود می‌شود.", fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (devices.isEmpty()) {
+            Text("دستگاهی ثبت نشده است.", modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            // The parent page already scrolls; keep one scroll container instead of
+            // nesting a LazyColumn inside its verticalScroll.
             Column(Modifier.fillMaxWidth()) {
-                Text("دستگاه‌های ثبت‌شده برای حساب تو. با لغو یک دستگاه، دسترسی برنامه در اجرای بعدی آن مسدود می‌شود.", fontSize = 11.sp)
-                Spacer(Modifier.height(8.dp))
-                if (loading) CircularProgressIndicator()
-                else if (devices.isEmpty()) Text("دستگاهی ثبت نشده است.")
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(devices, key = { it.id }) { device ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.PhoneAndroid, null)
-                            Spacer(Modifier.width(10.dp))
+                devices.forEach { device ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.PhoneAndroid, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(device.deviceName, style = MaterialTheme.typography.titleSmall)
-                                Text("آخرین فعالیت: " + runCatching {
-                                    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(device.lastActiveAt))
-                                }.getOrDefault(device.lastActiveAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"), fontSize = 10.sp)
+                                Text(device.deviceName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                Text(
+                                    "آخرین فعالیت: " + runCatching {
+                                        DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(device.lastActiveAt))
+                                    }.getOrDefault(device.lastActiveAt),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"),
+                                    fontSize = 10.sp,
+                                    color = if (device.deviceId == currentDeviceId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             if (device.deviceId != currentDeviceId) {
                                 TextButton(onClick = {
@@ -65,12 +81,11 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
                                 }) { Text("لغو", color = MaterialTheme.colorScheme.error) }
                             }
                         }
-                        HorizontalDivider()
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
-        dismissButton = { TextButton(onClick = { reload() }) { Text("تازه‌سازی") } }
-    )
+        }
+        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = { reload() }, modifier = Modifier.fillMaxWidth()) { Text("تازه‌سازی فهرست") }
+    }
 }

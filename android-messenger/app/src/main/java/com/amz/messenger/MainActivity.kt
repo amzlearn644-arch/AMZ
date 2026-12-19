@@ -9,6 +9,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,11 +27,14 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,10 +55,14 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
 import io.github.jan.supabase.realtime.track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -61,6 +75,28 @@ object GlobalRealtimeStatus {
 object AMZThemeState {
     var dark = true
     var setDark: (Boolean) -> Unit = {}
+}
+
+object AMZLanguageState {
+    var language by mutableStateOf("fa")
+    var setLanguage: (String) -> Unit = {}
+    val isEnglish: Boolean get() = language == "en"
+}
+
+object MessengerChatStyleState {
+    var accentIndex by mutableIntStateOf(0)
+    var wallpaperIndex by mutableIntStateOf(0)
+    var messageFontSize by mutableFloatStateOf(14f)
+    val accentPalette = listOf(
+        Color(0xFF2B5278), Color(0xFF229ED9), Color(0xFF16A085),
+        Color(0xFF8E63CE), Color(0xFFE05C91), Color(0xFFE28B36), Color(0xFF4D83C5)
+    )
+    val wallpaperPalette = listOf(
+        Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF142A3A),
+        Color(0xFF102B2A), Color(0xFF241D32), Color(0xFF31232A), Color(0xFFF0F3F6)
+    )
+    fun accentColor(): Color = accentPalette[accentIndex.coerceIn(0, accentPalette.lastIndex)]
+    fun wallpaperColor(): Color = wallpaperPalette[wallpaperIndex.coerceIn(0, wallpaperPalette.lastIndex)]
 }
 
 class MainActivity : FragmentActivity() {
@@ -93,9 +129,28 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var dark by remember(preferences) {
         mutableStateOf(preferences.getBoolean("dark_theme", true))
     }
-    SideEffect {
-        preferences.edit().putBoolean("dark_theme", dark).apply()
+    var language by remember(preferences) {
+        mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
+    LaunchedEffect(preferences) {
+        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0).coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
+        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0).coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
+        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f).coerceIn(12f, 22f)
+    }
+    val accentIndex = MessengerChatStyleState.accentIndex
+    val wallpaperIndex = MessengerChatStyleState.wallpaperIndex
+    val messageFontSize = MessengerChatStyleState.messageFontSize
+    SideEffect {
+        preferences.edit()
+            .putBoolean("dark_theme", dark)
+            .putString("app_language", language)
+            .putInt("chat_accent_index", accentIndex)
+            .putInt("chat_wallpaper_index", wallpaperIndex)
+            .putFloat("chat_font_size", messageFontSize)
+            .apply()
+    }
+    AMZLanguageState.language = language
+    AMZLanguageState.setLanguage = { language = if (it == "en") "en" else "fa" }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
 
@@ -120,9 +175,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         }
     }
     val colors = if (dark) darkColorScheme(
-        primary = Color(0xFF5288C1),
-        secondary = Color(0xFF2B5278),
-        tertiary = Color(0xFF5288C1),
+        primary = MessengerChatStyleState.accentColor(),
+        secondary = MessengerChatStyleState.accentColor().copy(alpha = .80f),
+        tertiary = MessengerChatStyleState.accentColor(),
         background = Color(0xFF0E1621),
         surface = Color(0xFF17212B),
         surfaceVariant = Color(0xFF1D2A38),
@@ -131,9 +186,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Color(0xFFB2C0CD),
         outline = Color(0xFF334352)
     ) else lightColorScheme(
-        primary = Color(0xFF2B5278),
-        secondary = Color(0xFF5288C1),
-        tertiary = Color(0xFF2B5278),
+        primary = MessengerChatStyleState.accentColor(),
+        secondary = MessengerChatStyleState.accentColor().copy(alpha = .80f),
+        tertiary = MessengerChatStyleState.accentColor(),
         background = Color(0xFFF2F5F8),
         surface = Color.White,
         surfaceVariant = Color(0xFFE6EDF3),
@@ -144,7 +199,9 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     )
     MaterialTheme(colorScheme = colors) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            androidx.compose.ui.platform.LocalLayoutDirection provides
+                if (language == "en") androidx.compose.ui.unit.LayoutDirection.Ltr
+                else androidx.compose.ui.unit.LayoutDirection.Rtl
         ) { content() }
     }
 }
@@ -153,14 +210,14 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 private fun MessengerRoot() {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
-    val connectionStatus = rememberAmzConnectionStatus()
     val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf<String?>(null) }
+    val connectionStatus = rememberAmzConnectionStatus(repository, userId)
     var sessionReady by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<Profile?>(null) }
+    var profileReady by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var mfaRequired by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -175,6 +232,7 @@ private fun MessengerRoot() {
 
     LaunchedEffect(userId) {
         val currentUserId = userId
+        profileReady = false
         if (currentUserId != null) {
             PushRegistration.initialize(appContext)
             val allowed = PushRegistration.registerCurrentDevice(appContext)
@@ -185,11 +243,11 @@ private fun MessengerRoot() {
             } else {
                 runCatching {
                     profile = repository.getProfile(currentUserId)
+                    profileReady = true
                     runCatching { repository.cleanupExpiredMedia() }
-                    mfaRequired = auth.requiresMfaChallenge()
                 }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
             }
-        } else profile = null
+        } else { profile = null; profileReady = false }
     }
 
     LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
@@ -220,14 +278,25 @@ private fun MessengerRoot() {
                     GlobalPresenceStore.applyChange(joins, leaves)
                 }
             }
+            var presenceSubscribed = false
             try {
-                runCatching { channel.subscribe(blockUntilSubscribed = true) }
-                    .onFailure {
-                        GlobalRealtimeStatus.connected = false
-                        Log.e("AMZ-Realtime", "Global presence subscription failed; REST presence timestamp fallback remains active", it)
+                val globalSubscribe = withTimeoutOrNull(5_000) {
+                    runCatching { channel.subscribe(blockUntilSubscribed = true) }
+                }
+                presenceSubscribed = globalSubscribe?.isSuccess == true
+                GlobalRealtimeStatus.connected = presenceSubscribed
+                if (!presenceSubscribed) {
+                    Log.w("AMZ-Realtime", "Global realtime did not connect in time; presence tracking is disabled and REST fallback remains active")
+                }
+                if (presenceSubscribed && mayShareGlobally) {
+                    try {
+                        channel.track(presence)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (trackError: Exception) {
+                        Log.w("AMZ-Realtime", "Global presence track skipped safely", trackError)
                     }
-                if (mayShareGlobally) runCatching { channel.track(presence) }
-                    .onFailure { Log.e("AMZ-Realtime", "Global presence track failed", it) }
+                }
                 while (isActive) {
                     val deviceAllowed = runCatching {
                         repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
@@ -242,10 +311,14 @@ private fun MessengerRoot() {
                 }
             } finally {
                 GlobalRealtimeStatus.connected = false
-                if (mayShareGlobally) runCatching { channel.untrack() }
                 GlobalPresenceStore.removeDevice(deviceId)
                 presenceJob.cancel()
-                channel.unsubscribe()
+                withContext(NonCancellable) {
+                    if (presenceSubscribed && mayShareGlobally) {
+                        withTimeoutOrNull(1_200) { runCatching { channel.untrack() } }
+                    }
+                    withTimeoutOrNull(1_500) { runCatching { channel.unsubscribe() } }
+                }
                 GlobalPresenceStore.clear()
             }
         }
@@ -272,22 +345,41 @@ private fun MessengerRoot() {
                     busy = false
                 }
             },
-            onRegister = { username, display, password ->
+            onRegister = { username, display, phoneNumber, password ->
                 busy = true
                 scope.launch {
-                    runCatching { auth.register(username, display, password) }
+                    runCatching { auth.register(username, display, phoneNumber, password) }
                         .onSuccess { userId = auth.currentUserId(); error = null }
                         .onFailure { error = safeUiError(it.message, "ثبت‌نام انجام نشد. لطفاً دوباره تلاش کنید.") }
                     busy = false
                 }
             }
         )
-    } else if (mfaRequired) {
-        MfaChallengeScreen(
-            auth = auth,
-            onVerified = { mfaRequired = false },
-            onSignOut = { scope.launch { runCatching { auth.signOut() }; userId = null; mfaRequired = false } },
-            onError = { error = safeUiError(it) }
+    } else if (!profileReady) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (profile?.phoneNumber.isNullOrBlank()) {
+        PhoneNumberSetupScreen(
+            busy = busy,
+            error = error,
+            onSubmit = { phoneNumber ->
+                busy = true
+                scope.launch {
+                    runCatching {
+                        auth.setPhoneNumber(phoneNumber)
+                        repository.getProfile(userId!!)
+                    }.onSuccess { profile = it; error = null }
+                        .onFailure { error = safeUiError(it.message, "ثبت شماره تلفن ناموفق بود.") }
+                    busy = false
+                }
+            },
+            onSignOut = {
+                scope.launch {
+                    runCatching { auth.signOut() }
+                    userId = null
+                }
+            }
         )
     } else {
         MessengerHome(
@@ -317,17 +409,31 @@ private fun LoginScreen(
     error: String?,
     onClear: () -> Unit,
     onLogin: (String, String) -> Unit,
-    onRegister: (String, String, String) -> Unit
+    onRegister: (String, String, String, String) -> Unit
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var displayName by rememberSaveable { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var register by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var showRecoveryInfo by rememberSaveable { mutableStateOf(false) }
+    var usernameAvailability by remember { mutableStateOf<Boolean?>(null) }
+    var checkingUsername by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+
+    LaunchedEffect(username, register) {
+        usernameAvailability = null
+        if (!register || username.length < 3 || !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) return@LaunchedEffect
+        delay(400)
+        checkingUsername = true
+        runCatching { AuthRepository().checkUsernameAvailability(username) }
+            .onSuccess { usernameAvailability = it }
+        checkingUsername = false
+    }
 
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF0E1621)),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -347,41 +453,82 @@ private fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "AMZ",
+                    contentDescription = "Rozhinagram",
                     modifier = Modifier.size(54.dp)
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text("AMZ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Rozhinagram", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text("پیام‌رسان شخصی، سریع و ساده", color = Color(0xFFABC0D1), fontSize = 13.sp)
-            Spacer(Modifier.height(22.dp))
+            Text("پیام‌رسان شخصی، سریع و ساده", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") }) {
+                    Text(if (AMZLanguageState.isEnglish) "فارسی" else "English")
+                }
+                OutlinedButton(onClick = { AMZThemeState.setDark(!AMZThemeState.dark) }) {
+                    Text(if (AMZThemeState.dark) "☀ Light" else "☾ Dark")
+                }
+            }
+            Spacer(Modifier.height(13.dp))
 
             Surface(
-                color = Color(0xFF17212B),
+                color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, Color(0xFF33495B)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 shadowElevation = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(20.dp)) {
-                    Text(
-                        if (register) "ساخت حساب" else "ورود به حساب",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    AnimatedContent(targetState = register, label = "login-register-title") { isRegister ->
+                        Text(
+                            if (isRegister) "ساخت حساب" else "ورود به حساب",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = username,
-                        onValueChange = { username = it.trim() },
+                        onValueChange = { value ->
+                            username = if (register) value.filter { it.isLetterOrDigit() || it == '_' }.take(24)
+                            else value.filter { it.isDigit() || it.isLetterOrDigit() || it == '_' }.take(24)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("نام کاربری") },
+                        label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
                         leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
-                        colors = loginColors()
+                        colors = loginColors(),
+                        isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
+                        supportingText = {
+                            if (register && username.length in 1..2) Text("نام کاربری باید حداقل ۳ حرف داشته باشد.")
+                            else if (register && username.length >= 3) Text(when {
+                                !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$")) -> "فقط حروف انگلیسی، عدد و _ مجاز است."
+                                checkingUsername -> "در حال بررسی نام کاربری…"
+                                usernameAvailability == true -> "این نام کاربری آزاد است."
+                                usernameAvailability == false -> "این نام کاربری قبلاً انتخاب شده است."
+                                else -> "بررسی نام کاربری…"
+                            })
+                        }
                     )
-                    if (register) {
+                    AnimatedVisibility(
+                        visible = register,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = phoneNumber,
+                            onValueChange = { phoneNumber = it.filter(Char::isDigit).take(11) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("شماره تلفن الزامی") },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            colors = loginColors()
+                        )
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = displayName,
@@ -392,6 +539,7 @@ private fun LoginScreen(
                             leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
                             colors = loginColors()
                         )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -405,7 +553,7 @@ private fun LoginScreen(
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز"
+                                    contentDescription = localizeUiText(if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز")
                                 )
                             }
                         },
@@ -417,25 +565,25 @@ private fun LoginScreen(
                         Spacer(Modifier.height(9.dp))
                         Text(
                             safeUiError(error, "عملیات انجام نشد. دوباره تلاش کنید."),
-                            color = Color(0xFFFFA8A8),
+                            color = MaterialTheme.colorScheme.error,
                             fontSize = 12.sp
                         )
                     }
                     Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
-                            if (register) onRegister(username, displayName, password)
+                            if (register) onRegister(username, displayName, phoneNumber, password)
                             else onLogin(username, password)
                         },
                         enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
-                            (!register || displayName.isNotBlank()),
+                            (!register || (usernameAvailability == true && displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5288C1),
-                            contentColor = Color.White,
-                            disabledContainerColor = Color(0xFF5288C1).copy(alpha = .46f),
-                            disabledContentColor = Color.White.copy(alpha = .94f)
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .46f),
+                            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .94f)
                         )
                     ) {
                         Text(if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود")
@@ -449,9 +597,16 @@ private fun LoginScreen(
                         }
                     }
                     TextButton(
+                        onClick = { showRecoveryInfo = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("نمی‌توانید ثبت‌نام یا وارد شوید؟", color = Color(0xFF86B8E5), fontSize = 12.sp)
+                    }
+                    TextButton(
                         onClick = {
                             register = !register
                             passwordVisible = false
+                            usernameAvailability = null
                             onClear()
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -463,6 +618,8 @@ private fun LoginScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Created by Amin", color = Color(0xFF8299AB), fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
         }
@@ -473,9 +630,23 @@ private fun LoginScreen(
             onDismissRequest = { showRecoveryInfo = false },
             title = { Text("بازیابی رمز عبور") },
             text = {
-                Text(
-                    "حساب‌های فعلی AMZ با ایمیل واقعی ثبت‌نام نشده‌اند؛ بنابراین بازیابی ایمیلی هنوز برای آن‌ها فعال نیست."
-                )
+                Column {
+                    Text("برای بازیابی رمز عبور یا رفع مشکل ثبت‌نام و ورود، در تلگرام به این حساب پیام بده:")
+                    Spacer(Modifier.height(8.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            "@Ammmin_33",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
+                            }
+                        )
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("@Ammmin_33"))
+                    }) { Text("کپی شناسه پشتیبانی") }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showRecoveryInfo = false }) { Text("متوجه شدم") }
@@ -486,13 +657,13 @@ private fun LoginScreen(
 
 @Composable
 private fun loginColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedBorderColor = Color(0xFF526879),
-    focusedBorderColor = Color(0xFF5288C1),
-    unfocusedTextColor = Color.White,
-    focusedLabelColor = Color(0xFF8FC2F0),
-    unfocusedLabelColor = Color(0xFF9BB0C0),
-    cursorColor = Color(0xFF5288C1)
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary
 )
 
 /**
@@ -521,4 +692,56 @@ fun safeUiError(raw: String?, fallback: String = "عملیات انجام نشد
         return fallback
     }
     return value
+}
+ 
+
+@Composable
+private fun PhoneNumberSetupScreen(
+    busy: Boolean,
+    error: String?,
+    onSubmit: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    var phone by rememberSaveable { mutableStateOf("") }
+    val valid = phone.matches(Regex("^09[0-9]{9}$"))
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.Phone, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        Text("ثبت شماره تلفن", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "برای ادامهٔ استفاده از Rozhinagram باید شمارهٔ ۱۱ رقمی همراه با 09 ثبت کنی. این شماره برای ورود و همگام‌سازی مخاطبین استفاده می‌شود.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it.filter(Char::isDigit).take(11) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("09xxxxxxxxx") },
+            leadingIcon = { Icon(Icons.Filled.Phone, null) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            isError = phone.isNotEmpty() && !valid
+        )
+        if (phone.isNotEmpty() && !valid) {
+            Text("شماره باید دقیقاً ۱۱ رقم و با 09 شروع شود.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        if (!error.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { onSubmit(phone) }, enabled = valid && !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "در حال ثبت..." else "ثبت و ادامه")
+        }
+        TextButton(onClick = onSignOut) { Text("خروج از حساب") }
+        Spacer(Modifier.height(20.dp))
+        Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    }
 }

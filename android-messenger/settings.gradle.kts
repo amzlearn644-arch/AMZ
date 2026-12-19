@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "AMZ Messenger"
+rootProject.name = "Rozhinagram"
 include(":app")

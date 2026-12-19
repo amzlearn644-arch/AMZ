@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import android.content.Context
+import android.util.Log
 import com.amz.messenger.data.SupabaseProvider
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -24,13 +25,18 @@ object PushRegistration {
                 val appId = BuildConfig.FIREBASE_APP_ID
                 val projectId = BuildConfig.FIREBASE_PROJECT_ID
                 val senderId = BuildConfig.FIREBASE_SENDER_ID
-                if (listOf(apiKey, appId, projectId, senderId).any { it.isBlank() }) return
+                if (listOf(apiKey, appId, projectId, senderId).any { it.isBlank() }) {
+                    Log.w("AMZ-Push", "Firebase Messaging is not configured in this build; no FCM token can be registered.")
+                    return
+                }
                 FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
                     .setApiKey(apiKey).setApplicationId(appId).setProjectId(projectId)
                     .setGcmSenderId(senderId).build())
             }
         }.getOrNull() ?: return
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> register(context, token) }
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token -> register(context, token) }
+            .addOnFailureListener { error -> Log.e("AMZ-Push", "Could not obtain an FCM registration token", error) }
     }
 
     suspend fun registerCurrentDevice(context: Context): Boolean {

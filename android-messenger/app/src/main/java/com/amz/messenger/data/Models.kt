@@ -4,9 +4,17 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class ChatTypingStatus(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("updated_at") val updatedAt: String
+)
+
+@Serializable
 data class Profile(
     val id: String,
     val username: String,
+    @SerialName("phone_number") val phoneNumber: String? = null,
     @SerialName("display_name") val displayName: String = "کاربر",
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val bio: String? = null,
@@ -16,6 +24,16 @@ data class Profile(
     @SerialName("typing_visibility") val typingVisibility: String = "contacts",
     @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true,
     @SerialName("public_key") val publicKey: String? = null
+)
+
+@Serializable
+data class ProfilePhoto(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("storage_path") val storagePath: String,
+    val position: Int = 0,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("signed_url") val signedUrl: String? = null
 )
 
 @Serializable
@@ -46,7 +64,8 @@ data class Conversation(
     @SerialName("invite_expires_at") val inviteExpiresAt: String? = null,
     @SerialName("slow_mode_seconds") val slowModeSeconds: Int = 0,
     @SerialName("is_verified") val isVerified: Boolean = false,
-    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false
+    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false,
+    @SerialName("avatar_path") val avatarPath: String? = null
 )
 
 enum class MessageDeliveryStatus { SENDING, SENT, DELIVERED, READ }
@@ -314,6 +333,29 @@ data class StoryViewRow(
 )
 
 @Serializable
+data class SavedNote(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("attachment_path") val attachmentPath: String? = null,
+    @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_mime") val attachmentMime: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Long? = null,
+    @SerialName("created_at") val createdAt: String,
+    @kotlinx.serialization.Transient val signedUrl: String? = null
+)
+
+@Serializable
+data class NewSavedNote(
+    @SerialName("user_id") val userId: String,
+    val body: String = "",
+    @SerialName("attachment_path") val attachmentPath: String? = null,
+    @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_mime") val attachmentMime: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Long? = null
+)
+
+@Serializable
 data class NewStory(
     @SerialName("user_id") val userId: String,
     val body: String = "",
@@ -388,3 +430,9 @@ data class ChatPresence(
     val typing: Boolean = false,
     @SerialName("device_id") val deviceId: String = ""
 )
+
+@Serializable
+data class ProfileAvatarPath(@SerialName("avatar_url") val avatarUrl: String? = null)
+
+@Serializable
+data class ConversationAvatarPath(@SerialName("avatar_path") val avatarPath: String? = null)

@@ -7,33 +7,31 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import io.github.jan.supabase.realtime.Realtime
-import io.github.jan.supabase.realtime.realtime
-import com.amz.messenger.data.SupabaseProvider
+import com.amz.messenger.data.ChatRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The visible state is based on the actual Supabase Realtime websocket state
- * plus Android's validated-network state. A reachable REST endpoint is not
- * treated as proof that the websocket is connected.
+ * Shows the app name only while Android has validated internet and the
+ * authenticated messaging backend responds. Realtime WebSocket state is not
+ * exposed here; REST remains the source of truth for send/receipt availability.
  */
 @Composable
-fun rememberAmzConnectionStatus(): String {
+fun rememberAmzConnectionStatus(repository: ChatRepository, userId: String?): String {
     val context = LocalContext.current.applicationContext
     val connectivity = remember(context) {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     }
-    val realtimeStatus by SupabaseProvider.client.realtime.status.collectAsState()
     var networkValidated by remember(connectivity) {
         mutableStateOf(hasValidatedInternet(connectivity))
     }
-    var connectedBefore by remember { mutableStateOf(false) }
-    var visibleStatus by remember { mutableStateOf("در حال اتصال…") }
+    var backendReady by remember(userId) { mutableStateOf(false) }
 
     DisposableEffect(connectivity) {
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -42,7 +40,8 @@ fun rememberAmzConnectionStatus(): String {
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                networkValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                networkValidated =
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             }
 
@@ -57,19 +56,24 @@ fun rememberAmzConnectionStatus(): String {
         }
     }
 
-    LaunchedEffect(realtimeStatus, networkValidated) {
-        visibleStatus = when {
-            !networkValidated -> "بدون اتصال"
-            realtimeStatus == Realtime.Status.CONNECTED -> {
-                connectedBefore = true
-                ""
+    LaunchedEffect(userId, networkValidated, repository) {
+        backendReady = false
+        while (isActive) {
+            backendReady = if (networkValidated && !userId.isNullOrBlank()) {
+                withTimeoutOrNull(5_000) {
+                    runCatching {
+                        repository.checkMessagingBackend(userId)
+                        true
+                    }.getOrDefault(false)
+                } == true
+            } else {
+                false
             }
-            connectedBefore -> "در حال به‌روزرسانی…"
-            else -> "در حال اتصال…"
+            delay(if (backendReady) 15_000 else 5_000)
         }
     }
 
-    return visibleStatus
+    return if (networkValidated && backendReady) "Rozhinagram" else "Connecting…"
 }
 
 private fun hasValidatedInternet(connectivity: ConnectivityManager): Boolean {

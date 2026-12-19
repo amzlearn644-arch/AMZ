@@ -20,8 +20,15 @@ class AmzPushMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val prefs = getSharedPreferences("amz_notification_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", true)) return
-        val title = message.data["title"] ?: message.notification?.title ?: "AMZ"
-        val body = message.data["body"] ?: message.notification?.body ?: "پیام جدید"
+        val isEnglish = getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
+            .getString("app_language", "fa") == "en"
+        val title = message.data["title"] ?: message.notification?.title
+            ?: if (isEnglish) "Rozhinagram" else "AMZ"
+        // Never translate user-authored message bodies; only localize generic fallback copy.
+        val body = message.data["body"] ?: message.notification?.body
+            ?: if (isEnglish) "New message" else "پیام جدید"
+        val channelId = if (isEnglish) "rozhinagram_messages_en" else "rozhinagram_messages_fa"
+        val channelName = if (isEnglish) "Messages" else "پیام‌های Rozhinagram"
         val conversationId = message.data["conversation_id"]
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -31,14 +38,15 @@ class AmzPushMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("amz_messages", "پیام‌های AMZ", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH))
         }
         val preview = prefs.getBoolean("preview", true)
-        val notification = NotificationCompat.Builder(this, "amz_messages")
+        val hiddenPreview = if (isEnglish) "New message" else "پیام جدید"
+        val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText(if (preview) body else "پیام جدید")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(if (preview) body else "پیام جدید"))
+            .setContentText(if (preview) body else hiddenPreview)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (preview) body else hiddenPreview))
             .setAutoCancel(true).setContentIntent(pending).build()
         manager.notify(conversationId?.hashCode() ?: System.currentTimeMillis().toInt(), notification)
     }

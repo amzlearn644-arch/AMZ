@@ -1,6 +1,5 @@
 package com.amz.messenger.data
 
-import com.amz.messenger.messengerPersianDigits
 import android.util.Log
 import android.content.Context
 import android.net.Uri
@@ -22,6 +21,8 @@ import io.ktor.utils.io.discard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -40,13 +41,29 @@ import java.net.URL
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.minutes
 
+private fun persianDigits(value: String): String = value.map { ch ->
+    if (ch in '0'..'9') ('۰'.code + (ch.code - '0'.code)).toChar() else ch
+}.joinToString("")
+
 class ChatRepository {
     private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val signedConversationAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val savedMessageMutex = Mutex()
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
     suspend fun syncPhoneContacts(context: Context): List<Profile> {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: error("ورود لازم است.")
+        fun normalizePhone(raw: String): String? {
+            var digits = buildString { raw.forEach { ch -> if (ch in '۰'..'۹') append(('0'.code + (ch.code - '۰'.code)).toChar()) else if (ch.isDigit()) append(ch) } }
+            digits = when {
+                digits.startsWith("0098") -> "0" + digits.drop(4)
+                digits.startsWith("98") && digits.length == 12 -> "0" + digits.drop(2)
+                digits.startsWith("9") && digits.length == 10 -> "0" + digits
+                else -> digits
+            }
+            return digits.takeIf { it.matches(Regex("^09[0-9]{9}$")) }
+        }
         val phones = withContext(Dispatchers.IO) {
             val result = linkedSetOf<String>()
             context.contentResolver.query(
@@ -56,7 +73,7 @@ class ChatRepository {
             )?.use { cursor ->
                 val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                 while (cursor.moveToNext() && result.size < 2000) {
-                    cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+                    cursor.getString(index)?.let(::normalizePhone)?.let { result.add(it) }
                 }
             }
             result.toList()
@@ -102,6 +119,72 @@ class ChatRepository {
         return resolveAvatar(profile)
     }
 
+    /** Confirms the authenticated REST/RPC path used by messaging is reachable. */
+    suspend fun checkMessagingBackend(userId: String) {
+        client.postgrest.rpc("get_profile_view", buildJsonObject {
+            put("p_user_id", userId)
+        }).decodeSingle<Profile>()
+    }
+
+    suspend fun getProfilePhotos(userId: String): List<ProfilePhoto> {
+        val records = db["profile_photos"].select {
+            filter { eq("user_id", userId) }
+        }.decodeList<ProfilePhoto>().sortedBy { it.position }
+        return records.map { photo ->
+            val signed = runCatching {
+                client.storage.from("amz-avatars").createSignedUrl(photo.storagePath, 5.minutes)
+            }.getOrNull()
+            photo.copy(signedUrl = signed)
+        }
+    }
+
+    suspend fun addProfilePhoto(userId: String, uri: Uri, context: Context): ProfilePhoto {
+        val existing = getProfilePhotos(userId)
+        require(existing.size < 6) { "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی." }
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
+            "فرمت تصویر پروفایل پشتیبانی نمی‌شود."
+        }
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("تصویر قابل خواندن نیست.")
+        }
+        require(bytes.size <= 5 * 1024 * 1024) { "حداکثر حجم هر عکس پروفایل ۵ مگابایت است." }
+        val extension = when (mime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/avif" -> "avif"
+            else -> "jpg"
+        }
+        val position = (0..5).first { slot -> existing.none { it.position == slot } }
+        val path = "$userId/gallery/${UUID.randomUUID()}.$extension"
+        client.storage.from("amz-avatars").upload(path, bytes)
+        try {
+            db["profile_photos"].insert(buildJsonObject {
+                put("user_id", userId)
+                put("storage_path", path)
+                put("position", position)
+            })
+        } catch (error: Throwable) {
+            runCatching { client.storage.from("amz-avatars").delete(path) }
+            throw error
+        }
+        val saved = db["profile_photos"].select {
+            filter { eq("user_id", userId); eq("storage_path", path) }
+        }.decodeSingle<ProfilePhoto>()
+        val signed = client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
+        return saved.copy(signedUrl = signed)
+    }
+
+    suspend fun deleteProfilePhoto(userId: String, photoId: String) {
+        val photo = getProfilePhotos(userId).firstOrNull { it.id == photoId }
+            ?: error("عکس پروفایل پیدا نشد.")
+        client.storage.from("amz-avatars").delete(photo.storagePath)
+        db["profile_photos"].delete {
+            filter { eq("id", photoId); eq("user_id", userId) }
+        }
+    }
+
     private suspend fun resolveAvatar(profile: Profile): Profile {
         val stored = profile.avatarUrl?.takeIf { it.isNotBlank() } ?: return profile
         val path = when {
@@ -126,6 +209,29 @@ class ChatRepository {
 
     private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
         profiles.map { resolveAvatar(it) }
+
+    suspend fun setTypingStatus(conversationId: String, userId: String, displayName: String, typing: Boolean) {
+        db["chat_typing_status"].upsert(buildJsonObject {
+            put("conversation_id", conversationId)
+            put("user_id", userId)
+            put("display_name", displayName.take(80))
+            put("is_typing", typing)
+            put("updated_at", Instant.now().toString())
+        })
+    }
+
+    suspend fun getTypingUsers(conversationId: String, excludingUserId: String): List<ChatTypingStatus> {
+        val cutoff = Instant.now().minusSeconds(8).toString()
+        return db["chat_typing_status"].select(columns = Columns.raw("user_id,display_name,updated_at")) {
+            filter {
+                eq("conversation_id", conversationId)
+                eq("is_typing", true)
+                gt("updated_at", cutoff)
+                neq("user_id", excludingUserId)
+            }
+            limit(100)
+        }.decodeList<ChatTypingStatus>()
+    }
 
     suspend fun updateLastSeen(userId: String) {
         db["profiles"].update({ set("last_seen_at", Instant.now().toString()) }) {
@@ -162,6 +268,24 @@ class ChatRepository {
         }) { filter { eq("id", userId) } }
     }
 
+    suspend fun deleteMainAvatar(userId: String): Profile {
+        val current = db["profiles"].select(columns = Columns.raw("avatar_url")) {
+            filter { eq("id", userId) }
+        }.decodeSingle<ProfileAvatarPath>().avatarUrl
+        db["profiles"].update({ set("avatar_url", null as String?) }) { filter { eq("id", userId) } }
+        val storagePath = current?.let { stored ->
+            when {
+                "/amz-avatars/" in stored -> stored.substringAfter("/amz-avatars/").substringBefore('?').removePrefix("sign/").removePrefix("public/")
+                else -> stored
+            }
+        }
+        if (!storagePath.isNullOrBlank() && storagePath.startsWith("$" + "{userId}/")) {
+            runCatching { client.storage.from("amz-avatars").delete(storagePath) }
+        }
+        storagePath?.let { signedAvatarCache.remove(it) }
+        return getProfile(userId)
+    }
+
     suspend fun updateAvatar(userId: String, uri: Uri, context: Context): String {
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
@@ -186,7 +310,7 @@ class ChatRepository {
 
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
-        if (clean.isBlank()) return emptyList()
+        if (clean.length < 3) return emptyList()
         return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
             filter { ilike("username", "%$clean%") }
             limit(pageSize.coerceIn(1, 50).toLong())
@@ -225,7 +349,7 @@ class ChatRepository {
         if (memberships.isEmpty()) return emptyList()
 
         val conversationIds = memberships.map { it.conversationId }.distinct()
-        val conversations = db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
+        val conversations = db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval,avatar_path")) {
             filter { isIn("id", conversationIds) }
         }.decodeList<Conversation>().associateBy { it.id }
         val validIds = conversationIds.filter { it in conversations }
@@ -283,17 +407,19 @@ class ChatRepository {
             }
             val subtitle = when (conversation.conversationType) {
                 "channel" -> "کانال عمومی"
-                "group" -> "گروه • ${messengerPersianDigits(members.size.toString())} عضو"
+                "group" -> "گروه • ${persianDigits(members.size.toString())} عضو"
                 else -> "گفتگوی خصوصی"
             }
             ConversationItem(
                 conversation = conversation,
                 title = title,
                 subtitle = subtitle,
-                avatarUrl = profile?.takeIf {
-                    it.profilePhotoVisibility == "everyone" ||
-                        (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
-                }?.avatarUrl,
+                avatarUrl = if (conversation.conversationType == "direct") {
+                    profile?.takeIf {
+                        it.profilePhotoVisibility == "everyone" ||
+                            (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
+                    }?.avatarUrl
+                } else resolveConversationAvatar(conversation.avatarPath),
                 lastMessage = lastMessage,
                 lastMessageStatus = lastMessage?.let { messageStatuses[it.id] }
                     ?: MessageDeliveryStatus.SENT,
@@ -321,6 +447,25 @@ class ChatRepository {
         }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
     }
 
+    suspend fun getOlderMessages(
+        conversationId: String,
+        userId: String,
+        beforeCreatedAt: String,
+        pageSize: Int = 50
+    ): List<ChatMessage> {
+        val deletedForMe = runCatching {
+            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+                filter { eq("user_id", userId) }
+                limit(500)
+            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        }.getOrDefault(emptySet())
+        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+            filter { eq("conversation_id", conversationId); lt("created_at", beforeCreatedAt) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(pageSize.coerceIn(1, 100).toLong())
+        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+    }
+
     suspend fun getMessagesByIds(messageIds: List<String>): Map<String, ChatMessage> {
         if (messageIds.isEmpty()) return emptyMap()
         return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
@@ -335,6 +480,75 @@ class ChatRepository {
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(30)
         }.decodeList()
+
+    private suspend fun resolveConversationAvatar(path: String?): String? {
+        val clean = path?.takeIf { it.isNotBlank() } ?: return null
+        val now = System.currentTimeMillis()
+        signedConversationAvatarCache[clean]?.takeIf { it.first > now }?.let { return it.second }
+        val signed = runCatching {
+            client.storage.from("amz-conversation-avatars").createSignedUrl(clean, 5.minutes)
+        }.onFailure { Log.w("AMZ-Storage", "Group avatar signing failed", it) }.getOrNull()
+        if (signed != null) signedConversationAvatarCache[clean] = (now + 4 * 60_000L) to signed
+        return signed
+    }
+
+    suspend fun updateConversationAvatar(conversationId: String, userId: String, uri: Uri, context: Context): String {
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) { "فرمت تصویر گروه پشتیبانی نمی‌شود." }
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تصویر قابل خواندن نیست.")
+        }
+        require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "تصویر گروه باید حداکثر ۵ مگابایت باشد." }
+        val oldPath = db["conversations"].select(columns = Columns.raw("avatar_path")) {
+            filter { eq("id", conversationId) }
+        }.decodeSingle<ConversationAvatarPath>().avatarPath
+        val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; "image/avif" -> "avif"; else -> "jpg" }
+        val path = "${conversationId}/${userId}/${UUID.randomUUID()}.$ext"
+        client.storage.from("amz-conversation-avatars").upload(path, bytes)
+        try {
+            db["conversations"].update({ set("avatar_path", path) }) { filter { eq("id", conversationId) } }
+        } catch (error: Throwable) {
+            runCatching { client.storage.from("amz-conversation-avatars").delete(path) }
+            throw error
+        }
+        oldPath?.takeIf { it != path }?.let { runCatching { client.storage.from("amz-conversation-avatars").delete(it) } }
+        oldPath?.let { signedConversationAvatarCache.remove(it) }
+        return resolveConversationAvatar(path) ?: error("تصویر گروه بارگذاری شد اما لینک نمایش ساخته نشد.")
+    }
+
+    suspend fun deleteConversationAvatar(conversationId: String) {
+        val oldPath = db["conversations"].select(columns = Columns.raw("avatar_path")) {
+            filter { eq("id", conversationId) }
+        }.decodeSingle<ConversationAvatarPath>().avatarPath
+        db["conversations"].update({ set("avatar_path", null as String?) }) { filter { eq("id", conversationId) } }
+        if (!oldPath.isNullOrBlank()) {
+            client.storage.from("amz-conversation-avatars").delete(oldPath)
+            signedConversationAvatarCache.remove(oldPath)
+        }
+    }
+
+    suspend fun transferConversationOwnership(conversationId: String, newOwnerId: String) {
+        client.postgrest.rpc("transfer_conversation_ownership", buildJsonObject {
+            put("p_conversation_id", conversationId); put("p_new_owner_id", newOwnerId)
+        })
+    }
+
+    suspend fun getDirectBlockState(peerId: String): Int =
+        client.postgrest.rpc("get_direct_block_state", buildJsonObject { put("p_peer_id", peerId) }).decodeAs<Int>()
+
+    suspend fun clearConversationHistoryForMe(conversationId: String): Int =
+        client.postgrest.rpc("clear_conversation_history_for_me", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
+
+    suspend fun clearDirectHistoryForEveryone(conversationId: String): Int =
+        client.postgrest.rpc("clear_direct_history_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
+
+    suspend fun deleteDirectChatForMe(conversationId: String) {
+        client.postgrest.rpc("delete_direct_chat_for_me", buildJsonObject { put("p_conversation_id", conversationId) })
+    }
+
+    suspend fun deleteDirectChatForEveryone(conversationId: String) {
+        client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+    }
 
     suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
@@ -501,7 +715,8 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        if (inserted) runCatching { dispatchPushNotification(clientMessageId) }
+        // Push notifications are intentionally disabled for this build.
+        // Do not block the first message send on an external notification request.
 
     }
 
@@ -590,8 +805,18 @@ class ChatRepository {
         db["push_notification_preferences"].upsert(preferences)
     }
 
-    suspend fun getMyDevices(): List<DeviceRegistration> =
-        client.postgrest.rpc("list_my_devices").decodeList()
+    suspend fun getMyDevices(): List<DeviceRegistration> {
+        // A device can have multiple active registration rows after reinstall/re-login.
+        // Show one row per physical app device, keeping its most recently active record.
+        return client.postgrest.rpc("list_my_devices")
+            .decodeList<DeviceRegistration>()
+            .groupBy { it.deviceId.trim() }
+            .values
+            .mapNotNull { registrations ->
+                registrations.maxByOrNull { it.lastActiveAt }
+            }
+            .sortedByDescending { it.lastActiveAt }
+    }
 
     suspend fun revokeDevice(deviceId: String, currentDeviceId: String): Boolean =
         client.postgrest.rpc("revoke_my_device", buildJsonObject {
@@ -787,10 +1012,25 @@ class ChatRepository {
         })
     }
 
-    suspend fun saveMessage(userId: String, messageId: String) {
-        db["saved_messages"].insert(buildJsonObject {
-            put("user_id", userId); put("message_id", messageId)
-        })
+    suspend fun saveMessage(userId: String, messageId: String) = savedMessageMutex.withLock {
+        val alreadySaved = db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
+            filter { eq("user_id", userId); eq("message_id", messageId) }
+            limit(1)
+        }.decodeList<SavedMessageRow>().isNotEmpty()
+        if (alreadySaved) return@withLock
+        try {
+            db["saved_messages"].insert(buildJsonObject {
+                put("user_id", userId); put("message_id", messageId)
+            })
+        } catch (failure: Throwable) {
+            val nowSaved = runCatching {
+                db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
+                    filter { eq("user_id", userId); eq("message_id", messageId) }
+                    limit(1)
+                }.decodeList<SavedMessageRow>().isNotEmpty()
+            }.getOrDefault(false)
+            if (!nowSaved) throw failure
+        }
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
@@ -1044,13 +1284,28 @@ class ChatRepository {
         return output.toByteArray().takeIf { it.isNotEmpty() } ?: bytes
     }
 
-    suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null, topicId: String? = null): ChatMessage {
+    suspend fun uploadVoiceFile(
+        file: java.io.File,
+        conversationId: String,
+        userId: String,
+        ttlSeconds: Long? = null,
+        topicId: String? = null,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): ChatMessage {
         require(file.exists() && file.length() in 1..(50L * 1024 * 1024)) { "فایل پیام صوتی معتبر نیست." }
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-        val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
-        client.storage.from("amz-chat-files").upload(path, bytes)
+        val messageId = UUID.randomUUID().toString()
+        val path = "$conversationId/$userId/$messageId.m4a"
+        uploadAttachmentResumable(
+            clientMessageId = messageId,
+            storagePath = path,
+            bytes = bytes,
+            contentType = "audio/mp4",
+            onProgress = onProgress
+        )
         return db["messages"].insert(
             NewMessage(
+                id = messageId,
                 conversationId = conversationId,
                 senderId = userId,
                 body = "پیام صوتی",
@@ -1063,6 +1318,71 @@ class ChatRepository {
                 topicId = topicId
             )
         ).decodeSingle()
+    }
+
+    suspend fun getSavedNotes(userId: String): List<SavedNote> {
+        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+            filter { eq("user_id", userId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(500)
+        }.decodeList<SavedNote>()
+        return notes.map { note ->
+            val signed = note.attachmentPath?.let { path ->
+                runCatching { client.storage.from("amz-saved-notes").createSignedUrl(path, 15.minutes) }.getOrNull()
+            }
+            note.copy(signedUrl = signed)
+        }
+    }
+
+    suspend fun createSavedNote(context: Context, userId: String, body: String, uri: Uri? = null): SavedNote {
+        val cleanBody = body.trim()
+        require(cleanBody.length <= 10000) { "متن حداکثر ۱۰۰۰۰ نویسه است." }
+        require(cleanBody.isNotEmpty() || uri != null) { "متن یا فایلی برای ذخیره وارد کن." }
+        var path: String? = null
+        var name: String? = null
+        var mime: String? = null
+        var size: Long? = null
+        if (uri != null) {
+            mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
+            }
+            require(bytes.isNotEmpty()) { "فایل خالی است." }
+            require(bytes.size <= 50 * 1024 * 1024) { "حداکثر حجم فایل ۵۰ مگابایت است." }
+            name = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()?.take(120) ?: uri.lastPathSegment?.substringAfterLast('/')?.take(120) ?: "attachment"
+            val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+            path = "$userId/${UUID.randomUUID()}.$ext"
+            client.storage.from("amz-saved-notes").upload(path!!, bytes) {
+                contentType = ContentType.parse(mime!!)
+            }
+            size = bytes.size.toLong()
+        }
+        return try {
+            val inserted = db["saved_notes"].insert(NewSavedNote(userId, cleanBody, path, name, mime, size)).decodeSingle<SavedNote>()
+            val signed = inserted.attachmentPath?.let { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }
+            inserted.copy(signedUrl = signed)
+        } catch (error: Throwable) {
+            path?.let { runCatching { client.storage.from("amz-saved-notes").delete(it) } }
+            throw error
+        }
+    }
+
+    suspend fun deleteStory(storyId: String, userId: String) {
+        val owned = db["stories"].select(columns = Columns.raw("id,user_id,media_path")) {
+            filter { eq("id", storyId); eq("user_id", userId) }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+            ?: error("این استوری پیدا نشد یا متعلق به شما نیست.")
+        val mediaPath = owned["media_path"]?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
+        db["stories"].delete { filter { eq("id", storyId); eq("user_id", userId) } }
+        if (mediaPath != null) {
+            runCatching { client.storage.from("amz-stories").delete(mediaPath) }
+                .onFailure { Log.w("AMZ-Story", "Story media cleanup failed after deleting story row", it) }
+        }
     }
 
     suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String, audience: String = "everyone", repliesEnabled: Boolean = true): Story {
@@ -1163,7 +1483,11 @@ class ChatRepository {
         client.storage.from("amz-chat-files").createSignedUrl(path, 15.minutes)
 
     suspend fun blockUser(blockerId: String, blockedId: String) {
-        db["user_blocks"].insert(buildJsonObject {
+        val exists = db["user_blocks"].select(columns = Columns.raw("blocker_id,blocked_id")) {
+            filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+        if (!exists) db["user_blocks"].insert(buildJsonObject {
             put("blocker_id", blockerId); put("blocked_id", blockedId)
         })
     }

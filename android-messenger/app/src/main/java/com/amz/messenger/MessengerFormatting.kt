@@ -4,14 +4,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** LTR-isolated handle so RTL layouts always render @ before the username. */
 fun messengerUsername(username: String): String =
     "\u2066@" + username.trim().removePrefix("@") + "\u2069"
 
-fun messengerPersianDigits(value: String): String = buildString(value.length) {
-    value.forEach { ch ->
-        append(if (ch in '0'..'9') ('۰'.code + ch.code - '0'.code).toChar() else ch)
+fun messengerPersianDigits(value: String): String {
+    if (AMZLanguageState.isEnglish) return value
+    return buildString(value.length) {
+        value.forEach { ch ->
+            append(if (ch in '0'..'9') ('۰'.code + ch.code - '0'.code).toChar() else ch)
+        }
     }
 }
 
@@ -26,7 +30,7 @@ fun messengerDateDividerLabel(value: String): String = runCatching {
     when (date) {
         LocalDate.now(ZoneId.systemDefault()) -> "امروز"
         LocalDate.now(ZoneId.systemDefault()).minusDays(1) -> "دیروز"
-        else -> jalaliDateLabel(date)
+        else -> if (AMZLanguageState.isEnglish) date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)) else jalaliDateLabel(date)
     }
 }.getOrDefault("")
 
@@ -37,7 +41,7 @@ fun messengerListTimestamp(value: String): String = runCatching {
     when (dateTime.toLocalDate()) {
         today -> messengerClock(value)
         today.minusDays(1) -> "دیروز"
-        else -> jalaliDateLabel(dateTime.toLocalDate())
+        else -> if (AMZLanguageState.isEnglish) dateTime.toLocalDate().format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)) else jalaliDateLabel(dateTime.toLocalDate())
     }
 }.getOrDefault("")
 
@@ -49,7 +53,7 @@ fun messengerLastSeenLabel(value: String?): String {
         when (dateTime.toLocalDate()) {
             today -> "امروز ساعت " + messengerClock(value)
             today.minusDays(1) -> "دیروز ساعت " + messengerClock(value)
-            else -> jalaliDateLabel(dateTime.toLocalDate()) + "، " + messengerClock(value)
+            else -> if (AMZLanguageState.isEnglish) dateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy, HH:mm", Locale.US)) else jalaliDateLabel(dateTime.toLocalDate()) + "، " + messengerClock(value)
         }
     }.getOrDefault("آخرین بازدید نامشخص")
 }
