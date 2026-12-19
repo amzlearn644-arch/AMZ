@@ -2398,8 +2398,9 @@ private fun MessengerMessageBubble(
         label = "message-powder"
     )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
+    // Telegram-style read receipts stay blue regardless of the app's selected theme color.
     val statusTextColor =
-        if (messageStatus == MessageDeliveryStatus.READ) MaterialTheme.colorScheme.primary else timeColor
+        if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
     val bubbleShape = if (mine) {
         RoundedCornerShape(
             topStart = if (groupFirst) 17.dp else 6.dp,
