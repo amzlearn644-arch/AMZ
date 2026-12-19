@@ -86,12 +86,6 @@ object AMZLanguageState {
     val isEnglish: Boolean get() = language == "en"
 }
 
-object MessengerCalendarState {
-    var calendar by mutableStateOf("jalali")
-    var setCalendar: (String) -> Unit = {}
-    val isJalali: Boolean get() = calendar != "gregorian"
-}
-
 object MessengerChatStyleState {
     var accentIndex by mutableIntStateOf(0)
     var wallpaperIndex by mutableIntStateOf(0)
@@ -141,9 +135,6 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var language by remember(preferences) {
         mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
-    var calendar by remember(preferences) {
-        mutableStateOf(preferences.getString("date_calendar", if (language == "fa") "jalali" else "gregorian") ?: "jalali")
-    }
     LaunchedEffect(preferences) {
         MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0).coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
         MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0).coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
@@ -156,7 +147,6 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         preferences.edit()
             .putBoolean("dark_theme", dark)
             .putString("app_language", language)
-            .putString("date_calendar", calendar)
             .putInt("chat_accent_index", accentIndex)
             .putInt("chat_wallpaper_index", wallpaperIndex)
             .putFloat("chat_font_size", messageFontSize)
@@ -164,8 +154,6 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     }
     AMZLanguageState.language = language
     AMZLanguageState.setLanguage = { language = if (it == "en") "en" else "fa" }
-    MessengerCalendarState.calendar = calendar
-    MessengerCalendarState.setCalendar = { calendar = if (it == "gregorian") "gregorian" else "jalali" }
     AMZThemeState.dark = dark
     AMZThemeState.setDark = { dark = it }
 
