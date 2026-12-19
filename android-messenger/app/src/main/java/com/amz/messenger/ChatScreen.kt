@@ -2595,6 +2595,20 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 @Composable
 private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     val emojis = remember { buildRozhinagramEmojiList() }
+    val emojiCategories = remember(emojis) {
+        fun inRanges(codePoint: Int, ranges: List<IntRange>) = ranges.any { codePoint in it }
+        listOf(
+            "😀" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F600..0x1F64F, 0x1F910..0x1F97A, 0x1F9D0..0x1F9E6)) },
+            "🐻" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F400..0x1F43F, 0x1F980..0x1F9AE)) },
+            "🍎" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F345..0x1F37F, 0x1F950..0x1F96F)) },
+            "⚽" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F3A0..0x1F3FF, 0x1F93C..0x1F945)) },
+            "🚗" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F680..0x1F6FF)) },
+            "💡" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F4A0..0x1F4FF, 0x1F5A4..0x1F5FF)) },
+            "❤️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x2600..0x27BF, 0x1F300..0x1F32F)) },
+            "🏳️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F1E6..0x1F1FF, 0x1F3F4..0x1F3F4)) }
+        ).map { (icon, values) -> icon to values.ifEmpty { emojis } }
+    }
+    var selectedEmojiCategory by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("rozhinagram_emoji", Context.MODE_PRIVATE) }
     var recentEmojis by remember {
@@ -2611,6 +2625,21 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
                 Text("😀  ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(emojiCategories.size) { index ->
+                    val (categoryIcon, _) = emojiCategories[index]
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (selectedEmojiCategory == index) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
+                            .clickable { selectedEmojiCategory = index },
+                        contentAlignment = Alignment.Center
+                    ) { Text(categoryIcon, fontSize = 23.sp) }
+                }
             }
             if (recentEmojis.isNotEmpty()) {
                 Text("اخیر", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2634,7 +2663,7 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(emojis) { emoji ->
+                items(emojiCategories[selectedEmojiCategory].second) { emoji ->
                     Box(
                         Modifier.fillMaxWidth().clip(CircleShape).clickable { chooseEmoji(emoji) }.padding(vertical = 5.dp),
                         contentAlignment = Alignment.Center
