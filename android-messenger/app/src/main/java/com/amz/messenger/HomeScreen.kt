@@ -82,6 +82,9 @@ fun MessengerHome(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val showStatus: (String) -> Unit = { message ->
+        scope.launch { snackbarHostState.showSnackbar(localizeUiText(message)) }
+    }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
@@ -676,7 +679,7 @@ fun MessengerHome(
 
     if (showChatAppearance) MessengerChatAppearanceDialog(
         onDismiss = { showChatAppearance = false },
-        onSaved = { onError("تنظیمات ظاهر چت ذخیره شد.") }
+        onSaved = { showStatus("تنظیمات ظاهر چت ذخیره شد.") }
     )
 
     if (showDeleteAccountConfirm) {
@@ -766,7 +769,7 @@ fun MessengerHome(
             newChatStartsInGroup = false
             scope.launch {
                 runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
-                    .onSuccess { reload(); onError("گروه ساخته شد.") }
+                    .onSuccess { reload(); showStatus("گروه ساخته شد.") }
                     .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
             }
         },
@@ -777,7 +780,7 @@ fun MessengerHome(
         showNewChannel = false
         scope.launch {
             runCatching { repository.createChannel(title, description) }
-                .onSuccess { reload(); onError("کانال ساخته شد.") }
+                .onSuccess { reload(); showStatus("کانال ساخته شد.") }
                 .onFailure { onError(it.message ?: "ساخت کانال ناموفق بود.") }
         }
     }
@@ -793,6 +796,7 @@ fun MessengerHome(
         repo = repository,
         onDismiss = { viewingStory = null },
         onError = onError,
+        onStatus = showStatus,
         onDeleted = { storyId ->
             stories = stories.filterNot { it.story.id == storyId }
             viewingStory = null
@@ -1642,7 +1646,8 @@ private fun MessengerSettings(
 private fun ChangePasswordDialog(
     auth: AuthRepository,
     onDismiss: () -> Unit,
-    onError: (String) -> Unit
+    onError: (String) -> Unit,
+    onStatus: (String) -> Unit = onError
 ) {
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
@@ -1719,7 +1724,7 @@ private fun ChangePasswordDialog(
                 changeJob = scope.launch {
                     try {
                         auth.changePassword(current, next)
-                        onError("رمز عبور با موفقیت تغییر کرد.")
+                        onStatus("رمز عبور با موفقیت تغییر کرد.")
                         onDismiss()
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
@@ -1912,6 +1917,7 @@ private fun MessengerStoryViewer(
     repo: ChatRepository,
     onDismiss: () -> Unit,
     onError: (String) -> Unit,
+    onStatus: (String) -> Unit,
     onDeleted: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -1957,7 +1963,7 @@ private fun MessengerStoryViewer(
                         sendingReply = true
                         scope.launch {
                             runCatching { repo.replyToStory(story.story.id, userId, replyText) }
-                                .onSuccess { replyText = ""; onError("پاسخ استوری ارسال شد.") }
+                                .onSuccess { replyText = ""; onStatus("پاسخ استوری ارسال شد.") }
                                 .onFailure { onError(it.message ?: "ارسال پاسخ ناموفق بود.") }
                             sendingReply = false
                         }
