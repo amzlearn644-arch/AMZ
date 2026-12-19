@@ -1445,7 +1445,7 @@ private fun MessengerSettings(
     }
     if (showSupportDialog) AlertDialog(
         onDismissRequest = { showSupportDialog = false },
-        icon = { Icon(Icons.Filled.SupportAgent, null, tint = MaterialTheme.colorScheme.primary) },
+        icon = { Icon(Icons.Filled.HelpOutline, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("تماس با پشتیبانی") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
