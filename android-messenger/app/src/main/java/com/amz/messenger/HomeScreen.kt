@@ -689,9 +689,7 @@ fun MessengerHome(
             showSearch = false
             scope.launch {
                 runCatching {
-                    if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id)
-                    }
+                    repository.joinPublicChannel(channel.id)
                     val refreshed = repository.getConversations(userId, includeArchived = true)
                     conversations = refreshed
                     selected = refreshed.firstOrNull { it.conversation.id == channel.id }
