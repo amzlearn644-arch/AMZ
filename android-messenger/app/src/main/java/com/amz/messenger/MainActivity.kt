@@ -197,13 +197,10 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Color(0xFF5D6A75),
         outline = Color(0xFFD4DDE5)
     )
-    MaterialTheme(colorScheme = colors) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides
-                if (language == "en") androidx.compose.ui.unit.LayoutDirection.Ltr
-                else androidx.compose.ui.unit.LayoutDirection.Rtl
-        ) { content() }
-    }
+    // Language changes must not silently flip the entire app's layout direction.
+    // Keep the device/current layout direction stable; individual text fields can
+    // still set an explicit direction where mixed-language input requires it.
+    MaterialTheme(colorScheme = colors) { content() }
 }
 
 @Composable
