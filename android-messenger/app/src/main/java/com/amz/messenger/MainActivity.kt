@@ -70,6 +70,7 @@ import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import me.pushy.sdk.Pushy
 
 object GlobalRealtimeStatus {
     var connected by mutableStateOf(false)
@@ -105,6 +106,9 @@ object MessengerChatStyleState {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Restart Pushy socket listening whenever the launcher activity opens.
+        runCatching { Pushy.listen(this) }
+            .onFailure { Log.w("AMZ-Push", "Could not start Pushy listener", it) }
 
         // Keep both system bars visually integrated with the Telegram-like dark surface.
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -231,7 +235,8 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val activityContext = androidx.compose.ui.platform.LocalContext.current
+    val appContext = activityContext.applicationContext
 
     // Wait for Supabase Auth to finish loading the saved session from device storage.
     // This prevents the login screen from flashing on every cold app launch.
@@ -245,7 +250,7 @@ private fun MessengerRoot() {
         val currentUserId = userId
         profileReady = false
         if (currentUserId != null) {
-            PushRegistration.initialize(appContext)
+            PushRegistration.initialize(activityContext)
             val allowed = PushRegistration.registerCurrentDevice(appContext)
             if (!allowed) {
                 auth.signOut()
