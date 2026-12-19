@@ -427,7 +427,8 @@ class ChatRepository {
                 archived = member.isArchived,
                 muted = member.isMuted,
                 myRole = member.role,
-                peerId = peer?.userId
+                peerId = peer?.userId,
+                myAdminPermissions = member.adminPermissions
             )
         }
         return items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
@@ -548,6 +549,13 @@ class ChatRepository {
 
     suspend fun deleteDirectChatForEveryone(conversationId: String) {
         client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+    }
+
+    suspend fun deleteGroupChannelForEveryone(conversationId: String) {
+        require(conversationId.isNotBlank()) { "شناسهٔ گفتگو معتبر نیست." }
+        client.postgrest.rpc("delete_group_channel_for_everyone", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        })
     }
 
     suspend fun createDirect(peerId: String): String {
