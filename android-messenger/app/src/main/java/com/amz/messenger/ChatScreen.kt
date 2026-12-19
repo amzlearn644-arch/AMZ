@@ -1105,8 +1105,7 @@ fun MessengerChatScreen(
                         showChatDeleteConfirm = false
                         scope.launch {
                             runCatching {
-                                repository.clearDirectHistoryForEveryone(item.conversation.id)
-                                repository.deleteDirectChatForMe(item.conversation.id)
+                                repository.deleteDirectChatForEveryone(item.conversation.id)
                             }.onSuccess { onChanged(); onBack() }
                                 .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
                         }
@@ -1223,8 +1222,7 @@ fun MessengerChatScreen(
                         showChatDeleteConfirm = false
                         scope.launch {
                             runCatching {
-                                repository.clearDirectHistoryForEveryone(item.conversation.id)
-                                repository.deleteDirectChatForMe(item.conversation.id)
+                                repository.deleteDirectChatForEveryone(item.conversation.id)
                             }.onSuccess { onChanged(); onBack() }
                                 .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
                         }
