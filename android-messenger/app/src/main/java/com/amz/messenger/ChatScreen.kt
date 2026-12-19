@@ -1884,13 +1884,11 @@ fun MessengerChatScreen(
                 }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ emoji ->
-                        val current = TextFieldValue(text = messageText, selection = messageSelection)
-                        val start = current.selection.min.coerceIn(0, current.text.length)
-                        val end = current.selection.max.coerceIn(start, current.text.length)
-                        val updated = current.text.replaceRange(start, end, emoji)
-                        val cursor = start + emoji.length
+                        // Match Telegram-style composer behavior: chosen emoji is appended
+                        // after the current draft instead of being inserted at an old cursor.
+                        val updated = messageText + emoji
                         messageText = updated
-                        messageSelection = TextRange(cursor)
+                        messageSelection = TextRange(updated.length)
                         draftPreferences.edit().putString(draftKey, updated).apply()
                     }, {
                         emojiVisible = false
