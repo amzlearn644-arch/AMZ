@@ -1186,7 +1186,7 @@ fun MessengerChatScreen(
             onQuery = { searchText = it },
             onSearch = {
                 scope.launch {
-                    searchResults = runCatching { repository.searchMessages(item.conversation.id, searchText) }.getOrDefault(emptyList())
+                    searchResults = runCatching { repository.searchMessages(item.conversation.id, searchText, userId) }.getOrDefault(emptyList())
                 }
             },
             onDismiss = { showSearch = false }
