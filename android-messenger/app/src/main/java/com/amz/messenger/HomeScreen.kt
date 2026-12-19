@@ -690,7 +690,7 @@ fun MessengerHome(
             scope.launch {
                 runCatching {
                     if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id, userId)
+                        repository.joinPublicChannel(channel.id)
                     }
                     val refreshed = repository.getConversations(userId, includeArchived = true)
                     conversations = refreshed
@@ -1831,12 +1831,22 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
         }
     }
-    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
             galleryBusy = true
-            runCatching { repo.addProfilePhoto(userId, uri, context) }
-                .onSuccess { photos = (photos + it).sortedBy { photo -> photo.position } }
-                .onFailure { onError(it.message ?: "افزودن عکس پروفایل ناموفق بود.") }
+            val capacity = (6 - photos.size).coerceAtLeast(0)
+            val selectedUris = uris.take(capacity)
+            var addedCount = 0
+            var lastError: String? = null
+            selectedUris.forEach { selectedUri ->
+                runCatching { repo.addProfilePhoto(userId, selectedUri, context) }
+                    .onSuccess { addedCount++ }
+                    .onFailure { lastError = it.message ?: "افزودن عکس پروفایل ناموفق بود." }
+            }
+            photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(photos)
+            if (addedCount > 0) onError("$addedCount عکس پروفایل اضافه شد.")
+            if (lastError != null) onError(lastError!!)
+            if (uris.size > capacity) onError("حداکثر ۶ عکس پروفایل می‌توانی داشته باشی.")
             galleryBusy = false
         }
     }
@@ -1875,7 +1885,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
         }
         OutlinedButton(
             enabled = photos.size < 6 && !galleryBusy,
-            onClick = { galleryPicker.launch("image/*") },
+            onClick = { galleryPicker.launch(arrayOf("image/*")) },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (galleryBusy) "در حال افزودن..." else "افزودن عکس پروفایل (${photos.size}/6)") }
         Spacer(Modifier.height(18.dp))
