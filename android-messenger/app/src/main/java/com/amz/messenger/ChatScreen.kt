@@ -1873,7 +1873,7 @@ private fun MessageActionsDialog(
         title = { Text("مدیریت پیام") },
         text = {
             Column {
-                Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MessengerChatStyleState.messageFontSize.sp)
                 HorizontalDivider(Modifier.padding(vertical = 5.dp))
                 MessageAction(Icons.AutoMirrored.Filled.Reply, "پاسخ", { onReply(message) })
                 MessageAction(Icons.Filled.CheckCircleOutline, "انتخاب برای عملیات گروهی", { onSelect(message) })
@@ -2324,7 +2324,7 @@ private fun MessengerMessageBubble(
                             }
                         }
                         if (message.body != "تصویر" && message.body.isNotBlank()) {
-                            Text(message.body, Modifier.padding(top = 5.dp))
+                            Text(message.body, Modifier.padding(top = 5.dp), fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
