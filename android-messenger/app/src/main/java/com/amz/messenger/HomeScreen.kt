@@ -114,6 +114,7 @@ fun MessengerHome(
     var showAbout by remember { mutableStateOf(false) }
     var showLanguage by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var previewingPublicConversation by remember { mutableStateOf<Conversation?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteAccountConfirm by remember { mutableStateOf(false) }
     var deleteAccountPhrase by remember { mutableStateOf("") }
@@ -124,13 +125,19 @@ fun MessengerHome(
     var loading by remember { mutableStateOf(false) }
 
     val reloadMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    var reloadPending by remember { mutableStateOf(false) }
+    var pendingReloadMetadata by remember { mutableStateOf(false) }
     fun reload(
         showLoadingIfEmpty: Boolean = true,
         includeMetadata: Boolean = true,
         reportErrors: Boolean = true
     ) {
         scope.launch {
-            if (!reloadMutex.tryLock()) return@launch
+            if (!reloadMutex.tryLock()) {
+                reloadPending = true
+                pendingReloadMetadata = pendingReloadMetadata || includeMetadata
+                return@launch
+            }
             val showInitialLoading = showLoadingIfEmpty && conversations.isEmpty()
             if (showInitialLoading) loading = true
             try {
@@ -156,6 +163,12 @@ fun MessengerHome(
             } finally {
                 if (showInitialLoading) loading = false
                 reloadMutex.unlock()
+                if (reloadPending) {
+                    val metadata = pendingReloadMetadata
+                    reloadPending = false
+                    pendingReloadMetadata = false
+                    reload(showLoadingIfEmpty = false, includeMetadata = metadata, reportErrors = false)
+                }
             }
         }
     }
@@ -646,8 +659,13 @@ fun MessengerHome(
 
     if (showDeleteSelectedChats) {
         val targets = selectedChats
-        val canDeleteForEveryone = targets.isNotEmpty() && targets.all {
-            it.conversation.conversationType == "direct"
+        val canDeleteForEveryone = targets.isNotEmpty() && targets.all { row ->
+            when (row.conversation.conversationType) {
+                "direct" -> true
+                "group" -> row.hasConversationPermission("delete_conversation")
+                "channel" -> row.myRole == "owner"
+                else -> false
+            }
         }
         AlertDialog(
             onDismissRequest = { showDeleteSelectedChats = false },
@@ -688,8 +706,13 @@ fun MessengerHome(
                         scope.launch {
                             var failed = 0
                             targets.forEach { row ->
-                                runCatching { repository.deleteDirectChatForEveryone(row.conversation.id) }
-                                    .onFailure { failed++ }
+                                runCatching {
+                                    if (row.conversation.conversationType == "direct") {
+                                        repository.deleteDirectChatForEveryone(row.conversation.id)
+                                    } else {
+                                        repository.deleteGroupChannelForEveryone(row.conversation.id)
+                                    }
+                                }.onFailure { failed++ }
                             }
                             selectedConversationIds = emptySet()
                             reload()
@@ -793,11 +816,11 @@ fun MessengerHome(
             newChatStartsInGroup = false
             openDirectContact(person)
         },
-        onGroup = { title, selectedPeople ->
+        onGroup = { title, selectedPeople, isPublic ->
             showNewChat = false
             newChatStartsInGroup = false
             scope.launch {
-                runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
+                runCatching { repository.createGroup(title, selectedPeople.map { it.id }, isPublic) }
                     .onSuccess { reload(); showStatus("گروه ساخته شد.") }
                     .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
             }
@@ -867,21 +890,47 @@ fun MessengerHome(
                 jumpToMessageId = message.id
             } ?: onError("گفتگوی مربوط به این پیام در فهرست فعلی پیدا نشد.")
         },
-        onChannel = { channel ->
+        onChannel = { publicConversation ->
             showSearch = false
-            scope.launch {
-                runCatching {
-                    if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id)
-                    }
-                    val refreshed = repository.getConversations(userId, includeArchived = true)
-                    conversations = refreshed
-                    selected = refreshed.firstOrNull { it.conversation.id == channel.id }
-                        ?: error("عضویت در کانال تأیید نشد.")
-                }.onFailure { onError(it.message ?: "پیوستن به کانال ناموفق بود.") }
-            }
+            previewingPublicConversation = publicConversation
         }
     )
+
+    previewingPublicConversation?.let { preview ->
+        PublicConversationPreviewDialog(
+            conversation = preview,
+            repository = repository,
+            userId = userId,
+            isMember = conversations.any { it.conversation.id == preview.id },
+            onDismiss = { previewingPublicConversation = null },
+            onOpen = {
+                selected = conversations.firstOrNull { it.conversation.id == preview.id }
+                previewingPublicConversation = null
+            },
+            onJoin = {
+                scope.launch {
+                    runCatching {
+                        if (preview.conversationType == "channel") {
+                            repository.joinPublicChannel(preview.id)
+                            true
+                        } else {
+                            repository.joinPublicGroup(preview.id)
+                        }
+                    }.onSuccess { joined ->
+                        previewingPublicConversation = null
+                        if (joined) {
+                            val refreshed = repository.getConversations(userId, includeArchived = true)
+                            conversations = refreshed
+                            selected = refreshed.firstOrNull { it.conversation.id == preview.id }
+                            if (selected == null) onError("عضویت انجام شد اما گفتگو هنوز در فهرست ظاهر نشده است.")
+                        } else {
+                            showStatus("درخواست عضویت ارسال شد؛ پس از تأیید مدیر، گفتگو نمایش داده می‌شود.")
+                        }
+                    }.onFailure { onError(it.message ?: "پیوستن به گفتگو ناموفق بود.") }
+                }
+            }
+        )
+    }
         }
     }
 }
@@ -1284,12 +1333,13 @@ private fun MessengerNewChat(
     conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onOpen: (Profile) -> Unit,
-    onGroup: (String, List<Profile>) -> Unit,
+    onGroup: (String, List<Profile>, Boolean) -> Unit,
     initialGroup: Boolean = false
 ) {
     var query by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var group by remember(initialGroup) { mutableStateOf(initialGroup) }
+    var isPublicGroup by remember { mutableStateOf(false) }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var selected by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -1319,6 +1369,20 @@ private fun MessengerNewChat(
                 label = { Text("نام گروه") }
             )
             Spacer(Modifier.height(12.dp))
+            Text("نمایش گروه", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = !isPublicGroup, onClick = { isPublicGroup = false })
+                Text("خصوصی", modifier = Modifier.weight(1f), fontSize = 13.sp)
+                RadioButton(selected = isPublicGroup, onClick = { isPublicGroup = true })
+                Text("عمومی", fontSize = 13.sp)
+            }
+            Text(
+                if (isPublicGroup) "گروه عمومی در جستجوی گروه‌ها نمایش داده می‌شود."
+                else "گروه خصوصی در جستجو نمایش داده نمی‌شود و فقط با دعوت می‌توان به آن پیوست.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(8.dp))
             Text("انتخاب اعضا • ${messengerPersianDigits(selected.size.toString())}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedTextField(
@@ -1363,7 +1427,7 @@ private fun MessengerNewChat(
         if (group) {
             Button(
                 enabled = title.trim().length >= 2 && selected.isNotEmpty(),
-                onClick = { onGroup(title.trim(), selected) },
+                onClick = { onGroup(title.trim(), selected, isPublicGroup) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ساخت گروه") }
         } else {
@@ -1389,6 +1453,79 @@ private fun MessengerNewChannel(onDismiss: () -> Unit, onCreate: (String, String
         }
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
+}
+
+@Composable
+private fun PublicConversationPreviewDialog(
+    conversation: Conversation,
+    repository: ChatRepository,
+    userId: String,
+    isMember: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onJoin: () -> Unit
+) {
+    var previewMessages by remember(conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var loading by remember(conversation.id) { mutableStateOf(true) }
+    var failed by remember(conversation.id) { mutableStateOf(false) }
+    val isChannel = conversation.conversationType == "channel"
+
+    LaunchedEffect(conversation.id) {
+        loading = true
+        failed = false
+        runCatching { repository.getMessages(conversation.id, userId, pageSize = 25) }
+            .onSuccess { previewMessages = it }
+            .onFailure { failed = true }
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(conversation.title ?: if (isChannel) "کانال" else "گروه") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    conversation.description.orEmpty().ifBlank {
+                        if (isChannel) "پیش‌نمایش کانال عمومی" else "پیش‌نمایش گروه عمومی"
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                when {
+                    loading -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                    }
+                    failed -> Text("پیش‌نمایش پیام‌ها بارگذاری نشد.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    previewMessages.isEmpty() -> Text("هنوز پیامی برای نمایش وجود ندارد.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    else -> LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items(previewMessages, key = { it.id }) { message ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                Text(messengerPreview(message), fontSize = 12.sp, maxLines = 4)
+                                Text(messengerTime(message.createdAt), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                HorizontalDivider(Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+                if (!isMember) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (isChannel) "می‌توانی ابتدا پست‌های کانال را ببینی و در صورت تمایل عضو شوی."
+                        else if (conversation.requiresInviteApproval) "عضویت در این گروه نیازمند تأیید مدیر است."
+                        else "برای ارسال پیام در گروه باید ابتدا عضو شوی.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (isMember) TextButton(onClick = onOpen) { Text("بازکردن گفتگو") }
+            else TextButton(onClick = onJoin, enabled = !loading) { Text(if (isChannel) "عضویت در کانال" else "عضویت در گروه") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
 }
 
 @Composable
@@ -1884,6 +2021,7 @@ private fun MessengerPrivacySettingsDialog(
     var photo by remember(profile.id) { mutableStateOf(profile.profilePhotoVisibility) }
     var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
     var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
+    var searchable by remember(profile.id) { mutableStateOf(profile.isSearchable) }
     var busy by remember { mutableStateOf(false) }
 
     MessengerFullScreenPage("حریم خصوصی", onDismiss) {
@@ -1892,6 +2030,18 @@ private fun MessengerPrivacySettingsDialog(
         PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("قابلیت جستجوی حساب", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    "اگر خاموش باشد، حساب تو در جستجوی کاربران نمایش داده نمی‌شود.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = searchable, onCheckedChange = { searchable = it }, colors = amzSwitchColors())
+        }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1910,7 +2060,7 @@ private fun MessengerPrivacySettingsDialog(
                 busy = true
                 scope.launch {
                     runCatching {
-                        repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
+                        repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts, searchable)
                         repository.getProfile(userId)
                     }.onSuccess(onSaved)
                         .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
@@ -2241,19 +2391,23 @@ private fun MessengerSearchDialog(
     var users by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var channels by remember { mutableStateOf<List<Conversation>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<Conversation>>(emptyList()) }
 
     LaunchedEffect(query, selectedTab) {
         val clean = query.trim()
-        if (clean.length < if (selectedTab == 0) 3 else 2) {
+        val minimumLength = if (selectedTab == 0) 3 else 2
+        if (clean.length < minimumLength) {
             users = emptyList()
             messages = emptyList()
             channels = emptyList()
+            groups = emptyList()
         } else {
             delay(250)
             when (selectedTab) {
                 0 -> users = runCatching { repo.searchUsers(clean, 50) }.getOrDefault(emptyList())
                 1 -> messages = runCatching { repo.searchAllMessages(clean, userId, 60) }.getOrDefault(emptyList())
                 2 -> channels = runCatching { repo.searchPublicChannels(clean, 40) }.getOrDefault(emptyList())
+                3 -> groups = runCatching { repo.searchPublicGroups(clean, 40) }.getOrDefault(emptyList())
             }
         }
     }
@@ -2272,7 +2426,7 @@ private fun MessengerSearchDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 TabRow(selectedTabIndex = selectedTab) {
-                    listOf("کاربران", "پیام‌ها", "کانال‌ها").forEachIndexed { index, label ->
+                    listOf("کاربران", "پیام‌ها", "کانال‌ها", "گروه‌ها").forEachIndexed { index, label ->
                         Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(label) })
                     }
                 }
@@ -2310,7 +2464,7 @@ private fun MessengerSearchDialog(
                             }
                         }
                     }
-                    else -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                    2 -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
                         items(channels, key = { it.id }) { channel ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { onChannel(channel) }.padding(vertical = 8.dp),
@@ -2323,7 +2477,27 @@ private fun MessengerSearchDialog(
                                     Text(channel.description.orEmpty().ifBlank { "کانال عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                 }
                                 Text(
-                                    if (conversations.any { it.conversation.id == channel.id }) "بازکردن" else "پیوستن",
+                                    if (conversations.any { it.conversation.id == channel.id }) "بازکردن" else "مشاهده",
+                                    color = messengerAccent,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    else -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                        items(groups, key = { it.id }) { group ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onChannel(group) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Groups, null, tint = messengerAccent)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.title ?: "گروه بدون نام", fontWeight = FontWeight.SemiBold)
+                                    Text(group.description.orEmpty().ifBlank { "گروه عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                }
+                                Text(
+                                    if (conversations.any { it.conversation.id == group.id }) "بازکردن" else "مشاهده",
                                     color = messengerAccent,
                                     fontSize = 11.sp
                                 )
