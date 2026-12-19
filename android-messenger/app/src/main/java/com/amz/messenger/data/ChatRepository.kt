@@ -18,7 +18,10 @@ import io.github.jan.supabase.storage.resumable.ResumableUpload
 import io.ktor.http.ContentType
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.discard
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +52,13 @@ class ChatRepository {
     private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val signedConversationAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val savedMessageMutex = Mutex()
+    // Signed storage URLs are viewer-authorized. Never reuse one across account switches.
+    private fun viewerScopedCacheKey(path: String): String =
+        "${client.auth.currentUserOrNull()?.id ?: "signed-out"}::$path"
+
+    private fun evictConversationAvatarCache(path: String) {
+        signedConversationAvatarCache.keys.removeIf { it.endsWith("::$path") }
+    }
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
@@ -116,7 +126,12 @@ class ChatRepository {
         val profile = client.postgrest.rpc("get_profile_view", buildJsonObject {
             put("p_user_id", userId)
         }).decodeSingle<Profile>()
-        return resolveAvatar(profile)
+        val isSearchable = runCatching {
+            client.postgrest.rpc("get_profile_searchability", buildJsonObject {
+                put("p_user_id", userId)
+            }).decodeAs<Boolean>()
+        }.getOrDefault(true)
+        return resolveAvatar(profile.copy(isSearchable = isSearchable))
     }
 
     /** Confirms the authenticated REST/RPC path used by messaging is reachable. */
@@ -193,7 +208,8 @@ class ChatRepository {
             else -> stored
         }
         val now = System.currentTimeMillis()
-        signedAvatarCache[path]?.takeIf { it.first > now }?.let { (_, cachedUrl) ->
+        val cacheKey = viewerScopedCacheKey(path)
+        signedAvatarCache[cacheKey]?.takeIf { it.first > now }?.let { (_, cachedUrl) ->
             return profile.copy(avatarUrl = cachedUrl)
         }
         val signed = runCatching {
@@ -202,13 +218,27 @@ class ChatRepository {
             .getOrNull()
         if (signed != null) {
             // Cache for four minutes; leave a safety margin before the 5-minute URL expires.
-            signedAvatarCache[path] = (now + 4 * 60_000L) to signed
+            signedAvatarCache[cacheKey] = (now + 4 * 60_000L) to signed
         }
         return profile.copy(avatarUrl = signed)
     }
 
     private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
         profiles.map { resolveAvatar(it) }
+
+    suspend fun setActiveChat(conversationId: String, deviceId: String) {
+        client.postgrest.rpc("set_my_active_chat", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_conversation_id", conversationId)
+        })
+    }
+
+    suspend fun clearActiveChat(conversationId: String, deviceId: String) {
+        client.postgrest.rpc("clear_my_active_chat", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_conversation_id", conversationId)
+        })
+    }
 
     suspend fun setTypingStatus(conversationId: String, userId: String, displayName: String, typing: Boolean) {
         db["chat_typing_status"].upsert(buildJsonObject {
@@ -255,7 +285,8 @@ class ChatRepository {
         lastSeenVisibility: String,
         profilePhotoVisibility: String,
         typingVisibility: String,
-        readReceiptsEnabled: Boolean
+        readReceiptsEnabled: Boolean,
+        isSearchable: Boolean
     ) {
         require(lastSeenVisibility in setOf("everyone", "contacts", "nobody"))
         require(profilePhotoVisibility in setOf("everyone", "contacts", "nobody"))
@@ -265,6 +296,7 @@ class ChatRepository {
             set("profile_photo_visibility", profilePhotoVisibility)
             set("typing_visibility", typingVisibility)
             set("read_receipts_enabled", readReceiptsEnabled)
+            set("is_searchable", isSearchable)
         }) { filter { eq("id", userId) } }
     }
 
@@ -311,34 +343,46 @@ class ChatRepository {
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.length < 3) return emptyList()
-        return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
-            filter { ilike("username", "%$clean%") }
-            limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList<Profile>())
+        return resolveAvatars(
+            client.postgrest.rpc("search_profiles_normalized", buildJsonObject {
+                put("p_query", clean)
+                put("p_limit", pageSize.coerceIn(1, 50))
+            }).decodeList<Profile>()
+        )
     }
 
-    suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {
+    suspend fun searchAllMessages(query: String, userId: String, pageSize: Int = 50): List<ChatMessage> {
         val clean = query.trim()
-        if (clean.length < 2) return emptyList()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        if (clean.length < 2 || userId.isBlank()) return emptyList()
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 100).toLong())
-        }.decodeList()
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
-        return db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
-            filter {
-                eq("conversation_type", "channel")
-                eq("is_public", true)
-                ilike("title", "%$clean%")
-            }
-            order("updated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList()
+        return client.postgrest.rpc("search_public_channels_for_preview", buildJsonObject {
+            put("p_query", clean)
+            put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList<Conversation>()
+    }
+
+    suspend fun searchPublicGroups(query: String, pageSize: Int = 30): List<Conversation> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        return client.postgrest.rpc("search_public_groups_for_preview", buildJsonObject {
+            put("p_query", clean)
+            put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList<Conversation>()
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
@@ -427,24 +471,37 @@ class ChatRepository {
                 archived = member.isArchived,
                 muted = member.isMuted,
                 myRole = member.role,
-                peerId = peer?.userId
+                peerId = peer?.userId,
+                myAdminPermissions = member.adminPermissions
             )
         }
         return items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
     }
 
     suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
-        val deletedForMe = runCatching {
-            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
-                filter { eq("user_id", userId) }
-                limit(500)
+        val requested = pageSize.coerceIn(1, 500)
+        val batchSize = requested.coerceAtLeast(100)
+        val visible = mutableListOf<ChatMessage>()
+        var offset = 0L
+        while (visible.size < requested) {
+            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+                filter { eq("conversation_id", conversationId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                range(offset..(offset + batchSize - 1L))
+            }.decodeList<ChatMessage>()
+            if (rows.isEmpty()) break
+            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+                filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+                limit(rows.size.toLong())
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
-        }.getOrDefault(emptySet())
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
-            filter { eq("conversation_id", conversationId) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 500).toLong())
-        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+            visible += rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
+            if (rows.size < batchSize) break
+            offset += batchSize
+        }
+        // Keep paging based on visible messages, not hidden rows, so a run of
+        // messages deleted only for this account cannot hide older chat history.
+        return visible.take(requested).asReversed()
     }
 
     suspend fun getOlderMessages(
@@ -453,17 +510,27 @@ class ChatRepository {
         beforeCreatedAt: String,
         pageSize: Int = 50
     ): List<ChatMessage> {
-        val deletedForMe = runCatching {
-            db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
-                filter { eq("user_id", userId) }
-                limit(500)
+        val requested = pageSize.coerceIn(1, 100)
+        val batchSize = requested.coerceAtLeast(100)
+        val visible = mutableListOf<ChatMessage>()
+        var offset = 0L
+        while (visible.size < requested) {
+            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+                filter { eq("conversation_id", conversationId); lt("created_at", beforeCreatedAt) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                range(offset..(offset + batchSize - 1L))
+            }.decodeList<ChatMessage>()
+            if (rows.isEmpty()) break
+            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+                filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+                limit(rows.size.toLong())
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
-        }.getOrDefault(emptySet())
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
-            filter { eq("conversation_id", conversationId); lt("created_at", beforeCreatedAt) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 100).toLong())
-        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+            visible += rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
+            if (rows.size < batchSize) break
+            offset += batchSize
+        }
+        return visible.take(requested).asReversed()
     }
 
     suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
@@ -494,11 +561,12 @@ class ChatRepository {
     private suspend fun resolveConversationAvatar(path: String?): String? {
         val clean = path?.takeIf { it.isNotBlank() } ?: return null
         val now = System.currentTimeMillis()
-        signedConversationAvatarCache[clean]?.takeIf { it.first > now }?.let { return it.second }
+        val cacheKey = viewerScopedCacheKey(clean)
+        signedConversationAvatarCache[cacheKey]?.takeIf { it.first > now }?.let { return it.second }
         val signed = runCatching {
             client.storage.from("amz-conversation-avatars").createSignedUrl(clean, 5.minutes)
         }.onFailure { Log.w("AMZ-Storage", "Group avatar signing failed", it) }.getOrNull()
-        if (signed != null) signedConversationAvatarCache[clean] = (now + 4 * 60_000L) to signed
+        if (signed != null) signedConversationAvatarCache[cacheKey] = (now + 4 * 60_000L) to signed
         return signed
     }
 
@@ -522,7 +590,7 @@ class ChatRepository {
             throw error
         }
         oldPath?.takeIf { it != path }?.let { runCatching { client.storage.from("amz-conversation-avatars").delete(it) } }
-        oldPath?.let { signedConversationAvatarCache.remove(it) }
+        oldPath?.let(::evictConversationAvatarCache)
         return resolveConversationAvatar(path) ?: error("تصویر گروه بارگذاری شد اما لینک نمایش ساخته نشد.")
     }
 
@@ -533,7 +601,7 @@ class ChatRepository {
         db["conversations"].update({ set("avatar_path", null as String?) }) { filter { eq("id", conversationId) } }
         if (!oldPath.isNullOrBlank()) {
             client.storage.from("amz-conversation-avatars").delete(oldPath)
-            signedConversationAvatarCache.remove(oldPath)
+            evictConversationAvatarCache(oldPath)
         }
     }
 
@@ -620,15 +688,27 @@ class ChatRepository {
         return client.postgrest.rpc("create_conversation", params).decodeAs<String>()
     }
 
-    suspend fun createGroup(title: String, memberIds: List<String>): String {
+    suspend fun createGroup(title: String, memberIds: List<String>, isPublic: Boolean = false): String {
         val ids = memberIds.distinct().take(99)
         val params = buildJsonObject {
-            putJsonArray("p_member_ids") { ids.forEach { add(it) } }
-            put("p_is_group", true)
             put("p_title", title.trim())
+            putJsonArray("p_member_ids") { ids.forEach { add(it) } }
+            put("p_is_public", isPublic)
         }
-        return client.postgrest.rpc("create_conversation", params).decodeAs<String>()
+        return client.postgrest.rpc("create_group_with_visibility", params).decodeAs<String>()
     }
+
+    suspend fun setGroupVisibility(conversationId: String, isPublic: Boolean) {
+        client.postgrest.rpc("set_group_visibility", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_is_public", isPublic)
+        })
+    }
+
+    suspend fun joinPublicGroup(conversationId: String): Boolean =
+        client.postgrest.rpc("join_public_group", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeAs<Boolean>()
 
     suspend fun createChannel(title: String, description: String): String {
         val params = buildJsonObject {
@@ -639,10 +719,12 @@ class ChatRepository {
         return client.postgrest.rpc("create_channel", params).decodeAs<String>()
     }
 
-    suspend fun joinPublicChannel(conversationId: String, userId: String) {
-        db["conversation_members"].insert(buildJsonObject {
-            put("conversation_id", conversationId); put("user_id", userId); put("role", "member")
-        })
+    suspend fun joinPublicChannel(conversationId: String) {
+        val joined = client.postgrest.rpc(
+            "join_public_channel",
+            buildJsonObject { put("p_conversation_id", conversationId) }
+        ).decodeAs<Boolean>()
+        check(joined) { "عضویت در کانال تأیید نشد." }
     }
 
     suspend fun requestJoinByInvite(code: String): String? =
@@ -777,8 +859,14 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        // Push notifications are intentionally disabled for this build.
-        // Do not block the first message send on an external notification request.
+        // Dispatch push out-of-band: message delivery must never wait for FCM.
+        // Only a newly inserted message triggers a push; idempotent retries do not duplicate it.
+        if (inserted) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { dispatchPushNotification(clientMessageId) }
+                    .onFailure { Log.w("AMZ-Push", "Push notification dispatch failed; message remains sent.", it) }
+            }
+        }
 
     }
 
@@ -1160,6 +1248,18 @@ class ChatRepository {
         return client.postgrest.rpc("get_my_saved_messages").decodeList<ChatMessage>()
     }
 
+    suspend fun deleteSavedMessage(userId: String, messageId: String) {
+        require(userId.isNotBlank() && messageId.isNotBlank()) { "شناسه پیام معتبر نیست." }
+        db["saved_messages"].delete {
+            filter { eq("user_id", userId); eq("message_id", messageId) }
+        }
+    }
+
+    suspend fun deleteAllSavedMessages(userId: String) {
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        db["saved_messages"].delete { filter { eq("user_id", userId) } }
+    }
+
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
         val existing = runCatching {
             db["message_reactions"].select(columns = Columns.raw("message_id,user_id,emoji,created_at")) {
@@ -1288,14 +1388,20 @@ class ChatRepository {
         }
     }
 
-    suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> {
+    suspend fun searchMessages(conversationId: String, query: String, userId: String): List<ChatMessage> {
         val clean = query.trim()
-        if (clean.isBlank()) return emptyList()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        if (clean.isBlank() || userId.isBlank()) return emptyList()
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
             filter { eq("conversation_id", conversationId); ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(50)
-        }.decodeList()
+        }.decodeList<ChatMessage>()
+        if (rows.isEmpty()) return emptyList()
+        val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+            filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+            limit(rows.size.toLong())
+        }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+        return rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
     }
 
     suspend fun uploadAttachment(
@@ -1452,16 +1558,60 @@ class ChatRepository {
     }
 
     suspend fun getSavedNotes(userId: String): List<SavedNote> {
-        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
-            filter { eq("user_id", userId) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
-            limit(500)
-        }.decodeList<SavedNote>()
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        val notes = mutableListOf<SavedNote>()
+        var offset = 0L
+        while (true) {
+            val page = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+                filter { eq("user_id", userId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                range(offset..(offset + 499L))
+            }.decodeList<SavedNote>()
+            notes += page
+            if (page.size < 500) break
+            offset += 500L
+        }
         return notes.map { note ->
             val signed = note.attachmentPath?.let { path ->
                 runCatching { client.storage.from("amz-saved-notes").createSignedUrl(path, 15.minutes) }.getOrNull()
             }
             note.copy(signedUrl = signed)
+        }
+    }
+
+    suspend fun deleteSavedNote(userId: String, noteId: String) {
+        require(userId.isNotBlank() && noteId.isNotBlank()) { "شناسه یادداشت معتبر نیست." }
+        val row = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
+            filter { eq("id", noteId); eq("user_id", userId) }
+            limit(1)
+        }.decodeList<SavedNote>().firstOrNull()
+        db["saved_notes"].delete { filter { eq("id", noteId); eq("user_id", userId) } }
+        row?.attachmentPath?.let { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
+        }
+    }
+
+    suspend fun deleteAllSavedNotes(userId: String) {
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        // Read every attachment path before deleting the rows. A single 500-row
+        // page would leave Storage objects orphaned when a user has more notes.
+        val rows = mutableListOf<SavedNote>()
+        var offset = 0L
+        while (true) {
+            val page = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
+                filter { eq("user_id", userId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                range(offset..(offset + 499L))
+            }.decodeList<SavedNote>()
+            rows += page
+            if (page.size < 500) break
+            offset += 500L
+        }
+        db["saved_notes"].delete { filter { eq("user_id", userId) } }
+        rows.mapNotNull { it.attachmentPath }.forEach { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
         }
     }
 

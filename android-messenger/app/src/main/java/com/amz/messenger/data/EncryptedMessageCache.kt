@@ -23,7 +23,7 @@ class EncryptedMessageCache(context: Context) {
     private val preferences = appContext.getSharedPreferences("amz_encrypted_message_cache", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun write(conversationId: String, messages: List<ChatMessage>) {
+    fun write(userId: String, conversationId: String, messages: List<ChatMessage>) {
         runCatching {
             val plain = json.encodeToString(ListSerializer(ChatMessage.serializer()), messages.takeLast(250))
                 .toByteArray(Charsets.UTF_8)
@@ -31,12 +31,12 @@ class EncryptedMessageCache(context: Context) {
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             val encrypted = cipher.doFinal(plain)
             val packed = cipher.iv + encrypted
-            preferences.edit().putString(cacheKey(conversationId), Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+            preferences.edit().putString(cacheKey(userId, conversationId), Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
         }
     }
 
-    fun read(conversationId: String): List<ChatMessage> = runCatching {
-        val packed = Base64.decode(preferences.getString(cacheKey(conversationId), null), Base64.NO_WRAP)
+    fun read(userId: String, conversationId: String): List<ChatMessage> = runCatching {
+        val packed = Base64.decode(preferences.getString(cacheKey(userId, conversationId), null), Base64.NO_WRAP)
         require(packed.size > 12 + 16) { "Invalid encrypted cache" }
         val iv = packed.copyOfRange(0, 12)
         val ciphertext = packed.copyOfRange(12, packed.size)
@@ -46,11 +46,12 @@ class EncryptedMessageCache(context: Context) {
         json.decodeFromString(ListSerializer(ChatMessage.serializer()), plain)
     }.getOrDefault(emptyList())
 
-    fun clear(conversationId: String) {
-        preferences.edit().remove(cacheKey(conversationId)).apply()
+    fun clear(userId: String, conversationId: String) {
+        preferences.edit().remove(cacheKey(userId, conversationId)).apply()
     }
 
-    private fun cacheKey(conversationId: String) = "conversation:$conversationId"
+    private fun cacheKey(userId: String, conversationId: String) =
+        "user:$userId:conversation:$conversationId"
 
     private fun getOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

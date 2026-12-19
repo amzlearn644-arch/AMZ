@@ -54,7 +54,7 @@ fun AppLockGate(content: @Composable () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Fingerprint, null, modifier = Modifier.size(58.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(12.dp))
-                Text("قفل AMZ", style = MaterialTheme.typography.headlineSmall)
+                Text("قفل Rozhinagram", style = MaterialTheme.typography.headlineSmall)
                 Text("برای ورود رمز برنامه را وارد کن.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
@@ -84,7 +84,7 @@ fun AppLockGate(content: @Composable () -> Unit) {
                                 }
                             })
                         val info = BiometricPrompt.PromptInfo.Builder()
-                            .setTitle("بازکردن قفل AMZ")
+                            .setTitle(localizeUiText("بازکردن قفل Rozhinagram"))
                             .setSubtitle("تأیید هویت با اثر انگشت یا چهره")
                             .setNegativeButtonText("استفاده از رمز")
                             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)

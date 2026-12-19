@@ -70,6 +70,7 @@ import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import me.pushy.sdk.Pushy
 
 object GlobalRealtimeStatus {
     var connected by mutableStateOf(false)
@@ -105,6 +106,9 @@ object MessengerChatStyleState {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Restart Pushy socket listening whenever the launcher activity opens.
+        runCatching { Pushy.listen(this) }
+            .onFailure { Log.w("AMZ-Push", "Could not start Pushy listener", it) }
 
         // Keep both system bars visually integrated with the Telegram-like dark surface.
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -135,10 +139,17 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var language by remember(preferences) {
         mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
+    // Load chat appearance before allowing the automatic persistence effect to write.
+    // Without this guard, the initial default values can overwrite the user's saved choices.
+    var chatStyleLoaded by remember(preferences) { mutableStateOf(false) }
     LaunchedEffect(preferences) {
-        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0).coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
-        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0).coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
-        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f).coerceIn(12f, 22f)
+        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0)
+            .coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
+        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0)
+            .coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
+        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f)
+            .coerceIn(12f, 22f)
+        chatStyleLoaded = true
     }
     val accentIndex = MessengerChatStyleState.accentIndex
     val wallpaperIndex = MessengerChatStyleState.wallpaperIndex
@@ -147,10 +158,14 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         preferences.edit()
             .putBoolean("dark_theme", dark)
             .putString("app_language", language)
-            .putInt("chat_accent_index", accentIndex)
-            .putInt("chat_wallpaper_index", wallpaperIndex)
-            .putFloat("chat_font_size", messageFontSize)
             .apply()
+        if (chatStyleLoaded) {
+            preferences.edit()
+                .putInt("chat_accent_index", accentIndex)
+                .putInt("chat_wallpaper_index", wallpaperIndex)
+                .putFloat("chat_font_size", messageFontSize)
+                .apply()
+        }
     }
     AMZLanguageState.language = language
     AMZLanguageState.setLanguage = { language = if (it == "en") "en" else "fa" }
@@ -220,7 +235,8 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val activityContext = androidx.compose.ui.platform.LocalContext.current
+    val appContext = activityContext.applicationContext
 
     // Wait for Supabase Auth to finish loading the saved session from device storage.
     // This prevents the login screen from flashing on every cold app launch.
@@ -234,10 +250,10 @@ private fun MessengerRoot() {
         val currentUserId = userId
         profileReady = false
         if (currentUserId != null) {
-            PushRegistration.initialize(appContext)
+            PushRegistration.initialize(activityContext)
             val allowed = PushRegistration.registerCurrentDevice(appContext)
             if (!allowed) {
-                auth.signOut()
+                auth.signOut(appContext)
                 userId = null
                 error = "دسترسی این دستگاه توسط حساب لغو شده است."
             } else {
@@ -302,7 +318,7 @@ private fun MessengerRoot() {
                         repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
                     }.getOrDefault(true)
                     if (!deviceAllowed) {
-                        runCatching { auth.signOut() }
+                        runCatching { auth.signOut(appContext) }
                         userId = null
                         break
                     }
@@ -376,7 +392,7 @@ private fun MessengerRoot() {
             },
             onSignOut = {
                 scope.launch {
-                    runCatching { auth.signOut() }
+                    runCatching { auth.signOut(appContext) }
                     userId = null
                 }
             }
@@ -394,7 +410,7 @@ private fun MessengerRoot() {
             onProfileChanged = { profile = it },
             onSignOut = {
                 scope.launch {
-                    runCatching { auth.signOut() }
+                    runCatching { auth.signOut(appContext) }
                     userId = null
                 }
             },
