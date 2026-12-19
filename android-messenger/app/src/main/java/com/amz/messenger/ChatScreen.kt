@@ -60,9 +60,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TextRange
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -71,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -143,6 +147,7 @@ fun MessengerChatScreen(
     }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
@@ -230,6 +235,9 @@ fun MessengerChatScreen(
     var silentNextMessage by remember(item.conversation.id) { mutableStateOf(false) }
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
+    }
+    var messageSelection by remember(item.conversation.id) {
+        mutableStateOf(TextRange(messageText.length))
     }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -1468,15 +1476,29 @@ fun MessengerChatScreen(
 
                 if (directBlockState == 0) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { emojiVisible = !emojiVisible }) {
+                    IconButton(onClick = {
+                        if (emojiVisible) {
+                            emojiVisible = false
+                            focusManager.clearFocus(force = true)
+                        } else {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            emojiVisible = true
+                        }
+                    }) {
                         Icon(Icons.Outlined.Mood, "ایموجی", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides if (AMZLanguageState.isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                     OutlinedTextField(
-                        value = messageText,
-                        onValueChange = { messageText = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        value = TextFieldValue(text = messageText, selection = messageSelection),
+                        onValueChange = {
+                            messageText = it.text
+                            messageSelection = it.selection
+                            emojiVisible = false
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .onFocusChanged { state -> if (state.isFocused) emojiVisible = false },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
@@ -1606,6 +1628,7 @@ fun MessengerChatScreen(
                                 activeSendingMessages = activeSendingMessages + pending
                                 autoScrollToLatest = true
                                 messageText = ""
+                                messageSelection = TextRange(0)
                                 silentNextMessage = false
                                 busy = true
                                 scope.launch {
@@ -1725,9 +1748,17 @@ fun MessengerChatScreen(
                 }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ emoji ->
-                        messageText += emoji
-                        keyboardController?.hide()
-                    }, { emojiVisible = false })
+                        val current = TextFieldValue(text = messageText, selection = messageSelection)
+                        val start = current.selection.min.coerceIn(0, current.text.length)
+                        val end = current.selection.max.coerceIn(start, current.text.length)
+                        val updated = current.text.replaceRange(start, end, emoji)
+                        val cursor = start + emoji.length
+                        messageText = updated
+                        messageSelection = TextRange(cursor)
+                        draftPreferences.edit().putString(draftKey, updated).apply()
+                    }, {
+                        emojiVisible = false
+                    })
                 }
                 conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -2698,13 +2729,13 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(8),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).height(240.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.fillMaxWidth().height(184.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(emojiCategories[selectedEmojiCategory].second) { emoji ->
                     Box(
-                        Modifier.fillMaxWidth().clip(CircleShape).clickable { chooseEmoji(emoji) }.padding(vertical = 5.dp),
+                        Modifier.size(40.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
                         contentAlignment = Alignment.Center
                     ) { Text(emoji, fontSize = 23.sp) }
                 }
