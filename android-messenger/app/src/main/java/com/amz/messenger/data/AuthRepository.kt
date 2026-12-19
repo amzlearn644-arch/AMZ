@@ -169,7 +169,7 @@ class AuthRepository {
         }
     }
 
-    suspend fun deleteAccount() {
+    suspend fun deleteAccount(context: Context) {
         val token = auth.currentSessionOrNull()?.accessToken
             ?: throw IllegalStateException("نشست کاربری معتبر نیست؛ دوباره وارد شو.")
         withContext(Dispatchers.IO) {
@@ -195,6 +195,8 @@ class AuthRepository {
                 connection.disconnect()
             }
         }
+        // Suppress any already queued notification before ending the session.
+        PushRegistration.markSignedOut(context)
         // Revoke the local session immediately after the server confirms deletion.
         auth.signOut()
     }
