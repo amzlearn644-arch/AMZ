@@ -38,12 +38,12 @@ fun MessengerFullScreenPage(
                     Modifier.fillMaxWidth().height(58.dp).background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.ArrowBack, "بازگشت") }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary) }
                     Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Column(
-                    Modifier.weight(1f).imePadding().imeNestedScroll().verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
                         .padding(18.dp),
                     content = content
                 )

@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -49,16 +50,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -67,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -102,6 +112,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -135,6 +148,8 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val outbox = remember(context) { OutgoingOutbox(context) }
@@ -153,7 +168,15 @@ fun MessengerChatScreen(
     var showHistoryDeleteConfirm by remember { mutableStateOf(false) }
     var showChatDeleteConfirm by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
+    var emojiVisible by remember { mutableStateOf(false) }
+    var emojiPickerRequested by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(emojiPickerRequested, imeBottom) {
+        if (emojiPickerRequested && imeBottom == 0) {
+            emojiVisible = true
+            emojiPickerRequested = false
+        }
+    }
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -193,14 +216,14 @@ fun MessengerChatScreen(
                 topicId = pending.topicId
             )
         }
-    val displayedMessages = (messages + localPendingMessages)
-        .distinctBy { it.id }
-        .filter { activeTopicId == null || it.topicId == activeTopicId }
-        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
     val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
     var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
+    var pendingMediaUri by remember(item.conversation.id) { mutableStateOf<android.net.Uri?>(null) }
+    var pendingMediaName by remember(item.conversation.id) { mutableStateOf("") }
+    var pendingMediaMime by remember(item.conversation.id) { mutableStateOf("") }
+    var pendingMediaCaption by remember(item.conversation.id) { mutableStateOf("") }
     LaunchedEffect(item.conversation.id) {
         // Transfer history is disk-backed: keep file I/O off the UI thread.
         while (isActive) {
@@ -212,9 +235,50 @@ fun MessengerChatScreen(
                 }
             }.getOrNull()
             if (snapshot != null) conversationTransfers = snapshot
-            delay(1_500)
+            delay(650)
         }
     }
+    val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
+    val pendingAttachmentTransfers = conversationTransfers.filter { transfer ->
+        transfer.userId == userId &&
+            transfer.topicId == activeTopicId &&
+            transfer.id !in persistedMessageIdsForTransfers &&
+            (transfer.status in setOf("queued", "uploading", "retrying", "paused", "failed") ||
+                (transfer.status == "completed" && System.currentTimeMillis() - transfer.createdAt < 180_000L))
+    }
+    val localAttachmentMessages = pendingAttachmentTransfers.map { transfer ->
+        val mime = transfer.mimeType.orEmpty()
+        val type = when {
+            mime.startsWith("image/") -> if (mime == "image/gif") "gif" else "image"
+            mime.startsWith("video/") -> "video"
+            mime.startsWith("audio/") -> "voice"
+            else -> "file"
+        }
+        val fallbackBody = when (type) {
+            "image", "gif" -> "تصویر"
+            "video" -> "ویدئو"
+            "voice" -> "پیام صوتی"
+            else -> transfer.fileName
+        }
+        ChatMessage(
+            id = transfer.id,
+            conversationId = transfer.conversationId,
+            senderId = transfer.userId,
+            body = transfer.caption.ifBlank { fallbackBody },
+            createdAt = Instant.ofEpochMilli(transfer.createdAt).toString(),
+            messageType = type,
+            attachmentName = transfer.fileName,
+            attachmentMime = mime,
+            attachmentSize = transfer.totalBytes.takeIf { it > 0L },
+            topicId = transfer.topicId
+        )
+    }
+    val pendingTransferById = pendingAttachmentTransfers.associateBy { it.id }
+    val displayedMessages = (messages + localPendingMessages + localAttachmentMessages)
+        .distinctBy { it.id }
+        .filter { it.deletedAt == null }
+        .filter { activeTopicId == null || it.topicId == activeTopicId }
+        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -222,9 +286,13 @@ fun MessengerChatScreen(
     var messageText by remember(item.conversation.id) {
         mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
     }
+    var messageSelection by remember(item.conversation.id) {
+        mutableStateOf(TextRange(messageText.length))
+    }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var powderingMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var historyMessage by remember(item.conversation.id) { mutableStateOf<ChatMessage?>(null) }
     var historyRows by remember(item.conversation.id) { mutableStateOf<List<MessageEditHistory>>(emptyList()) }
     var historyLoading by remember(item.conversation.id) { mutableStateOf(false) }
@@ -242,7 +310,6 @@ fun MessengerChatScreen(
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
     var messageStatuses by remember { mutableStateOf<Map<String, MessageDeliveryStatus>>(emptyMap()) }
     var deliveredAckIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
-    var emojiVisible by remember { mutableStateOf(false) }
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
@@ -292,8 +359,21 @@ fun MessengerChatScreen(
             messages = latest
             hasOlderMessages = latest.size >= 50
         } else {
-            val latestById = (messages + latest).associateBy { it.id }
-            val merged = latestById.values.sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+            // Reconcile messages outside the newest server page as well. A union-only
+            // merge resurrected deleted bubbles forever, even after the database RPC
+            // had successfully removed them.
+            val latestIds = latest.map { it.id }.toSet()
+            val missingFromLatest = messages.filterNot { it.id in latestIds }.map { it.id }
+            val confirmedOlder = if (missingFromLatest.isEmpty()) emptyMap() else {
+                runCatching { repository.getMessagesByIds(missingFromLatest, userId) }.getOrNull()
+            }
+            val retainedOlder = if (confirmedOlder == null) {
+                messages.filterNot { it.id in latestIds }
+            } else {
+                messages.filter { it.id in confirmedOlder }
+            }
+            val merged = (retainedOlder + latest).distinctBy { it.id }
+                .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
             if (messages != merged) messages = merged
         }
         // Keep the optimistic bubble visible until the persisted row is actually
@@ -396,6 +476,33 @@ fun MessengerChatScreen(
         }
     }
 
+    fun animateDeleteMessages(targets: List<ChatMessage>, forEveryone: Boolean) {
+        val ids = targets.map { it.id }.toSet()
+        if (ids.isEmpty() || ids.any { it in powderingMessageIds }) return
+        powderingMessageIds = powderingMessageIds + ids
+        scope.launch {
+            // Let the same dissolve animation finish for both delete scopes.
+            delay(680)
+            val failed = targets.mapNotNull { message ->
+                runCatching {
+                    if (forEveryone) repository.deleteMessageForEveryone(message.id)
+                    else repository.deleteMessageForMe(message.id)
+                }.exceptionOrNull()?.let { message.id }
+            }
+            val deletedIds = ids - failed.toSet()
+            messages = messages.filterNot { it.id in deletedIds }
+            powderingMessageIds = powderingMessageIds - ids
+            selectedMessageIds = selectedMessageIds - ids
+            refresh()
+            onChanged()
+            if (failed.isNotEmpty()) {
+                reportChatMessage("حذف ${failed.size} پیام انجام نشد؛ پیام‌های ناموفق باقی ماندند.")
+            } else {
+                reportChatMessage(if (forEveryone) "پیام برای همه حذف شد." else "پیام برای شما حذف شد.")
+            }
+        }
+    }
+
     LaunchedEffect(imeBottom, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
             // Wait for the IME resize and LazyColumn's new layout before scrolling.
@@ -432,19 +539,51 @@ fun MessengerChatScreen(
             didJumpToSearchResult = true
         }
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val name = runCatching {
-                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
-            runCatching {
-                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
-            }.onSuccess { reportChatMessage("فایل به صف ارسال پس‌زمینه اضافه شد.") }
-                .onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
+    fun enqueueAttachment(uri: android.net.Uri?, caption: String = "", requestCaption: Boolean = true) {
+        if (uri == null) return
+        runCatching {
+            if (uri.scheme == "content") {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         }
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+        if (requestCaption && (mime.startsWith("image/") || mime.startsWith("video/"))) {
+            pendingMediaUri = uri
+            pendingMediaName = name
+            pendingMediaMime = mime
+            pendingMediaCaption = ""
+            return
+        }
+        runCatching {
+            attachmentTransferStore.enqueue(
+                uri = uri,
+                conversationId = item.conversation.id,
+                userId = userId,
+                fileName = name,
+                ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                topicId = activeTopicId,
+                caption = caption,
+                mimeType = mime
+            )
+        }.onSuccess {
+            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+            autoScrollToLatest = true
+            reportChatMessage("رسانه به گفتگو اضافه شد و در حال ارسال است.")
+        }.onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
+    }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        enqueueAttachment(uri)
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        enqueueAttachment(uri)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        enqueueAttachment(uri)
     }
 
 
@@ -735,26 +874,23 @@ fun MessengerChatScreen(
             },
             onForward = { forwardingMessage = it; selectedMessage = null },
             onSave = {
+                val messageToSave = it
                 scope.launch {
-                    runCatching { repository.saveMessage(userId, it.id) }
+                    runCatching { repository.saveMessage(userId, messageToSave.id) }
+                        .onSuccess {
+                            reportChatMessage("پیام در پیام‌های ذخیره‌شده قرار گرفت.")
+                            onChanged()
+                        }
                         .onFailure { e -> reportChatMessage(e.message ?: "ذخیره پیام ناموفق بود.") }
                 }
                 selectedMessage = null
             },
             onDeleteMe = {
-                scope.launch {
-                    runCatching { repository.deleteMessageForMe(it.id) }
-                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
-                    refresh()
-                }
+                animateDeleteMessages(listOf(it), forEveryone = false)
                 selectedMessage = null
             },
             onDeleteAll = {
-                scope.launch {
-                    runCatching { repository.deleteMessageForEveryone(it.id) }
-                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
-                    refresh()
-                }
+                animateDeleteMessages(listOf(it), forEveryone = true)
                 selectedMessage = null
             },
             onPin = {
@@ -850,6 +986,57 @@ fun MessengerChatScreen(
                     TextButton(onClick = { showScheduleDialog = false }) { Text("انصراف") }
                 }
             }
+        )
+    }
+
+    if (pendingMediaUri != null) {
+        val previewUri = pendingMediaUri!!
+        val previewMime = pendingMediaMime
+        AlertDialog(
+            onDismissRequest = { pendingMediaUri = null },
+            title = { Text(if (previewMime.startsWith("video/")) "ارسال ویدئو" else "ارسال تصویر") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (previewMime.startsWith("image/")) {
+                        AMZAnimatedImage(
+                            model = previewUri,
+                            contentDescription = "پیش‌نمایش تصویر",
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                    } else {
+                        Surface(
+                            Modifier.fillMaxWidth().height(130.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.PlayCircleFilled, "ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(58.dp))
+                            }
+                        }
+                    }
+                    Text(pendingMediaName, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = pendingMediaCaption,
+                        onValueChange = { pendingMediaCaption = it.take(1000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("توضیح (اختیاری)") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    enqueueAttachment(previewUri, pendingMediaCaption, requestCaption = false)
+                    pendingMediaUri = null
+                    pendingMediaCaption = ""
+                }) { Text("ارسال") }
+            },
+            dismissButton = { TextButton(onClick = { pendingMediaUri = null }) { Text("لغو") } }
         )
     }
 
@@ -1043,22 +1230,14 @@ fun MessengerChatScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         showDeleteSelectedConfirm = false
-                        scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForMe(message.id) }.onFailure { failed = true } }
-                            selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف بعضی پیام‌ها ناموفق بود." else "پیام‌ها برای شما حذف شدند.")
-                        }
+                        animateDeleteMessages(selected, forEveryone = false)
+                        selectedMessageIds = emptySet()
                     }) { Text("فقط من") }
                     if (canDeleteEveryone) TextButton(onClick = {
                         showDeleteSelectedConfirm = false
                         scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForEveryone(message.id) }.onFailure { failed = true } }
+                            animateDeleteMessages(selected, forEveryone = true)
                             selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف برای همه ناموفق بود." else "پیام‌ها برای همه حذف شدند.")
                         }
                     }) { Text("برای همه") }
                 }
@@ -1097,29 +1276,57 @@ fun MessengerChatScreen(
     }
 
     if (showChatDeleteConfirm) {
+        val isDirect = item.conversation.conversationType == "direct"
+        val isOwner = item.myRole == "owner"
+        val kind = if (item.conversation.conversationType == "channel") "کانال" else "گروه"
         AlertDialog(
             onDismissRequest = { showChatDeleteConfirm = false },
-            title = { Text("حذف گفتگوی خصوصی") },
-            text = { Text("با حذف از سمت خودت، گفتگو از فهرست تو برداشته می‌شود. می‌توانی پیش از آن تاریخچه را برای هر دو طرف هم پاک کنی.") },
+            title = { Text(if (isDirect) "حذف گفتگوی خصوصی" else "حذف $kind") },
+            text = {
+                Text(
+                    when {
+                        isDirect -> "گفتگو فقط از حساب تو حذف شود یا برای هر دو طرف پاک شود؟"
+                        isOwner -> "این $kind به‌طور کامل برای همهٔ اعضا حذف می‌شود. این عملیات قابل بازگشت نیست."
+                        else -> "با تأیید، از این $kind خارج می‌شوی و گفتگو از فهرست تو حذف می‌شود."
+                    }
+                )
+            },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showChatDeleteConfirm = false
-                        scope.launch {
-                            runCatching { repository.deleteDirectChatForMe(item.conversation.id) }
-                                .onSuccess { onChanged(); onBack() }
-                                .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
-                        }
-                    }) { Text("حذف برای من") }
+                if (isDirect) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            showChatDeleteConfirm = false
+                            scope.launch {
+                                runCatching { repository.deleteDirectChatForMe(item.conversation.id) }
+                                    .onSuccess { onChanged(); onBack() }
+                                    .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
+                            }
+                        }) { Text("حذف برای من") }
+                        TextButton(onClick = {
+                            showChatDeleteConfirm = false
+                            scope.launch {
+                                runCatching { repository.deleteDirectChatForEveryone(item.conversation.id) }
+                                    .onSuccess { onChanged(); onBack() }
+                                    .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
+                            }
+                        }) { Text("حذف برای هر دو", color = MaterialTheme.colorScheme.error) }
+                    }
+                } else {
                     TextButton(onClick = {
                         showChatDeleteConfirm = false
                         scope.launch {
                             runCatching {
-                                repository.deleteDirectChatForEveryone(item.conversation.id)
+                                if (isOwner) repository.deleteGroupChannelForEveryone(item.conversation.id)
+                                else repository.leaveConversation(item.conversation.id, userId)
                             }.onSuccess { onChanged(); onBack() }
                                 .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
                         }
-                    }) { Text("پاک‌کردن برای هر دو") }
+                    }) {
+                        Text(
+                            if (isOwner) "حذف کامل برای همه" else "ترک و حذف از فهرست",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = { TextButton(onClick = { showChatDeleteConfirm = false }) { Text("انصراف") } }
@@ -1181,7 +1388,7 @@ fun MessengerChatScreen(
                             MessengerAvatar(headerAvatarUrl, item.title, 42)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                androidx.compose.material3.Text(
+                                Text(
                                     item.title,
                                     modifier = Modifier.fillMaxWidth(),
                                     fontWeight = FontWeight.Bold,
@@ -1219,7 +1426,7 @@ fun MessengerChatScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary) }
                 },
                 actions = {
                     if (selectedMessageIds.isNotEmpty()) {
@@ -1228,32 +1435,32 @@ fun MessengerChatScreen(
                             clipboard.setText(AnnotatedString(copied))
                             selectedMessageIds = emptySet()
                             reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
-                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها") }
+                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = {
                             messages.firstOrNull { it.id in selectedMessageIds }?.let { replyTo = it }
                             selectedMessageIds = emptySet()
-                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ") }
+                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = {
                             messages.firstOrNull { it.id in selectedMessageIds }?.let { forwardingMessage = it }
                             selectedMessageIds = emptySet()
-                        }) { Icon(Icons.Filled.Forward, "فوروارد") }
+                        }) { Icon(Icons.Filled.Forward, "فوروارد", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { showDeleteSelectedConfirm = true }) { Icon(Icons.Filled.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error) }
-                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
+                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب", tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
-                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو") }
+                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary) }
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
                         DropdownMenu(menu, { menu = false }) {
-                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null) }, onClick = { menu = false; showTopicsDialog = true })
-                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null) }, onClick = { menu = false; showJoinRequests = true })
-                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
-                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null) }, onClick = { menu = false; showChannelAnalytics = true })
-                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null) }, onClick = { menu = false; showAttachmentTransfers = true })
+                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showTopicsDialog = true })
+                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showJoinRequests = true })
+                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showScheduledList = true })
+                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showChannelAnalytics = true })
+                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showAttachmentTransfers = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
-                                leadingIcon = { Icon(Icons.Filled.Link, null) },
+                                leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1266,7 +1473,7 @@ fun MessengerChatScreen(
                             if (item.conversation.conversationType != "direct") {
                                 DropdownMenuItem(
                                     text = { Text("اطلاعات و تنظیمات گفتگو") },
-                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
                                     onClick = {
                                         menu = false
                                         showConversationSettings = true
@@ -1275,17 +1482,17 @@ fun MessengerChatScreen(
                             }
                             DropdownMenuItem(
                                 text = { Text("پاک‌کردن تاریخچه") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = { menu = false; showHistoryDeleteConfirm = true }
                             )
-                            if (item.conversation.conversationType == "direct") DropdownMenuItem(
-                                text = { Text("حذف گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null) },
+                            DropdownMenuItem(
+                                text = { Text("حذف گفتگو", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; showChatDeleteConfirm = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1297,7 +1504,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("بایگانی گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.Archive, null) },
+                                leadingIcon = { Icon(Icons.Filled.Archive, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1309,7 +1516,7 @@ fun MessengerChatScreen(
                             )
                             if (item.peerId != null) DropdownMenuItem(
                                 text = { Text("مسدودکردن کاربر") },
-                                leadingIcon = { Icon(Icons.Filled.Block, null) },
+                                leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1319,18 +1526,7 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("ترک گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.ExitToApp, null) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.leaveConversation(item.conversation.id, userId) }
-                                            .onFailure { reportChatMessage(it.message ?: "ترک گفتگو ناموفق بود.") }
-                                        onBack()
-                                    }
-                                }
-                            )
+
                         }
                     }
                     }
@@ -1381,7 +1577,7 @@ fun MessengerChatScreen(
                             Text(replyTo?.body.orEmpty(), maxLines = 1, fontSize = 12.sp)
                         }
                         IconButton(onClick = { replyTo = null }) {
-                            Icon(Icons.Filled.Close, "لغو پاسخ")
+                            Icon(Icons.Filled.Close, "لغو پاسخ", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Spacer(Modifier.height(5.dp))
@@ -1404,15 +1600,37 @@ fun MessengerChatScreen(
 
                 if (directBlockState == 0) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { emojiVisible = !emojiVisible }) {
-                        Icon(Icons.Outlined.Mood, "ایموجی", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
+                    IconButton(onClick = {
+                        if (emojiVisible || emojiPickerRequested) {
+                            emojiVisible = false
+                            emojiPickerRequested = false
+                            focusManager.clearFocus(force = true)
+                        } else {
+                            emojiVisible = false
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            emojiPickerRequested = true
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Mood, "ایموجی", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides if (AMZLanguageState.isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                     OutlinedTextField(
-                        value = messageText,
-                        onValueChange = { messageText = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        value = TextFieldValue(text = messageText, selection = messageSelection),
+                        onValueChange = {
+                            messageText = it.text
+                            messageSelection = it.selection
+                            emojiVisible = false
+                            emojiPickerRequested = false
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    emojiVisible = false
+                                    emojiPickerRequested = false
+                                }
+                            },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
@@ -1429,7 +1647,7 @@ fun MessengerChatScreen(
 
                     Box {
                         IconButton(onClick = { attachmentMenuExpanded = true }) {
-                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = Color(0xFF8FA9BF), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                         }
                         DropdownMenu(
                             expanded = attachmentMenuExpanded,
@@ -1437,7 +1655,7 @@ fun MessengerChatScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("ارسال فایل") },
-                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null) },
+                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     attachmentPicker.launch(arrayOf("*/*"))
@@ -1445,15 +1663,23 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("ارسال تصویر") },
-                                leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                                leadingIcon = { Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    attachmentPicker.launch(arrayOf("image/*"))
+                                    imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("ارسال ویدئو") },
+                                leadingIcon = { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("نظرسنجی") },
-                                leadingIcon = { Icon(Icons.Filled.Poll, null) },
+                                leadingIcon = { Icon(Icons.Filled.Poll, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     showCreatePollDialog = true
@@ -1461,7 +1687,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("استیکرها") },
-                                leadingIcon = { Icon(Icons.Outlined.Stars, null) },
+                                leadingIcon = { Icon(Icons.Outlined.Stars, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     showStickerPicker = true
@@ -1469,7 +1695,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("زمان حذف خودکار") },
-                                leadingIcon = { Icon(Icons.Filled.Timer, null) },
+                                leadingIcon = { Icon(Icons.Filled.Timer, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     ttlMenuExpanded = true
@@ -1477,7 +1703,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("زمان‌بندی ارسال") },
-                                leadingIcon = { Icon(Icons.Filled.Schedule, null) },
+                                leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
                                 enabled = messageText.isNotBlank() && !busy,
                                 onClick = {
                                     attachmentMenuExpanded = false
@@ -1486,7 +1712,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(if (silentNextMessage) "غیرفعال‌کردن ارسال بی‌صدا" else "ارسال بی‌صدا") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
                                 enabled = messageText.isNotBlank() && !busy,
                                 onClick = {
                                     silentNextMessage = !silentNextMessage
@@ -1534,6 +1760,7 @@ fun MessengerChatScreen(
                                 activeSendingMessages = activeSendingMessages + pending
                                 autoScrollToLatest = true
                                 messageText = ""
+                                messageSelection = TextRange(0)
                                 silentNextMessage = false
                                 busy = true
                                 scope.launch {
@@ -1615,21 +1842,25 @@ fun MessengerChatScreen(
                                     val file = voiceRecorder?.stop()
                                     voiceRecorder = null
                                     recording = false
-                                    if (file != null) scope.launch {
-                                        voiceUploadProgress = 0L to file.length()
+                                    if (file != null) {
                                         runCatching {
-                                            repository.uploadVoiceFile(
-                                                file = file,
+                                            attachmentTransferStore.enqueue(
+                                                uri = android.net.Uri.fromFile(file),
                                                 conversationId = item.conversation.id,
                                                 userId = userId,
+                                                fileName = "voice.m4a",
                                                 ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
                                                 topicId = activeTopicId,
-                                                onProgress = { uploaded, total -> voiceUploadProgress = uploaded to total }
+                                                mimeType = "audio/mp4"
                                             )
-                                        }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                            .onSuccess { refresh(); onChanged() }
-                                        file.delete()
-                                        voiceUploadProgress = null
+                                        }.onSuccess {
+                                            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+                                            autoScrollToLatest = true
+                                            reportChatMessage("پیام صوتی به گفتگو اضافه شد و در حال ارسال است.")
+                                        }.onFailure {
+                                            reportChatMessage(it.message ?: "ثبت پیام صوتی برای ارسال ناموفق بود.")
+                                            file.delete()
+                                        }
                                     } else {
                                         reportChatMessage("ضبط ویس خیلی کوتاه بود یا ضبط صدا با خطا روبه‌رو شد. دوباره تلاش کن.")
                                     }
@@ -1638,7 +1869,7 @@ fun MessengerChatScreen(
                         }
                     ) {
                         if (messageText.isNotBlank()) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = Color(0xFF8DB9DC), modifier = Modifier.size(22.dp))
+                            Icon(Icons.AutoMirrored.Filled.Send, "ارسال", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                         } else {
                             Icon(
                                 if (recording) Icons.Filled.Stop else Icons.Outlined.Mic,
@@ -1652,7 +1883,18 @@ fun MessengerChatScreen(
 
                 }
                 AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
+                    MessengerEmojiPicker({ emoji ->
+                        val current = TextFieldValue(text = messageText, selection = messageSelection)
+                        val start = current.selection.min.coerceIn(0, current.text.length)
+                        val end = current.selection.max.coerceIn(start, current.text.length)
+                        val updated = current.text.replaceRange(start, end, emoji)
+                        val cursor = start + emoji.length
+                        messageText = updated
+                        messageSelection = TextRange(cursor)
+                        draftPreferences.edit().putString(draftKey, updated).apply()
+                    }, {
+                        emojiVisible = false
+                    })
                 }
                 conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -1693,11 +1935,11 @@ fun MessengerChatScreen(
             }
         },
     ) { padding ->
-        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
+        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor())) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
-                .background(MessengerChatStyleState.wallpaperColor()),
+                .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor()),
             contentPadding = PaddingValues(vertical = 9.dp),
             verticalArrangement = Arrangement.Bottom
         ) {
@@ -1722,7 +1964,7 @@ fun MessengerChatScreen(
                     userId = userId,
                     repository = repository,
                     reactions = reactions,
-                    messageStatus = if (localPendingMessages.any { it.id == message.id }) {
+                    messageStatus = if (localPendingMessages.any { it.id == message.id } || message.id in pendingTransferById) {
                         MessageDeliveryStatus.SENDING
                     } else {
                         MessageStatusStore.status(message.id, messageStatuses[message.id] ?: MessageDeliveryStatus.SENT)
@@ -1735,6 +1977,7 @@ fun MessengerChatScreen(
                         messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
+                    powdering = message.id in powderingMessageIds,
                     onReply = { replyTo = it; selectedMessage = null },
                     onClick = {
                         if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
@@ -1758,7 +2001,8 @@ fun MessengerChatScreen(
                                 .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
                             reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                         }
-                    }
+                    },
+                    attachmentTransfer = pendingTransferById[message.id]
                     )
                 }
             }
@@ -1827,7 +2071,7 @@ private fun MessageActionsDialog(
         title = { Text("مدیریت پیام") },
         text = {
             Column {
-                androidx.compose.material3.Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(message.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MessengerChatStyleState.messageFontSize.sp)
                 HorizontalDivider(Modifier.padding(vertical = 5.dp))
                 MessageAction(Icons.AutoMirrored.Filled.Reply, "پاسخ", { onReply(message) })
                 MessageAction(Icons.Filled.CheckCircleOutline, "انتخاب برای عملیات گروهی", { onSelect(message) })
@@ -1954,7 +2198,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(Icons.Filled.GraphicEq, null, tint = Color(0xFF6ABBEF))
+        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1996,13 +2240,13 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
                         }
                     }
                 }) {
-                    Icon(Icons.Filled.PictureInPictureAlt, null)
+                    Icon(Icons.Filled.PictureInPictureAlt, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
                     Text("تصویر در تصویر")
                 }
             }
             TextButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, null)
+                Icon(Icons.Filled.Close, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
                 Text("بستن ویدئو")
             }
@@ -2032,12 +2276,14 @@ private fun MessengerMessageBubble(
     groupFirst: Boolean,
     groupLast: Boolean,
     selected: Boolean,
+    powdering: Boolean,
     onReply: (ChatMessage) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     pollState: PollUiState?,
     onPollVote: (String) -> Unit,
-    onReaction: (String) -> Unit
+    onReaction: (String) -> Unit,
+    attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null
 ) {
     val mine = message.senderId == userId
     val context = LocalContext.current
@@ -2051,6 +2297,11 @@ private fun MessengerMessageBubble(
     val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
     var dragOffset by remember(message.id) { mutableFloatStateOf(0f) }
     val swipeScope = rememberCoroutineScope()
+    val powderProgress by animateFloatAsState(
+        targetValue = if (powdering) 1f else 0f,
+        animationSpec = tween(durationMillis = 680),
+        label = "message-powder"
+    )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
     val statusTextColor =
         if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
@@ -2096,7 +2347,46 @@ private fun MessengerMessageBubble(
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
                 // Physically drag the bubble from right to left; snap back with a spring.
-                .graphicsLayer { translationX = dragOffset }
+                .graphicsLayer {
+                    translationX = dragOffset
+                    scaleX = 1f - .08f * powderProgress
+                    scaleY = 1f - .10f * powderProgress
+                    rotationZ = (if (mine) 2.5f else -2.5f) * powderProgress
+                }
+                .drawWithContent {
+                    if (powderProgress <= 0f) {
+                        drawContent()
+                    } else {
+                        // Fade the bubble in its own layer; keep the dust visible above it.
+                        val layerPaint = Paint().apply { alpha = 1f - powderProgress }
+                        drawContext.canvas.saveLayer(
+                            Rect(0f, 0f, size.width, size.height),
+                            layerPaint
+                        )
+                        drawContent()
+                        drawContext.canvas.restore()
+
+                        val count = 150
+                        for (particle in 0 until count) {
+                            val xSeed = ((particle * 37) % 101) / 100f
+                            val ySeed = ((particle * 61) % 97) / 96f
+                            val angle = particle * 2.3999632f
+                            val distance = powderProgress * (18f + (particle % 13) * 5.2f).dp.toPx()
+                            val startX = xSeed * size.width
+                            val startY = ySeed * size.height
+                            val driftX = cos(angle) * distance
+                            val driftY = sin(angle) * distance - powderProgress * (particle % 5) * 2.5f.dp.toPx()
+                            val radius = (0.55f + (particle % 5) * .32f).dp.toPx() * (1f - .35f * powderProgress)
+                            val alpha = ((1f - powderProgress) * (0.72f + (particle % 4) * .07f)).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = if (particle % 3 == 0) Color(0xFFB7C9D8).copy(alpha = alpha)
+                                    else Color(0xFFE6EEF4).copy(alpha = alpha),
+                                radius = radius,
+                                center = Offset(startX + driftX, startY + driftY)
+                            )
+                        }
+                    }
+                }
                 .pointerInput(message.id) {
                     var horizontalDistance = 0f
                     val replyThreshold = 72.dp.toPx()
@@ -2112,11 +2402,11 @@ private fun MessengerMessageBubble(
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             horizontalDistance += dragAmount
-                            dragOffset = horizontalDistance.coerceIn(-maxDrag, 0f)
+                            dragOffset = horizontalDistance.coerceIn(-maxDrag, maxDrag)
                             change.consume()
                         },
                         onDragEnd = {
-                            if (horizontalDistance <= -replyThreshold) onReply(message)
+                            if (abs(horizontalDistance) >= replyThreshold) onReply(message)
                             horizontalDistance = 0f
                             settleBack()
                         },
@@ -2130,7 +2420,7 @@ private fun MessengerMessageBubble(
             shape = bubbleShape,
             color = when {
                 emojiOnly -> Color.Transparent
-                selected -> Color(0xFF355F83)
+                selected -> Color(0xFFA85F34)
                 mine -> MessengerChatStyleState.accentColor()
                 else -> Color(0xFF182533)
             },
@@ -2144,7 +2434,7 @@ private fun MessengerMessageBubble(
         ) {
             Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Forward, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.Forward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("فوروارد شده", color = Color(0xFF6ABBEF), fontSize = 10.sp)
                 }
@@ -2168,7 +2458,7 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
-                    "sticker" -> androidx.compose.material3.Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
+                    "sticker" -> Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -2187,7 +2477,43 @@ private fun MessengerMessageBubble(
                                 .clip(RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (url != null) {
+                            if (attachmentTransfer != null) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AMZAnimatedImage(
+                                        model = attachmentTransfer.uri,
+                                        contentDescription = "در حال ارسال تصویر",
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                    Surface(
+                                        color = Color(0xB9000000),
+                                        shape = CircleShape,
+                                        modifier = Modifier.size(58.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (attachmentTransfer.status == "failed") {
+                                                Icon(Icons.Filled.ErrorOutline, "ارسال ناموفق", tint = Color.White, modifier = Modifier.size(28.dp))
+                                            } else {
+                                                CircularProgressIndicator(
+                                                    progress = { attachmentTransfer.progress / 100f },
+                                                    modifier = Modifier.size(42.dp),
+                                                    color = Color.White,
+                                                    trackColor = Color.White.copy(alpha = .25f),
+                                                    strokeWidth = 3.dp
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ناموفق" else "${attachmentTransfer.progress}٪",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                                            .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else if (url != null) {
                                 AMZAnimatedImage(
                                     model = url,
                                     contentDescription = localizeUiText("تصویر پیام"),
@@ -2251,11 +2577,32 @@ private fun MessengerMessageBubble(
                             }
                         }
                         if (message.body != "تصویر" && message.body.isNotBlank()) {
-                            androidx.compose.material3.Text(message.body, Modifier.padding(top = 5.dp))
+                            Text(message.body, Modifier.padding(top = 5.dp), fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                     "video" -> Column(Modifier.fillMaxWidth()) {
-                        if (showInlineVideo && url != null) {
+                        if (attachmentTransfer != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        progress = { attachmentTransfer.progress / 100f },
+                                        modifier = Modifier.size(40.dp),
+                                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                                        strokeWidth = 3.dp
+                                    )
+                                    Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(attachmentTransfer.fileName, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویدئو · ${attachmentTransfer.progress}٪",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else if (showInlineVideo && url != null) {
                             MessengerInlineVideoPlayer(url!!, onClose = { showInlineVideo = false })
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2263,18 +2610,41 @@ private fun MessengerMessageBubble(
                                     enabled = url != null,
                                     onClick = { showInlineVideo = true }
                                 ) {
-                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = Color(0xFF6ABBEF), modifier = Modifier.size(32.dp))
+                                    Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    androidx.compose.material3.Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
+                                    Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
                                     Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو") }
+                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو", tint = MaterialTheme.colorScheme.primary) }
                             }
+                        }
+                        if (message.body.isNotBlank() && message.body != "ویدئو") {
+                            Text(message.body, Modifier.padding(top = 5.dp), fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                     "voice" -> {
-                        if (url != null) {
+                        if (attachmentTransfer != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        progress = { attachmentTransfer.progress / 100f },
+                                        modifier = Modifier.size(40.dp),
+                                        strokeWidth = 3.dp
+                                    )
+                                    Icon(Icons.Filled.Mic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("پیام صوتی", fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویس · ${attachmentTransfer.progress}٪",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else if (url != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
                                     MessengerInlineAudioPlayer(
@@ -2284,7 +2654,7 @@ private fun MessengerMessageBubble(
                                         } ?: "صوت"
                                     )
                                 }
-                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت") }
+                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت", tint = MaterialTheme.colorScheme.primary) }
                             }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2295,19 +2665,40 @@ private fun MessengerMessageBubble(
                         }
                     }
                     "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.InsertDriveFile, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(30.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                            Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (attachmentTransfer != null) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    progress = { attachmentTransfer.progress / 100f },
+                                    modifier = Modifier.size(38.dp),
+                                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                                    strokeWidth = 3.dp
+                                )
+                                Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(attachmentTransfer.fileName, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(
+                                    if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال · ${attachmentTransfer.progress}٪",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل", tint = MaterialTheme.colorScheme.primary) }
                         }
-                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
                     }
                     else -> {
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            androidx.compose.material3.Text(message.body, fontSize = 40.sp)
+                            Text(message.body, fontSize = 40.sp)
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {
@@ -2334,10 +2725,10 @@ private fun MessengerMessageBubble(
                                         }
                                     }
                                 },
-                                fontSize = 14.sp
+                                fontSize = MessengerChatStyleState.messageFontSize.sp
                             )
                         } else {
-                            androidx.compose.material3.Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
+                            Text(message.body, fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                 }
@@ -2398,13 +2789,13 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                         MessengerAvatar(person.avatarUrl, person.displayName, 38)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(person.displayName, fontSize = 13.sp)
-                            androidx.compose.material3.Text(when (member.role) { "owner" -> localizeUiText("سازنده"); "admin" -> localizeUiText("مدیر"); else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(person.displayName, fontSize = 13.sp)
+                            Text(when (member.role) { "owner" -> localizeUiText("سازنده"); "admin" -> localizeUiText("مدیر"); else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو") }
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو", tint = MaterialTheme.colorScheme.primary) }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem(text = { Text("حذف از گروه") }, onClick = {
                                         menu = false
@@ -2493,7 +2884,7 @@ private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationI
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         MessengerAvatar(item.avatarUrl, item.title, 36)
                         Spacer(Modifier.width(8.dp))
-                        androidx.compose.material3.Text(item.title, fontSize = 13.sp)
+                        Text(item.title, fontSize = 13.sp)
                     }
                 }
             }
@@ -2523,44 +2914,81 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 @Composable
 private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     val emojis = remember { buildRozhinagramEmojiList() }
+    val emojiCategories = remember(emojis) {
+        fun inRanges(codePoint: Int, ranges: List<IntRange>) = ranges.any { codePoint in it }
+        val base = listOf(
+            "😀" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F466..0x1F487, 0x1F600..0x1F64F, 0x1F910..0x1F97A, 0x1F9B0..0x1F9E6)) },
+            "🐻" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F400..0x1F43F, 0x1F980..0x1F9AE)) },
+            "🍎" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F345..0x1F37F, 0x1F950..0x1F96F)) },
+            "⚽" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F3A0..0x1F3FF, 0x1F93C..0x1F945)) },
+            "🚗" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F680..0x1F6FF)) },
+            "💡" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F4A0..0x1F4FF, 0x1F5A4..0x1F5FF)) },
+            "❤️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x2600..0x27BF, 0x1F300..0x1F32F, 0x1F500..0x1F5FF, 0x1F700..0x1F77F)) },
+            "🏳️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F1E6..0x1F1FF, 0x1F3F4..0x1F3F4)) }
+        )
+        val covered = base.flatMap { it.second }.toSet()
+        base.mapIndexed { index, (icon, values) ->
+            icon to if (index == 6) (values + emojis.filterNot { it in covered }).distinct() else values.ifEmpty { emojis }
+        }
+    }
+    var selectedEmojiCategory by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("rozhinagram_emoji", Context.MODE_PRIVATE) }
+    var recentEmojis by remember {
+        mutableStateOf(preferences.getString("recent", "").orEmpty().split("\u001F").filter { it.isNotBlank() }.take(24))
+    }
+    fun chooseEmoji(emoji: String) {
+        recentEmojis = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(24)
+        preferences.edit().putString("recent", recentEmojis.joinToString("\u001F")).apply()
+        onSelect(emoji)
+    }
     Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.padding(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
+                Text("😀  ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
-            }
-            Text(
-                "پرکاربرد",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp)
-            )
-            val featuredEmojis = remember {
-                listOf("❤️", "👍", "😂", "🤣", "🥰", "😍", "🙏", "🔥", "👏", "😭", "😘", "🎉", "💯", "🤔", "😊", "🙌")
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن", tint = MaterialTheme.colorScheme.primary) }
             }
             LazyRow(
                 modifier = Modifier.fillMaxWidth().height(42.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(featuredEmojis) { emoji ->
+                items(emojiCategories.size) { index ->
+                    val (categoryIcon, _) = emojiCategories[index]
                     Box(
-                        Modifier.size(38.dp).clip(CircleShape).clickable { onSelect(emoji) },
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (selectedEmojiCategory == index) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
+                            .clickable { selectedEmojiCategory = index },
                         contentAlignment = Alignment.Center
-                    ) { Text(emoji, fontSize = 24.sp) }
+                    ) { Text(categoryIcon, fontSize = 23.sp) }
                 }
             }
-            Spacer(Modifier.height(5.dp))
+            if (recentEmojis.isNotEmpty()) {
+                Text("اخیر", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(recentEmojis) { emoji ->
+                        Box(Modifier.size(38.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
+                            contentAlignment = Alignment.Center) { Text(emoji, fontSize = 24.sp) }
+                    }
+                }
+            }
+            Text("😀 آدمک‌ها و شکلک‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(8),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).height(240.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.fillMaxWidth().height(184.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(emojis) { emoji ->
+                items(emojiCategories[selectedEmojiCategory].second) { emoji ->
                     Box(
-                        Modifier.fillMaxWidth().clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 5.dp),
+                        Modifier.size(40.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
                         contentAlignment = Alignment.Center
                     ) { Text(emoji, fontSize = 23.sp) }
                 }
@@ -2618,10 +3046,10 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
                 MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
             }
             Spacer(Modifier.height(16.dp))
-            androidx.compose.material3.Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+                Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         if (photos.isNotEmpty()) {
@@ -2642,7 +3070,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
             HorizontalDivider(Modifier.padding(vertical = 14.dp))
             Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(6.dp))
-            androidx.compose.material3.Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         HorizontalDivider(Modifier.padding(vertical = 14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2671,7 +3099,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { downloadAttachment(context, url, "Rozhinagram_profile.jpg") }) {
-                            Icon(Icons.Filled.Download, null)
+                            Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.primary)
                             Text("دانلود عکس")
                         }
                         TextButton(onClick = { previewPhotoUrl = null }) { Text("بستن") }
@@ -2774,14 +3202,14 @@ private fun CreatePollDialog(
                             if (options.size > 2) {
                                 IconButton(onClick = {
                                     options = options.toMutableList().also { it.removeAt(index) }
-                                }) { Icon(Icons.Filled.Close, "حذف گزینه") }
+                                }) { Icon(Icons.Filled.Close, "حذف گزینه", tint = MaterialTheme.colorScheme.primary) }
                             }
                         }
                     )
                 }
                 if (options.size < 10) {
                     TextButton(onClick = { options = options + "" }) {
-                        Icon(Icons.Filled.Add, null)
+                        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                         Text("افزودن گزینه")
                     }
@@ -2870,7 +3298,7 @@ private fun ConversationSettingsDialog(
                     }
                 }
                 OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Group, null)
+                    Icon(Icons.Filled.Group, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
                     Text("مدیریت اعضا و مدیران")
                 }
@@ -2960,7 +3388,7 @@ fun MessengerEmpty(title: String, subtitle: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(shape = CircleShape, color = Color(0xFF6ABBEF).copy(alpha = .12f), modifier = Modifier.size(67.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color(0xFF6ABBEF), modifier = Modifier.size(31.dp)) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(31.dp)) }
             }
             Spacer(Modifier.height(14.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)

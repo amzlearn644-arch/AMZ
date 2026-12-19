@@ -17,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,8 +62,8 @@ import io.github.jan.supabase.realtime.postgresChangeFlow
 
 private enum class MessengerTab { CHATS, CONTACTS, CALLS, SAVED, SETTINGS }
 private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("خصوصی"), GROUPS("گروه‌ها"), CHANNELS("کانال‌ها"), ARCHIVED("بایگانی") }
-private val messengerAccent = Color(0xFF5288C1)
-private val messengerSelected = Color(0xFF2B5278)
+private val messengerAccent get() = MessengerChatStyleState.accentColor()
+private val messengerSelected get() = MessengerChatStyleState.accentColor().copy(alpha = .92f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +82,9 @@ fun MessengerHome(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val showStatus: (String) -> Unit = { message ->
+        scope.launch { snackbarHostState.showSnackbar(localizeUiText(message)) }
+    }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
@@ -89,6 +94,9 @@ fun MessengerHome(
     var showCustomFolders by remember { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
+    var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteSelectedChats by remember { mutableStateOf(false) }
+    var bulkChatMenuExpanded by remember { mutableStateOf(false) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var newChatStartsInGroup by remember { mutableStateOf(false) }
@@ -288,6 +296,7 @@ fun MessengerHome(
                 onChanged = { reload() }
             )
         } else {
+    val selectedChats = conversations.filter { it.conversation.id in selectedConversationIds }
     val activeCustomFolder = customFolders.firstOrNull { it.id == selectedCustomFolderId }
     val visible = conversations.filter { item ->
         if (activeCustomFolder != null) {
@@ -391,7 +400,12 @@ fun MessengerHome(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectedConversationIds.isNotEmpty()) {
+                            Text("${selectedConversationIds.size} گفتگو انتخاب شد", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        } else Row(
+                            modifier = Modifier.clickable { showProfile = true },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "Rozhinagram", 36)
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -404,17 +418,77 @@ fun MessengerHome(
                             }
                         }
                     },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "منو") } },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (selectedConversationIds.isNotEmpty()) selectedConversationIds = emptySet()
+                            else scope.launch { drawer.open() }
+                        }) {
+                            Icon(if (selectedConversationIds.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Menu,
+                                if (selectedConversationIds.isNotEmpty()) "لغو انتخاب" else "منو", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
                     actions = {
-                        IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Filled.Search, "جستجو", tint = Color(0xFF9FB4C8))
+                        if (selectedConversationIds.isNotEmpty()) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val targets = selectedChats
+                                    var failed = 0
+                                    targets.forEach { row ->
+                                        runCatching { repository.setConversationPreference(row.conversation.id, userId, archived = true) }.onFailure { failed++ }
+                                    }
+                                    selectedConversationIds = emptySet()
+                                    reload()
+                                    snackbarHostState.showSnackbar(if (failed == 0) "گفتگوها بایگانی شدند." else "بایگانی بعضی گفتگوها انجام نشد.")
+                                }
+                            }) { Icon(Icons.Filled.Archive, "بایگانی انتخاب‌شده‌ها", tint = MaterialTheme.colorScheme.primary) }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val targets = selectedChats
+                                    val mute = !targets.all { it.muted }
+                                    var failed = 0
+                                    targets.forEach { row ->
+                                        runCatching { repository.setConversationPreference(row.conversation.id, userId, muted = mute) }.onFailure { failed++ }
+                                    }
+                                    selectedConversationIds = emptySet()
+                                    reload()
+                                    snackbarHostState.showSnackbar(if (failed == 0) (if (mute) "گفتگوها بی‌صدا شدند." else "صدای گفتگوها فعال شد.") else "تغییر اعلان بعضی گفتگوها انجام نشد.")
+                                }
+                            }) { Icon(Icons.Filled.NotificationsOff, "بی‌صداکردن انتخاب‌شده‌ها", tint = MaterialTheme.colorScheme.primary) }
+                            IconButton(onClick = { showDeleteSelectedChats = true }) {
+                                Icon(Icons.Filled.DeleteOutline, "حذف گفتگوهای انتخاب‌شده", tint = MaterialTheme.colorScheme.error)
+                            }
+                            Box {
+                                IconButton(onClick = { bulkChatMenuExpanded = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
+                                DropdownMenu(bulkChatMenuExpanded, { bulkChatMenuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("مسدودکردن مخاطبین انتخاب‌شده") },
+                                        leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
+                                        enabled = selectedChats.any { it.conversation.conversationType == "direct" && it.peerId != null },
+                                        onClick = {
+                                            bulkChatMenuExpanded = false
+                                            scope.launch {
+                                                val peers = selectedChats.filter { it.conversation.conversationType == "direct" }.mapNotNull { it.peerId }.distinct()
+                                                var failed = 0
+                                                peers.forEach { peer -> runCatching { repository.blockUser(userId, peer) }.onFailure { failed++ } }
+                                                selectedConversationIds = emptySet()
+                                                snackbarHostState.showSnackbar(if (failed == 0) "مخاطبین انتخاب‌شده مسدود شدند." else "مسدودسازی بعضی مخاطبین انجام نشد.")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            IconButton(onClick = { showSearch = true }) {
+                                Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                MessengerBottomBar(selected = tab, onSelect = { next ->
+                if (selectedConversationIds.isEmpty()) MessengerBottomBar(selected = tab, onSelect = { next ->
+                    selectedConversationIds = emptySet()
                     selected = null
                     tab = next
                     selectedCustomFolderId = null
@@ -422,23 +496,23 @@ fun MessengerHome(
                 })
             },
             floatingActionButton = {
-                if (tab == MessengerTab.CHATS) Box {
+                if (tab == MessengerTab.CHATS && selectedConversationIds.isEmpty()) Box {
                     FloatingActionButton(
                         onClick = { addMenuExpanded = true },
                         containerColor = messengerAccent,
                         contentColor = Color(0xFF07131D)
-                    ) { Icon(Icons.Filled.Add, "گفتگوی جدید") }
+                    ) { Icon(Icons.Filled.Add, "گفتگوی جدید", tint = Color(0xFF07131D)) }
                     DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("چت جدید") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null) },
+                            text = { Text("چت جدید") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null, tint = MaterialTheme.colorScheme.primary) },
                             onClick = { addMenuExpanded = false; newChatStartsInGroup = false; showNewChat = true }
                         )
                         DropdownMenuItem(
-                            text = { Text("گروه جدید") }, leadingIcon = { Icon(Icons.Filled.GroupAdd, null) },
+                            text = { Text("گروه جدید") }, leadingIcon = { Icon(Icons.Filled.GroupAdd, null, tint = MaterialTheme.colorScheme.primary) },
                             onClick = { addMenuExpanded = false; newChatStartsInGroup = true; showNewChat = true }
                         )
                         DropdownMenuItem(
-                            text = { Text("کانال جدید") }, leadingIcon = { Icon(Icons.Filled.Campaign, null) },
+                            text = { Text("کانال جدید") }, leadingIcon = { Icon(Icons.Filled.Campaign, null, tint = MaterialTheme.colorScheme.primary) },
                             onClick = { addMenuExpanded = false; showNewChannel = true }
                         )
                     }
@@ -491,7 +565,19 @@ fun MessengerHome(
                                 }
                             } else {
                                 items(visible, key = { it.conversation.id }) { row ->
-                                    MessengerConversationRow(row, userId) { selected = row }
+                                    MessengerConversationRow(
+                                        item = row,
+                                        userId = userId,
+                                        selected = row.conversation.id in selectedConversationIds,
+                                        onClick = {
+                                            if (selectedConversationIds.isNotEmpty()) {
+                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                            } else selected = row
+                                        },
+                                        onLongClick = {
+                                            selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -529,9 +615,71 @@ fun MessengerHome(
         }
     }
 
+    if (showDeleteSelectedChats) {
+        val targets = selectedChats
+        val canDeleteForEveryone = targets.isNotEmpty() && targets.all {
+            it.conversation.conversationType == "direct"
+        }
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedChats = false },
+            title = { Text("حذف گفتگوهای انتخاب‌شده") },
+            text = {
+                Text(
+                    if (canDeleteForEveryone) {
+                        "می‌خواهی این گفتگوها فقط از حساب خودت حذف شوند یا برای هر دو طرف پاک شوند؟"
+                    } else {
+                        "گفتگوهای خصوصی از فهرست تو حذف می‌شوند و از گروه‌ها و کانال‌ها خارج خواهی شد."
+                    }
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    TextButton(onClick = {
+                        showDeleteSelectedChats = false
+                        scope.launch {
+                            var failed = 0
+                            targets.forEach { row ->
+                                runCatching {
+                                    if (row.conversation.conversationType == "direct") {
+                                        repository.deleteDirectChatForMe(row.conversation.id)
+                                    } else {
+                                        repository.leaveConversation(row.conversation.id, userId)
+                                    }
+                                }.onFailure { failed++ }
+                            }
+                            selectedConversationIds = emptySet()
+                            reload()
+                            snackbarHostState.showSnackbar(
+                                if (failed == 0) "گفتگوهای انتخاب‌شده حذف شدند." else "حذف یا خروج از $failed گفتگو انجام نشد."
+                            )
+                        }
+                    }) { Text("فقط من") }
+                    if (canDeleteForEveryone) TextButton(onClick = {
+                        showDeleteSelectedChats = false
+                        scope.launch {
+                            var failed = 0
+                            targets.forEach { row ->
+                                runCatching { repository.deleteDirectChatForEveryone(row.conversation.id) }
+                                    .onFailure { failed++ }
+                            }
+                            selectedConversationIds = emptySet()
+                            reload()
+                            snackbarHostState.showSnackbar(
+                                if (failed == 0) "گفتگوها برای هر دو طرف حذف شدند." else "حذف برای هر دو طرف در $failed گفتگو انجام نشد."
+                            )
+                        }
+                    }) { Text("برای هر دو طرف", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSelectedChats = false }) { Text("انصراف") }
+            }
+        )
+    }
+
     if (showChatAppearance) MessengerChatAppearanceDialog(
         onDismiss = { showChatAppearance = false },
-        onSaved = { onError("تنظیمات ظاهر چت ذخیره شد.") }
+        onSaved = { showStatus("تنظیمات ظاهر چت ذخیره شد.") }
     )
 
     if (showDeleteAccountConfirm) {
@@ -621,7 +769,7 @@ fun MessengerHome(
             newChatStartsInGroup = false
             scope.launch {
                 runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
-                    .onSuccess { reload(); onError("گروه ساخته شد.") }
+                    .onSuccess { reload(); showStatus("گروه ساخته شد.") }
                     .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
             }
         },
@@ -632,7 +780,7 @@ fun MessengerHome(
         showNewChannel = false
         scope.launch {
             runCatching { repository.createChannel(title, description) }
-                .onSuccess { reload(); onError("کانال ساخته شد.") }
+                .onSuccess { reload(); showStatus("کانال ساخته شد.") }
                 .onFailure { onError(it.message ?: "ساخت کانال ناموفق بود.") }
         }
     }
@@ -648,6 +796,7 @@ fun MessengerHome(
         repo = repository,
         onDismiss = { viewingStory = null },
         onError = onError,
+        onStatus = showStatus,
         onDeleted = { storyId ->
             stories = stories.filterNot { it.story.id == storyId }
             viewingStory = null
@@ -708,13 +857,13 @@ fun MessengerHome(
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Color(0xFF234A68), Color(0xFF142638))))
+            .background(Brush.linearGradient(listOf(messengerAccent, Color(messengerAccent.red * 0.62f, messengerAccent.green * 0.62f, messengerAccent.blue * 0.62f, 1f))))
             .clickable(onClick = onClick)
             .padding(19.dp)
     ) {
         MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 60)
         Spacer(Modifier.height(10.dp))
-        androidx.compose.material3.Text(profile?.displayName ?: localizeUiText("حساب Rozhinagram"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(profile?.displayName ?: localizeUiText("حساب Rozhinagram"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(messengerUsername(profile?.username.orEmpty()), color = Color(0xFFB6D1E5), fontSize = 12.sp)
         if (!profile?.bio.isNullOrBlank()) {
             Text(profile?.bio.orEmpty(), color = Color(0xFFD6E5F0), fontSize = 12.sp)
@@ -731,7 +880,7 @@ private fun DrawerButton(
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
     NavigationDrawerItem(
-        icon = { Icon(icon, null, tint = if (selected) Color.White else tint) },
+        icon = { Icon(icon, null, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary) },
         label = { Text(label, color = if (selected) Color.White else tint, maxLines = 1) },
         selected = selected,
         onClick = onClick,
@@ -741,7 +890,7 @@ private fun DrawerButton(
             unselectedContainerColor = Color.Transparent,
             selectedIconColor = Color.White,
             selectedTextColor = Color.White,
-            unselectedIconColor = tint,
+            unselectedIconColor = MaterialTheme.colorScheme.primary,
             unselectedTextColor = tint
         )
     )
@@ -794,13 +943,13 @@ private fun MessengerFolders(
                 { onSelectCustom(folder.id) },
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.Text(folder.name, fontSize = 12.sp)
+                        Text(folder.name, fontSize = 12.sp)
                         if (unread > 0) UnreadCounter(unread, muted = false)
                     }
                 }
             )
         }
-        item { FilterChip(false, onManage, label = { Icon(Icons.Filled.CreateNewFolder, null); Text("پوشه‌ها") }) }
+        item { FilterChip(false, onManage, label = { Icon(Icons.Filled.CreateNewFolder, null, tint = MaterialTheme.colorScheme.primary); Text("پوشه‌ها") }) }
     }
 }
 
@@ -878,7 +1027,7 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
                             MessengerAvatar(story.owner.avatarUrl, story.owner.displayName, 50)
                         }
                         Spacer(Modifier.height(3.dp))
-                        androidx.compose.material3.Text(story.owner.displayName.take(10), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(story.owner.displayName.take(10), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -914,7 +1063,7 @@ private fun MessengerBottomBar(
                     modifier = Modifier.weight(1f).animateContentSize()
                         .clip(RoundedCornerShape(22.dp))
                         .clickable { onSelect(tab) },
-                    color = if (isSelected) Color(0xFF5288C1) else Color.Transparent,
+                    color = if (isSelected) messengerAccent else Color.Transparent,
                     shape = RoundedCornerShape(22.dp),
                     shadowElevation = if (isSelected) 5.dp else 0.dp,
                     tonalElevation = if (isSelected) 2.dp else 0.dp
@@ -948,14 +1097,21 @@ private fun MessengerBottomBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessengerConversationRow(item: ConversationItem, userId: String, onClick: () -> Unit) {
+private fun MessengerConversationRow(
+    item: ConversationItem,
+    userId: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val canonicalLastStatus = item.lastMessage?.let { MessageStatusStore.status(it.id, item.lastMessageStatus) } ?: item.lastMessageStatus
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
         shadowElevation = 3.dp,
         tonalElevation = 2.dp
     ) {
@@ -963,22 +1119,26 @@ private fun MessengerConversationRow(item: ConversationItem, userId: String, onC
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MessengerAvatar(item.avatarUrl, item.title, 52)
+        if (selected) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+            }
+        } else MessengerAvatar(item.avatarUrl, item.title, 52)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 val typeLabel = when (item.conversation.conversationType) { "group" -> "گروه"; "channel" -> "کانال"; else -> "خصوصی" }
                 val typeIcon = when (item.conversation.conversationType) { "group" -> Icons.Filled.Groups; "channel" -> Icons.Filled.Campaign; else -> Icons.Filled.Person }
                 Row(
                     Modifier.padding(start = 4.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(typeIcon, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(typeIcon, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(2.dp))
                     Text(typeLabel, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = messengerAccent, modifier = Modifier.size(15.dp))
+                if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                 if (item.muted) Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
             }
             Spacer(Modifier.height(3.dp))
@@ -1059,7 +1219,7 @@ private fun MessengerContacts(repository: ChatRepository, conversations: List<Co
         OutlinedTextField(query, {
             query = it
             scope.launch { people = runCatching { repository.searchUsers(it) }.getOrDefault(emptyList()) }
-        }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+        }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) })
         if (query.trim().length < 3) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
         else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام کاربری را دوباره بررسی کن.")
         else LazyColumn {
@@ -1070,7 +1230,7 @@ private fun MessengerContacts(repository: ChatRepository, conversations: List<Co
                     MessengerAvatar(if (canShowPhoto) person.avatarUrl else null, person.displayName, 45)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        androidx.compose.material3.Text(person.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(person.displayName, fontWeight = FontWeight.SemiBold)
                         Text(messengerUsername(person.username), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Filled.Chat, null, tint = messengerAccent)
@@ -1129,7 +1289,7 @@ private fun MessengerNewChat(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("جستجوی نام کاربری (حداقل ۳ حرف)") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) }
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) }
         )
         Spacer(Modifier.height(8.dp))
         when {
@@ -1169,7 +1329,7 @@ private fun MessengerNewChat(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ساخت گروه") }
         } else {
-            OutlinedButton(onClick = { group = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.GroupAdd, null); Spacer(Modifier.width(8.dp)); Text("ساخت گروه جدید") }
+            OutlinedButton(onClick = { group = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.GroupAdd, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("ساخت گروه جدید") }
         }
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
@@ -1203,6 +1363,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
     var selectedFile by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
 
     suspend fun refreshSaved() {
@@ -1224,6 +1385,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            IconButton(onClick = {
+                scope.launch {
+                    error = null
+                    runCatching { refreshSaved() }
+                        .onSuccess { info = "فهرست پیام‌های ذخیره‌شده به‌روزرسانی شد." }
+                        .onFailure { error = it.message ?: "بارگذاری پیام‌های ذخیره‌شده ناموفق بود." }
+                }
+            }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = MaterialTheme.colorScheme.primary) }
         }
         HorizontalDivider()
         LazyColumn(
@@ -1259,13 +1428,13 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                                     OutlinedButton(onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(note.signedUrl))) }
                                             .onFailure { error = "بازکردن ویدئو ناموفق بود." }
-                                    }) { Icon(Icons.Filled.PlayArrow, null); Text(note.attachmentName ?: "پخش ویدئو") }
+                                    }) { Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.primary); Text(note.attachmentName ?: "پخش ویدئو") }
                                 else ->
                                     OutlinedButton(onClick = {
                                         runCatching {
                                             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(note.signedUrl), note.attachmentMime ?: "*/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }.onFailure { error = "بازکردن فایل ناموفق بود." }
-                                    }) { Icon(Icons.Filled.AttachFile, null); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
+                                    }) { Icon(Icons.Filled.AttachFile, null, tint = MaterialTheme.colorScheme.primary); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
                             }
                         }
                         Text(messengerTime(note.createdAt), modifier = Modifier.align(Alignment.End).padding(top = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1289,11 +1458,12 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             }
         }
         if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+        if (!info.isNullOrBlank()) Text(info!!, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
         if (selectedFile != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.AttachFile, null, tint = messengerAccent)
                 Text(selectedFile?.lastPathSegment?.substringAfterLast('/') ?: "فایل انتخاب شد", modifier = Modifier.weight(1f), maxLines = 1)
-                IconButton(onClick = { selectedFile = null }) { Icon(Icons.Filled.Close, "حذف فایل انتخاب‌شده") }
+                IconButton(onClick = { selectedFile = null }) { Icon(Icons.Filled.Close, "حذف فایل انتخاب‌شده", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         Row(
@@ -1316,12 +1486,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 onClick = {
                     busy = true
                     error = null
+                    info = null
                     scope.launch {
                         runCatching { repository.createSavedNote(context, userId, text, selectedFile) }
                             .onSuccess {
                                 text = ""
                                 selectedFile = null
-                                runCatching { refreshSaved() }.onFailure { error = "ذخیره شد، اما تازه‌سازی فهرست ناموفق بود." }
+                                info = "یادداشت ذخیره شد."
+                                runCatching { refreshSaved() }.onFailure { info = "یادداشت ذخیره شد، اما فهرست به‌روزرسانی نشد. برای تازه‌سازی از دکمهٔ بالای صفحه استفاده کن." }
                             }
                             .onFailure { error = it.message ?: "ذخیره پیام ناموفق بود." }
                         busy = false
@@ -1354,7 +1526,9 @@ private fun MessengerSettings(
     onDeleteAccount: () -> Unit
 ) {
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var showSupportDialog by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     fun matches(label: String, description: String = ""): Boolean {
         val q = settingsQuery.trim().lowercase()
         return q.isBlank() || label.lowercase().contains(q) || description.lowercase().contains(q) ||
@@ -1370,10 +1544,10 @@ private fun MessengerSettings(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("جستجو در تنظیمات") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) },
             trailingIcon = {
                 if (settingsQuery.isNotBlank()) IconButton(onClick = { settingsQuery = "" }) {
-                    Icon(Icons.Filled.Close, "پاک کردن")
+                    Icon(Icons.Filled.Close, "پاک کردن", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         )
@@ -1392,7 +1566,7 @@ private fun MessengerSettings(
                 Text(messengerUsername(profile?.username.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Text("ویرایش پروفایل", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
             }
-            Icon(if (AMZLanguageState.isEnglish) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, null)
+            Icon(if (AMZLanguageState.isEnglish) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
         }
 
         if (matches("چت", "chat")) MessengerSettingsSection("چت")
@@ -1430,7 +1604,7 @@ private fun MessengerSettings(
 
         if (matches("پشتیبانی", "support")) MessengerSettingsSection("پشتیبانی")
         if (matches("تماس با پشتیبانی", "@Ammmin_33")) MessengerSettingRow(Icons.Filled.HelpOutline, "تماس با پشتیبانی", "@Ammmin_33", {
-            clipboard.setText(AnnotatedString("@Ammmin_33"))
+            showSupportDialog = true
         }, Color(0xFF5288C1))
 
         Spacer(Modifier.height(12.dp))
@@ -1438,13 +1612,42 @@ private fun MessengerSettings(
         if (matches("حذف حساب کاربری", "حذف دائمی")) MessengerSettingRow(Icons.Filled.DeleteForever, "حذف حساب کاربری", "حذف دائمی پروفایل و اطلاعات شخصی", onDeleteAccount, Color(0xFFE05252))
         if (settingsQuery.isBlank()) Text("Created by Amin", modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
+    if (showSupportDialog) AlertDialog(
+        onDismissRequest = { showSupportDialog = false },
+        icon = { Icon(Icons.Filled.HelpOutline, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("تماس با پشتیبانی") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("برای دریافت پشتیبانی، لطفاً در تلگرام به شناسهٔ زیر پیام دهید:")
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+                    Text("@Ammmin_33", modifier = Modifier.fillMaxWidth().padding(14.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString("@Ammmin_33"))
+                showSupportDialog = false
+            }) { Text("کپی شناسه") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    showSupportDialog = false
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Ammmin_33"))) }
+                }) { Text("بازکردن تلگرام") }
+                TextButton(onClick = { showSupportDialog = false }) { Text("بستن") }
+            }
+        }
+    )
 }
 
 @Composable
 private fun ChangePasswordDialog(
     auth: AuthRepository,
     onDismiss: () -> Unit,
-    onError: (String) -> Unit
+    onError: (String) -> Unit,
+    onStatus: (String) -> Unit = onError
 ) {
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
@@ -1521,7 +1724,7 @@ private fun ChangePasswordDialog(
                 changeJob = scope.launch {
                     try {
                         auth.changePassword(current, next)
-                        onError("رمز عبور با موفقیت تغییر کرد.")
+                        onStatus("رمز عبور با موفقیت تغییر کرد.")
                         onDismiss()
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
@@ -1567,7 +1770,7 @@ private fun MessengerSettingIcon(
     tint: Color
 ) {
     Surface(color = tint.copy(alpha = .14f), shape = RoundedCornerShape(11.dp), modifier = Modifier.size(42.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint) }
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
     }
 }
 
@@ -1677,8 +1880,8 @@ private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismi
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text("متن") }, minLines = 2)
-                OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Image, null); Text(if (uri == null) "افزودن تصویر" else "تصویر انتخاب شد") }
-                OutlinedButton(onClick = { picker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Videocam, null); Text("انتخاب ویدئو") }
+                OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Image, null, tint = MaterialTheme.colorScheme.primary); Text(if (uri == null) "افزودن تصویر" else "تصویر انتخاب شد") }
+                OutlinedButton(onClick = { picker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary); Text("انتخاب ویدئو") }
                 Text("چه کسانی استوری را ببینند؟", fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("everyone" to "همه", "contacts" to "مخاطبین", "close_friends" to "دوستان نزدیک").forEach { (value, label) ->
@@ -1714,6 +1917,7 @@ private fun MessengerStoryViewer(
     repo: ChatRepository,
     onDismiss: () -> Unit,
     onError: (String) -> Unit,
+    onStatus: (String) -> Unit,
     onDeleted: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -1733,7 +1937,7 @@ private fun MessengerStoryViewer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MessengerAvatar(story.owner.avatarUrl, story.owner.displayName, 35)
                 Spacer(Modifier.width(8.dp))
-                Column { androidx.compose.material3.Text(story.owner.displayName); Text(messengerTime(story.story.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column { Text(story.owner.displayName); Text(messengerTime(story.story.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         },
         text = {
@@ -1744,13 +1948,13 @@ private fun MessengerStoryViewer(
                     } else Button(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(story.mediaUrl))) }
                             .onFailure { onError("بازکردن ویدئو ناموفق بود.") }
-                    }) { Icon(Icons.Filled.PlayArrow, null); Text("پخش ویدئو") }
+                    }) { Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.primary); Text("پخش ویدئو") }
                 }
-                if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); androidx.compose.material3.Text(story.story.body) }
+                if (story.story.body.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(story.story.body) }
                 if (story.owner.id == userId && storyReplies.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("پاسخ‌ها", style = MaterialTheme.typography.titleSmall)
-                    storyReplies.forEach { reply -> androidx.compose.material3.Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                    storyReplies.forEach { reply -> Text(reply.body, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
                 }
                 if (story.owner.id != userId && story.story.repliesEnabled) {
                     Spacer(Modifier.height(10.dp))
@@ -1759,7 +1963,7 @@ private fun MessengerStoryViewer(
                         sendingReply = true
                         scope.launch {
                             runCatching { repo.replyToStory(story.story.id, userId, replyText) }
-                                .onSuccess { replyText = ""; onError("پاسخ استوری ارسال شد.") }
+                                .onSuccess { replyText = ""; onStatus("پاسخ استوری ارسال شد.") }
                                 .onFailure { onError(it.message ?: "ارسال پاسخ ناموفق بود.") }
                             sendingReply = false
                         }
@@ -1989,7 +2193,7 @@ private fun MessengerSearchDialog(
                                 MessengerAvatar(if (showPhoto) person.avatarUrl else null, person.displayName, 36)
                                 Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
-                                    androidx.compose.material3.Text(person.displayName)
+                                    Text(person.displayName)
                                     Text(messengerUsername(person.username), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -2002,8 +2206,8 @@ private fun MessengerSearchDialog(
                                 Column(
                                     Modifier.fillMaxWidth().clickable { onMessage(message) }.padding(vertical = 7.dp)
                                 ) {
-                                    androidx.compose.material3.Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    androidx.compose.material3.Text(messengerPreview(message), maxLines = 2, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(messengerPreview(message), maxLines = 2, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     HorizontalDivider(Modifier.padding(top = 6.dp))
                                 }
                             }
@@ -2018,7 +2222,7 @@ private fun MessengerSearchDialog(
                                 Icon(Icons.Filled.Campaign, null, tint = messengerAccent)
                                 Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
-                                    androidx.compose.material3.Text(channel.title ?: localizeUiText("کانال بدون نام"), fontWeight = FontWeight.SemiBold)
+                                    Text(channel.title ?: localizeUiText("کانال بدون نام"), fontWeight = FontWeight.SemiBold)
                                     Text(channel.description.orEmpty().ifBlank { "کانال عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                 }
                                 Text(

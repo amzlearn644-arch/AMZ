@@ -570,7 +570,36 @@ private val faToEn = mapOf(
     "اندازه متن پیام" to "Message text size",
     "ذخیره تنظیمات ظاهر چت" to "Save chat appearance settings",
     "تنظیمات ظاهر چت ذخیره شد." to "Chat appearance settings saved.",
-    "Created by Amin" to "Created by Amin"
+    "Created by Amin" to "Created by Amin",
+    "بایگانی انتخاب‌شده‌ها" to "Archive selected",
+    "بی‌صداکردن انتخاب‌شده‌ها" to "Mute selected",
+    "حذف گفتگوهای انتخاب‌شده" to "Delete selected chats",
+    "مسدودکردن مخاطبین انتخاب‌شده" to "Block selected contacts",
+    "گفتگوها بایگانی شدند." to "Chats archived.",
+    "بایگانی بعضی گفتگوها انجام نشد." to "Some chats could not be archived.",
+    "گفتگوها بی‌صدا شدند." to "Chats muted.",
+    "صدای گفتگوها فعال شد." to "Chats unmuted.",
+    "تغییر اعلان بعضی گفتگوها انجام نشد." to "Could not update notifications for some chats.",
+    "مخاطبین انتخاب‌شده مسدود شدند." to "Selected contacts were blocked.",
+    "مسدودسازی بعضی مخاطبین انجام نشد." to "Could not block some contacts.",
+    "گفتگوهای انتخاب‌شده حذف شدند." to "Selected chats were deleted.",
+    "گفتگوها برای هر دو طرف حذف شدند." to "Chats were deleted for both sides.",
+    "حذف گفتگوهای انتخاب‌شده" to "Delete selected chats",
+    "لغو انتخاب" to "Cancel selection",
+    "برای پشتیبانی، لطفاً در تلگرام به شناسهٔ زیر پیام دهید:" to "For support, please message the Telegram username below:",
+    "بازکردن تلگرام" to "Open Telegram",
+    "کپی شناسه" to "Copy username",
+    "Dark" to "Dark",
+    "Light" to "Light",
+    "می‌خواهی این گفتگوها فقط از حساب خودت حذف شوند یا برای هر دو طرف پاک شوند؟" to "Do you want to delete these chats only from your account or for both sides?",
+    "گفتگوهای خصوصی از فهرست تو حذف می‌شوند و از گروه‌ها و کانال‌ها خارج خواهی شد." to "Private chats will be removed from your list, and you will leave selected groups and channels.",
+    "دسترسی دستگاه لغو شد." to "Device access revoked.",
+    "دستگاه پیدا نشد یا قبلاً لغو شده است." to "Device not found or access was already revoked.",
+    "دستگاه‌های ثبت‌شده برای حساب تو. پس از لغو دسترسی، دستگاه دیگر حداکثر تا ۴۵ ثانیه یا در بررسی بعدی اتصال، از حساب خارج می‌شود." to "These devices are registered to your account. After revocation, the other device will be signed out within 45 seconds or at its next connection check.",
+    "فهرست پیام‌های ذخیره‌شده به‌روزرسانی شد." to "Saved messages list refreshed.",
+    "یادداشت ذخیره شد." to "Note saved.",
+    "یادداشت ذخیره شد، اما فهرست به‌روزرسانی نشد. برای تازه‌سازی از دکمهٔ بالای صفحه استفاده کن." to "Note saved, but the list could not be refreshed. Use the refresh button at the top.",
+    "برای دریافت پشتیبانی، لطفاً در تلگرام به شناسهٔ زیر پیام دهید:" to "For support, please message the Telegram username below:"
 )
 
 
@@ -582,6 +611,15 @@ fun localizeUiText(value: String): String {
     }
     Regex("^(.+) در حال نوشتن(?:\\.\\.\\.)?$").matchEntire(value)?.let {
         return "${it.groupValues[1]} is typing…"
+    }
+    Regex("^(.+) گفتگو انتخاب شد$").matchEntire(value)?.let {
+        return englishDigits("${it.groupValues[1]} chats selected")
+    }
+    Regex("^حذف یا خروج از (.+) گفتگو انجام نشد\\.$").matchEntire(value)?.let {
+        return englishDigits("Could not delete or leave ${it.groupValues[1]} chats.")
+    }
+    Regex("^حذف برای هر دو طرف در (.+) گفتگو انجام نشد\\.$").matchEntire(value)?.let {
+        return englishDigits("Could not delete ${it.groupValues[1]} chats for both sides.")
     }
     Regex("^(.+) نفر آنلاین • گروه • (.+) عضو$").matchEntire(value)?.let {
         return englishDigits("${it.groupValues[1]} online • ${it.groupValues[2]} members")

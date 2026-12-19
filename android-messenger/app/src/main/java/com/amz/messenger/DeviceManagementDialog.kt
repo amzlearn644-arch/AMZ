@@ -21,6 +21,7 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<List<DeviceRegistration>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var status by remember { mutableStateOf<String?>(null) }
     fun reload() {
         scope.launch {
             loading = true
@@ -32,7 +33,8 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
     }
     LaunchedEffect(Unit) { reload() }
     MessengerFullScreenPage("دستگاه‌های فعال", onDismiss) {
-        Text("دستگاه‌های ثبت‌شده برای حساب تو. با لغو یک دستگاه، دسترسی برنامه در اجرای بعدی آن مسدود می‌شود.", fontSize = 12.sp)
+        Text("دستگاه‌های ثبت‌شده برای حساب تو. پس از لغو دسترسی، دستگاه دیگر حداکثر تا ۴۵ ثانیه یا در بررسی بعدی اتصال، از حساب خارج می‌شود.", fontSize = 12.sp)
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp) }
         Spacer(Modifier.height(10.dp))
         if (loading) {
             Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
@@ -75,7 +77,12 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
                                 TextButton(onClick = {
                                     scope.launch {
                                         runCatching { repository.revokeDevice(device.deviceId, currentDeviceId) }
-                                            .onSuccess { if (it) { onError("دسترسی دستگاه لغو شد."); reload() } }
+                                            .onSuccess {
+                                                if (it) {
+                                                    status = "دسترسی دستگاه لغو شد."
+                                                    reload()
+                                                } else onError("دستگاه پیدا نشد یا قبلاً لغو شده است.")
+                                            }
                                             .onFailure { onError(it.message ?: "لغو دستگاه ناموفق بود.") }
                                     }
                                 }) { Text("لغو", color = MaterialTheme.colorScheme.error) }

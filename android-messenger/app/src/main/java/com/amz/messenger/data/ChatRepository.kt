@@ -466,12 +466,22 @@ class ChatRepository {
         }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
     }
 
-    suspend fun getMessagesByIds(messageIds: List<String>): Map<String, ChatMessage> {
+    suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
         if (messageIds.isEmpty()) return emptyMap()
-        return db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
-            filter { isIn("id", messageIds) }
-            limit(200)
-        }.decodeList<ChatMessage>().associateBy { it.id }
+        val rows = messageIds.distinct().chunked(200).flatMap { batch ->
+            db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+                filter { isIn("id", batch) }
+                limit(batch.size.toLong())
+            }.decodeList<ChatMessage>()
+        }
+        val visibleRows = if (userId.isNullOrBlank() || rows.isEmpty()) rows else {
+            val hiddenIds = db["message_deletions"].select(columns = Columns.raw("message_id,user_id,deleted_at")) {
+                filter { eq("user_id", userId); isIn("message_id", rows.map { it.id }) }
+                limit(rows.size.toLong())
+            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+            rows.filterNot { it.id in hiddenIds || it.deletedAt != null }
+        }
+        return visibleRows.associateBy { it.id }
     }
 
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
@@ -543,11 +553,63 @@ class ChatRepository {
         client.postgrest.rpc("clear_direct_history_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
 
     suspend fun deleteDirectChatForMe(conversationId: String) {
-        client.postgrest.rpc("delete_direct_chat_for_me", buildJsonObject { put("p_conversation_id", conversationId) })
+        try {
+            client.postgrest.rpc("delete_direct_chat_for_me", buildJsonObject { put("p_conversation_id", conversationId) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val userId = client.auth.currentUserOrNull()?.id
+            val stillMember = userId?.let { uid ->
+                runCatching {
+                    db["conversation_members"].select(columns = Columns.raw("user_id")) {
+                        filter { eq("conversation_id", conversationId); eq("user_id", uid) }
+                        limit(1)
+                    }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+                }.getOrNull()
+            }
+            if (stillMember != false) throw failure
+        }
     }
 
     suspend fun deleteDirectChatForEveryone(conversationId: String) {
-        client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+        try {
+            client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillExists = runCatching {
+                db["conversations"].select(columns = Columns.raw("id")) {
+                    filter { eq("id", conversationId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (stillExists != false) throw failure
+        }
+    }
+
+    suspend fun deleteGroupChannelForEveryone(conversationId: String) {
+        try {
+            val deleted = client.postgrest.rpc(
+                "delete_group_channel_for_everyone",
+                buildJsonObject { put("p_conversation_id", conversationId) }
+            ).decodeAs<Boolean>()
+            if (deleted) return
+            val stillExists = db["conversations"].select(columns = Columns.raw("id")) {
+                filter { eq("id", conversationId) }
+                limit(1)
+            }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            check(!stillExists) { "گروه یا کانال پیدا نشد یا اجازهٔ حذف آن را نداری." }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillExists = runCatching {
+                db["conversations"].select(columns = Columns.raw("id")) {
+                    filter { eq("id", conversationId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (stillExists != false) throw failure
+        }
     }
 
     suspend fun createDirect(peerId: String): String {
@@ -818,11 +880,22 @@ class ChatRepository {
             .sortedByDescending { it.lastActiveAt }
     }
 
-    suspend fun revokeDevice(deviceId: String, currentDeviceId: String): Boolean =
-        client.postgrest.rpc("revoke_my_device", buildJsonObject {
-            put("p_device_id", deviceId)
-            put("p_current_device_id", currentDeviceId)
-        }).decodeAs<Boolean>()
+    suspend fun revokeDevice(deviceId: String, currentDeviceId: String): Boolean {
+        require(deviceId != currentDeviceId) { "Cannot revoke the current device." }
+        try {
+            val revoked = client.postgrest.rpc("revoke_my_device", buildJsonObject {
+                put("p_device_id", deviceId)
+                put("p_current_device_id", currentDeviceId)
+            }).decodeAs<Boolean>()
+            return revoked || getMyDevices().none { it.deviceId == deviceId }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillActive = runCatching { getMyDevices().any { it.deviceId == deviceId } }.getOrNull()
+            if (stillActive == false) return true
+            throw failure
+        }
+    }
 
     suspend fun isCurrentDeviceAllowed(deviceId: String): Boolean =
         client.postgrest.rpc("check_current_device", buildJsonObject {
@@ -986,14 +1059,47 @@ class ChatRepository {
         }.decodeList()
 
     suspend fun deleteMessageForEveryone(messageId: String) {
-        db["messages"].update({
-            set("body", "این پیام حذف شد")
-            set("deleted_at", Instant.now().toString())
-        }) { filter { eq("id", messageId) } }
+        try {
+            val deleted = client.postgrest.rpc(
+                "delete_message_for_everyone",
+                buildJsonObject { put("p_message_id", messageId) }
+            ).decodeAs<Boolean>()
+            if (deleted) return
+            val stillExists = db["messages"].select(columns = Columns.raw("id")) {
+                filter { eq("id", messageId) }
+                limit(1)
+            }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            check(!stillExists) { "پیام پیدا نشد یا اجازهٔ حذف برای همه را نداری." }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillExists = runCatching {
+                db["messages"].select(columns = Columns.raw("id")) {
+                    filter { eq("id", messageId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (stillExists != false) throw failure
+        }
     }
 
     suspend fun deleteMessageForMe(messageId: String) {
-        client.postgrest.rpc("delete_message_for_me", buildJsonObject { put("p_message_id", messageId) })
+        try {
+            client.postgrest.rpc("delete_message_for_me", buildJsonObject { put("p_message_id", messageId) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val userId = client.auth.currentUserOrNull()?.id
+            val deletionExists = userId?.let { uid ->
+                runCatching {
+                    db["message_deletions"].select(columns = Columns.raw("message_id,user_id")) {
+                        filter { eq("message_id", messageId); eq("user_id", uid) }
+                        limit(1)
+                    }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+                }.getOrNull()
+            }
+            if (deletionExists != true) throw failure
+        }
     }
 
     suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
@@ -1007,9 +1113,22 @@ class ChatRepository {
     }
 
     suspend fun pinMessage(messageId: String, pinned: Boolean) {
-        client.postgrest.rpc("toggle_message_pin", buildJsonObject {
-            put("p_message_id", messageId); put("p_pinned", pinned)
-        })
+        try {
+            client.postgrest.rpc("toggle_message_pin", buildJsonObject {
+                put("p_message_id", messageId); put("p_pinned", pinned)
+            })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val matches = runCatching {
+                db["messages"].select(columns = Columns.raw("id,is_pinned")) {
+                    filter { eq("id", messageId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+                    ?.get("is_pinned")?.toString() == pinned.toString()
+            }.getOrNull()
+            if (matches != true) throw failure
+        }
     }
 
     suspend fun saveMessage(userId: String, messageId: String) = savedMessageMutex.withLock {
@@ -1034,16 +1153,11 @@ class ChatRepository {
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
-        val saved = db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
-            filter { eq("user_id", userId) }
-            order("saved_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(100)
-        }.decodeList<SavedMessageRow>()
-        return saved.mapNotNull { row ->
-            runCatching {
-                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", row.messageId) } }.decodeSingle<ChatMessage>()
-            }.getOrNull()
-        }
+        // The RPC scopes results to auth.uid() on the server and returns the
+        // saved message rows in one request instead of silently swallowing
+        // per-message RLS failures in a mapNotNull loop.
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        return client.postgrest.rpc("get_my_saved_messages").decodeList<ChatMessage>()
     }
 
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
@@ -1153,10 +1267,25 @@ class ChatRepository {
     }
 
     suspend fun setConversationPreference(conversationId: String, userId: String, archived: Boolean? = null, muted: Boolean? = null) {
-        db["conversation_members"].update({
-            if (archived != null) set("is_archived", archived)
-            if (muted != null) set("is_muted", muted)
-        }) { filter { eq("conversation_id", conversationId); eq("user_id", userId) } }
+        try {
+            db["conversation_members"].update({
+                if (archived != null) set("is_archived", archived)
+                if (muted != null) set("is_muted", muted)
+            }) { filter { eq("conversation_id", conversationId); eq("user_id", userId) } }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val matches = runCatching {
+                val row = db["conversation_members"].select(columns = Columns.raw("is_archived,is_muted")) {
+                    filter { eq("conversation_id", conversationId); eq("user_id", userId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+                row != null &&
+                    (archived == null || row["is_archived"]?.toString() == archived.toString()) &&
+                    (muted == null || row["is_muted"]?.toString() == muted.toString())
+            }.getOrNull()
+            if (matches != true) throw failure
+        }
     }
 
     suspend fun searchMessages(conversationId: String, query: String): List<ChatMessage> {
@@ -1178,11 +1307,13 @@ class ChatRepository {
         clientMessageId: String = UUID.randomUUID().toString(),
         displayName: String? = null,
         topicId: String? = null,
+        caption: String = "",
+        overrideMimeType: String? = null,
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ChatMessage {
         val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
-        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+        val mime = (overrideMimeType ?: context.contentResolver.getType(uri) ?: "application/octet-stream").lowercase()
         val name = displayName?.take(100) ?: runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0)?.take(100) else null
@@ -1214,7 +1345,7 @@ class ChatRepository {
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
-            body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
+            body = caption.trim().takeIf { it.isNotEmpty() } ?: when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
             attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
@@ -1361,13 +1492,31 @@ class ChatRepository {
             }
             size = bytes.size.toLong()
         }
+        val noteId = UUID.randomUUID().toString()
         return try {
-            val inserted = db["saved_notes"].insert(NewSavedNote(userId, cleanBody, path, name, mime, size)).decodeSingle<SavedNote>()
-            val signed = inserted.attachmentPath?.let { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }
+            val inserted = db["saved_notes"].insert(
+                NewSavedNote(userId, cleanBody, path, name, mime, size, id = noteId)
+            ).decodeSingle<SavedNote>()
+            val signed = inserted.attachmentPath?.let {
+                runCatching { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }.getOrNull()
+            }
             inserted.copy(signedUrl = signed)
-        } catch (error: Throwable) {
+        } catch (failure: Throwable) {
+            if (failure is CancellationException) throw failure
+            val committed = runCatching {
+                db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+                    filter { eq("id", noteId); eq("user_id", userId) }
+                    limit(1)
+                }.decodeList<SavedNote>().firstOrNull()
+            }.getOrNull()
+            if (committed != null) {
+                val signed = committed.attachmentPath?.let {
+                    runCatching { client.storage.from("amz-saved-notes").createSignedUrl(it, 15.minutes) }.getOrNull()
+                }
+                return committed.copy(signedUrl = signed)
+            }
             path?.let { runCatching { client.storage.from("amz-saved-notes").delete(it) } }
-            throw error
+            throw failure
         }
     }
 
@@ -1487,14 +1636,39 @@ class ChatRepository {
             filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
             limit(1)
         }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
-        if (!exists) db["user_blocks"].insert(buildJsonObject {
-            put("blocker_id", blockerId); put("blocked_id", blockedId)
-        })
+        if (exists) return
+        try {
+            db["user_blocks"].insert(buildJsonObject {
+                put("blocker_id", blockerId); put("blocked_id", blockedId)
+            })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val nowBlocked = runCatching {
+                db["user_blocks"].select(columns = Columns.raw("blocker_id,blocked_id")) {
+                    filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (nowBlocked != true) throw failure
+        }
     }
 
     suspend fun unblockUser(blockerId: String, blockedId: String) {
-        db["user_blocks"].delete {
-            filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+        try {
+            db["user_blocks"].delete {
+                filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val stillBlocked = runCatching {
+                db["user_blocks"].select(columns = Columns.raw("blocker_id,blocked_id")) {
+                    filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+                    limit(1)
+                }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+            }.getOrNull()
+            if (stillBlocked != false) throw failure
         }
     }
 

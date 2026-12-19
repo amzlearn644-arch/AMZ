@@ -352,7 +352,8 @@ data class NewSavedNote(
     @SerialName("attachment_path") val attachmentPath: String? = null,
     @SerialName("attachment_name") val attachmentName: String? = null,
     @SerialName("attachment_mime") val attachmentMime: String? = null,
-    @SerialName("attachment_size") val attachmentSize: Long? = null
+    @SerialName("attachment_size") val attachmentSize: Long? = null,
+    @SerialName("id") val id: String = java.util.UUID.randomUUID().toString()
 )
 
 @Serializable

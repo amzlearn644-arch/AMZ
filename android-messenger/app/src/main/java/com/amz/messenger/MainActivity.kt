@@ -26,6 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
@@ -197,13 +200,10 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Color(0xFF5D6A75),
         outline = Color(0xFFD4DDE5)
     )
-    MaterialTheme(colorScheme = colors) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides
-                if (language == "en") androidx.compose.ui.unit.LayoutDirection.Ltr
-                else androidx.compose.ui.unit.LayoutDirection.Rtl
-        ) { content() }
-    }
+    // Language changes must not silently flip the entire app's layout direction.
+    // Keep the device/current layout direction stable; individual text fields can
+    // still set an explicit direction where mixed-language input requires it.
+    MaterialTheme(colorScheme = colors) { content() }
 }
 
 @Composable
@@ -444,6 +444,38 @@ private fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.clickable { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        AnimatedContent(targetState = AMZLanguageState.language, label = "login-language-toggle") { languageCode ->
+                            Text(if (languageCode == "en") "English" else "فارسی", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    modifier = Modifier.clickable { AMZThemeState.setDark(!AMZThemeState.dark) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimatedContent(targetState = AMZThemeState.dark, label = "login-theme-toggle") { darkMode ->
+                            Icon(if (darkMode) Icons.Filled.DarkMode else Icons.Filled.LightMode, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        AnimatedContent(targetState = AMZThemeState.dark, label = "login-theme-label") { darkMode ->
+                            Text(if (AMZLanguageState.isEnglish) { if (darkMode) "Dark" else "Light" } else { if (darkMode) "تاریک" else "روشن" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.size(76.dp).background(
                     Brush.linearGradient(listOf(Color(0xFF75C9F5), Color(0xFF247CB5))),
@@ -462,14 +494,6 @@ private fun LoginScreen(
             Spacer(Modifier.height(5.dp))
             Text("پیام‌رسان شخصی، سریع و ساده", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { AMZLanguageState.setLanguage(if (AMZLanguageState.isEnglish) "fa" else "en") }) {
-                    Text(if (AMZLanguageState.isEnglish) "فارسی" else "English")
-                }
-                OutlinedButton(onClick = { AMZThemeState.setDark(!AMZThemeState.dark) }) {
-                    Text(if (AMZThemeState.dark) "☀ Light" else "☾ Dark")
-                }
-            }
             Spacer(Modifier.height(13.dp))
 
             Surface(
@@ -498,7 +522,7 @@ private fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
-                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         colors = loginColors(),
                         isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
                         supportingText = {
@@ -525,7 +549,7 @@ private fun LoginScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("شماره تلفن الزامی") },
-                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             colors = loginColors()
                         )
@@ -536,7 +560,7 @@ private fun LoginScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("نام نمایشی") },
-                            leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             colors = loginColors()
                         )
                         }
@@ -548,13 +572,13 @@ private fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("رمز عبور") },
-                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = localizeUiText(if (passwordVisible) "پنهان‌کردن رمز" else "نمایش رمز")
-                                )
+                                , tint = MaterialTheme.colorScheme.primary)
                             }
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -725,7 +749,7 @@ private fun PhoneNumberSetupScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("09xxxxxxxxx") },
-            leadingIcon = { Icon(Icons.Filled.Phone, null) },
+            leadingIcon = { Icon(Icons.Filled.Phone, null, tint = MaterialTheme.colorScheme.primary) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             isError = phone.isNotEmpty() && !valid
         )
