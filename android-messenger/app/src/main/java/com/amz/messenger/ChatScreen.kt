@@ -352,7 +352,7 @@ fun MessengerChatScreen(
                 Log.w("AMZ-Chat", "Message refresh failed; showing cached conversation", it)
                 val cached = runCatching {
                     withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        encryptedMessageCache.read(item.conversation.id)
+                        encryptedMessageCache.read(userId, item.conversation.id)
                     }
                 }.getOrNull().orEmpty()
                 if (cached.isNotEmpty()) messages = cached
@@ -414,7 +414,7 @@ fun MessengerChatScreen(
         // Cache I/O is best-effort and must not cancel the chat refresh.
         runCatching {
             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                encryptedMessageCache.write(item.conversation.id, latest)
+                encryptedMessageCache.write(userId, item.conversation.id, latest)
             }
         }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
 
