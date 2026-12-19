@@ -168,6 +168,8 @@ fun MessengerChatScreen(
     var showHistoryDeleteConfirm by remember { mutableStateOf(false) }
     var showChatDeleteConfirm by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
+    var emojiVisible by remember { mutableStateOf(false) }
+    var emojiPickerRequested by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(emojiPickerRequested, imeBottom) {
         if (emojiPickerRequested && imeBottom == 0) {
@@ -307,8 +309,6 @@ fun MessengerChatScreen(
     var reactions by remember { mutableStateOf<Map<String, List<ReactionSummary>>>(emptyMap()) }
     var messageStatuses by remember { mutableStateOf<Map<String, MessageDeliveryStatus>>(emptyMap()) }
     var deliveredAckIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
-    var emojiVisible by remember { mutableStateOf(false) }
-    var emojiPickerRequested by remember { mutableStateOf(false) }
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
