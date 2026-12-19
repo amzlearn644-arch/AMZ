@@ -2598,16 +2598,20 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
     val emojis = remember { buildRozhinagramEmojiList() }
     val emojiCategories = remember(emojis) {
         fun inRanges(codePoint: Int, ranges: List<IntRange>) = ranges.any { codePoint in it }
-        listOf(
-            "😀" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F600..0x1F64F, 0x1F910..0x1F97A, 0x1F9D0..0x1F9E6)) },
+        val base = listOf(
+            "😀" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F466..0x1F487, 0x1F600..0x1F64F, 0x1F910..0x1F97A, 0x1F9B0..0x1F9E6)) },
             "🐻" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F400..0x1F43F, 0x1F980..0x1F9AE)) },
             "🍎" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F345..0x1F37F, 0x1F950..0x1F96F)) },
             "⚽" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F3A0..0x1F3FF, 0x1F93C..0x1F945)) },
             "🚗" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F680..0x1F6FF)) },
             "💡" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F4A0..0x1F4FF, 0x1F5A4..0x1F5FF)) },
-            "❤️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x2600..0x27BF, 0x1F300..0x1F32F)) },
+            "❤️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x2600..0x27BF, 0x1F300..0x1F32F, 0x1F500..0x1F5FF, 0x1F700..0x1F77F)) },
             "🏳️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F1E6..0x1F1FF, 0x1F3F4..0x1F3F4)) }
-        ).map { (icon, values) -> icon to values.ifEmpty { emojis } }
+        )
+        val covered = base.flatMap { it.second }.toSet()
+        base.mapIndexed { index, (icon, values) ->
+            icon to if (index == 6) (values + emojis.filterNot { it in covered }).distinct() else values.ifEmpty { emojis }
+        }
     }
     var selectedEmojiCategory by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
