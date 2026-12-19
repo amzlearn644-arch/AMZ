@@ -2106,7 +2106,7 @@ private fun MessengerMessageBubble(
                             Animatable(dragOffset).animateTo(
                                 targetValue = 0f,
                                 animationSpec = spring(stiffness = Spring.StiffnessMedium)
-                            ) { dragOffset = value }
+) { dragOffset = this.value }
                         }
                     }
                     detectHorizontalDragGestures(
