@@ -227,10 +227,17 @@ class ChatRepository {
     private suspend fun resolveAvatars(profiles: List<Profile>): List<Profile> =
         profiles.map { resolveAvatar(it) }
 
-    suspend fun setActiveChat(conversationId: String?, deviceId: String) {
+    suspend fun setActiveChat(conversationId: String, deviceId: String) {
         client.postgrest.rpc("set_my_active_chat", buildJsonObject {
             put("p_device_id", deviceId)
-            put("p_conversation_id", conversationId?.let(::JsonPrimitive) ?: JsonNull)
+            put("p_conversation_id", conversationId)
+        })
+    }
+
+    suspend fun clearActiveChat(conversationId: String, deviceId: String) {
+        client.postgrest.rpc("clear_my_active_chat", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_conversation_id", conversationId)
         })
     }
 
