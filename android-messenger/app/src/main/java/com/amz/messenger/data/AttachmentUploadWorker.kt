@@ -15,15 +15,27 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         val ttl = inputData.getLong(TTL, 0L).takeIf { it > 0L }
         val name = inputData.getString(NAME)
         val topicId = inputData.getString(TOPIC_ID)?.takeIf { it.isNotBlank() }
+        val caption = inputData.getString(CAPTION).orEmpty()
+        val mimeType = inputData.getString(MIME_TYPE)
         val store = AttachmentTransferStore(applicationContext)
         return try {
             store.update(id, "uploading", 0)
             ChatRepository().uploadAttachment(
-                applicationContext, uri, conversation, user, ttl, id, name, topicId
+                context = applicationContext,
+                uri = uri,
+                conversationId = conversation,
+                userId = user,
+                ttlSeconds = ttl,
+                clientMessageId = id,
+                displayName = name,
+                topicId = topicId,
+                caption = caption,
+                overrideMimeType = mimeType
             ) { uploadedBytes, totalBytes ->
                 store.updateProgress(id, uploadedBytes, totalBytes)
             }
             store.update(id, "completed", 100)
+            if (uri.scheme == "file") runCatching { uri.path?.let(::java.io.File)?.delete() }
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -41,5 +53,7 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         const val TTL = "ttl_seconds"
         const val NAME = "file_name"
         const val TOPIC_ID = "topic_id"
+        const val CAPTION = "caption"
+        const val MIME_TYPE = "mime_type"
     }
 }
