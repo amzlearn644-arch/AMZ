@@ -15,7 +15,7 @@ class VoiceRecorder(context: Context) {
 
     fun start(): File {
         check(recorder == null) { "ضبط صدا از قبل شروع شده است." }
-        val file = File(appContext.cacheDir, "amz-voice-${System.currentTimeMillis()}.m4a")
+        val file = File(appContext.filesDir, "amz-voice-${System.currentTimeMillis()}.m4a")
         val mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(appContext)
         } else {
