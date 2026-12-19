@@ -1194,6 +1194,450 @@ private fun MessengerNewChannel(onDismiss: () -> Unit, onCreate: (String, String
 }
 
 @Composable
+private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (ChatMessage) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var notes by remember { mutableStateOf<List<SavedNote>>(emptyList()) }
+    var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var text by remember { mutableStateOf("") }
+    var selectedFile by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
+
+    suspend fun refreshSaved() {
+        notes = repository.getSavedNotes(userId)
+        messages = repository.getSavedMessages(userId)
+    }
+    LaunchedEffect(userId) {
+        runCatching { refreshSaved() }.onFailure { error = it.message ?: "بارگذاری پیام‌های ذخیره‌شده ناموفق بود." }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Bookmark, null, tint = messengerAccent, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider()
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (notes.isEmpty() && messages.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Filled.BookmarkBorder, null, tint = messengerAccent, modifier = Modifier.size(42.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text("هنوز چیزی ذخیره نکرده‌ای")
+                            Text("یادداشت بنویس یا عکس، ویدئو و فایل بفرست.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            items(notes, key = { "note-${it.id}" }) { note ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        if (note.body.isNotBlank()) Text(note.body)
+                        if (!note.signedUrl.isNullOrBlank()) {
+                            Spacer(Modifier.height(7.dp))
+                            when {
+                                note.attachmentMime?.startsWith("image/") == true ->
+                                    AMZAnimatedImage(note.signedUrl!!, note.attachmentName ?: "تصویر", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)))
+                                note.attachmentMime?.startsWith("video/") == true ->
+                                    OutlinedButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(note.signedUrl))) }
+                                            .onFailure { error = "بازکردن ویدئو ناموفق بود." }
+                                    }) { Icon(Icons.Filled.PlayArrow, null); Text(note.attachmentName ?: "پخش ویدئو") }
+                                else ->
+                                    OutlinedButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(note.signedUrl), note.attachmentMime ?: "*/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }.onFailure { error = "بازکردن فایل ناموفق بود." }
+                                    }) { Icon(Icons.Filled.AttachFile, null); Text(note.attachmentName ?: "بازکردن فایل", maxLines = 1) }
+                            }
+                        }
+                        Text(messengerTime(note.createdAt), modifier = Modifier.align(Alignment.End).padding(top = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            items(messages, key = { "saved-${it.id}" }) { msg ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.BookmarkAdded, null, tint = messengerAccent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(msg.body.ifBlank { messengerPreview(msg) }, maxLines = 2)
+                        Text("پیام ذخیره‌شده از گفتگو • ${messengerTime(msg.createdAt)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+            }
+        }
+        if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+        if (selectedFile != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AttachFile, null, tint = messengerAccent)
+                Text(selectedFile?.lastPathSegment?.substringAfterLast('/') ?: "فایل انتخاب شد", modifier = Modifier.weight(1f), maxLines = 1)
+                IconButton(onClick = { selectedFile = null }) { Icon(Icons.Filled.Close, "حذف فایل انتخاب‌شده") }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            IconButton(onClick = { picker.launch("*/*") }, enabled = !busy) {
+                Icon(Icons.Filled.AttachFile, "پیوست فایل", tint = messengerAccent)
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(10000) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("پیامی برای خودت بنویس...") },
+                maxLines = 4,
+                shape = RoundedCornerShape(22.dp)
+            )
+            IconButton(
+                enabled = !busy && (text.isNotBlank() || selectedFile != null),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        runCatching { repository.createSavedNote(context, userId, text, selectedFile) }
+                            .onSuccess {
+                                text = ""
+                                selectedFile = null
+                                runCatching { refreshSaved() }.onFailure { error = "ذخیره شد، اما تازه‌سازی فهرست ناموفق بود." }
+                            }
+                            .onFailure { error = it.message ?: "ذخیره پیام ناموفق بود." }
+                        busy = false
+                    }
+                }
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Send, "ذخیره", tint = messengerAccent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessengerSettings(
+    profile: Profile?,
+    onEdit: () -> Unit,
+    onPrivacy: () -> Unit,
+    onDevices: () -> Unit,
+    onAppLock: () -> Unit,
+    onNotifications: () -> Unit,
+    onCloseFriends: () -> Unit,
+    onContacts: () -> Unit,
+    onDataStorage: () -> Unit,
+    onAbout: () -> Unit,
+    onLanguage: () -> Unit,
+    onTheme: () -> Unit,
+    onChangePassword: () -> Unit,
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit
+) {
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        MessengerSettingsSection("حساب")
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(onClick = onEdit).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 58)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                androidx.compose.material3.Text(profile?.displayName ?: localizeUiText("حساب کاربری"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(messengerUsername(profile?.username.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("ویرایش پروفایل", color = messengerAccent, fontSize = 11.sp)
+            }
+            Icon(Icons.Filled.ChevronLeft, null)
+        }
+
+        MessengerSettingsSection("چت")
+        MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در Rozhinagram حساب دارند", onContacts, Color(0xFF5288C1))
+
+        MessengerSettingRow(Icons.Filled.Password, "تغییر رمز عبور", "ابتدا رمز فعلی را تأیید کن", onChangePassword, Color(0xFF5288C1))
+
+        MessengerSettingsSection("حریم خصوصی")
+        MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
+        MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF5288C1))
+        MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز اختصاصی و اثر انگشت", onAppLock, Color(0xFF5F9CC8))
+
+        MessengerSettingsSection("اعلان‌ها")
+        MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications, Color(0xFF5288C1))
+        MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
+
+        MessengerSettingsSection("داده و حافظه")
+        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها و حافظهٔ موقت", onDataStorage, Color(0xFFB58B65))
+
+        MessengerSettingsSection("زبان")
+        MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی / English", onLanguage, Color(0xFF6B9DD1))
+
+        MessengerSettingsSection("درباره")
+        MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ " + BuildConfig.VERSION_NAME, onAbout, Color(0xFF8F9DAA))
+
+        MessengerSettingsSection("ظاهر")
+        Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+            MessengerSettingIcon(Icons.Filled.DarkMode, Color(0xFF5288C1))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("تم برنامه", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(if (AMZThemeState.dark) "تم تاریک" else "تم روشن", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = AMZThemeState.dark, onCheckedChange = { onTheme() }, colors = amzSwitchColors())
+        }
+
+        Spacer(Modifier.height(12.dp))
+        MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
+        MessengerSettingRow(Icons.Filled.DeleteForever, "حذف حساب کاربری", "حذف دائمی پروفایل و اطلاعات شخصی", onDeleteAccount, Color(0xFFE05252))
+    }
+
+}
+
+
+@Composable
+private fun ChangePasswordDialog(
+    auth: AuthRepository,
+    onDismiss: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
+    var changeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun cancelAndClose() {
+        changeJob?.cancel()
+        changeJob = null
+        onDismiss()
+    }
+
+    AlertDialog(
+        // Back, outside tap, and the explicit Cancel button all close the dialog.
+        // If a request is running, cancel its coroutine instead of trapping the user.
+        onDismissRequest = { cancelAndClose() },
+        title = { Text("تغییر رمز عبور") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("برای امنیت حساب، ابتدا رمز فعلی را وارد کن؛ سپس رمز جدید را ثبت کن.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = current,
+                    onValueChange = { current = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز فعلی") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = next,
+                    onValueChange = { next = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز جدید") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("تکرار رمز جدید") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = reveal, onCheckedChange = { reveal = it }, enabled = !busy)
+                    Text("نمایش رمزها", fontSize = 12.sp)
+                }
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("در حال بررسی رمز فعلی و ذخیره رمز جدید…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (current.isBlank()) { onError("رمز فعلی را وارد کن."); return@TextButton }
+                if (next.length < 8) { onError("رمز جدید باید حداقل ۸ کاراکتر باشد."); return@TextButton }
+                if (next != confirm) { onError("تکرار رمز جدید یکسان نیست."); return@TextButton }
+                busy = true
+                changeJob = scope.launch {
+                    try {
+                        auth.changePassword(current, next)
+                        onError("رمز عبور با موفقیت تغییر کرد.")
+                        onDismiss()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        onError(failure.message ?: "تغییر رمز عبور ناموفق بود.")
+                    } finally {
+                        busy = false
+                        changeJob = null
+                    }
+                }
+            }) { Text(if (busy) "در حال ذخیره..." else "تغییر رمز") }
+        },
+        dismissButton = {
+            TextButton(onClick = { cancelAndClose() }) { Text("لغو") }
+        }
+    )
+}
+
+@Composable
+private fun amzSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = Color(0xFF5288C1),
+    checkedBorderColor = Color(0xFF5288C1),
+    uncheckedThumbColor = Color(0xFFD4DDE5),
+    uncheckedTrackColor = Color(0xFF344453),
+    uncheckedBorderColor = Color(0xFF526879)
+)
+
+@Composable
+private fun MessengerSettingsSection(title: String) {
+    Text(
+        title,
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
+        color = messengerAccent,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+@Composable
+private fun MessengerSettingIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color
+) {
+    Surface(color = tint.copy(alpha = .14f), shape = RoundedCornerShape(11.dp), modifier = Modifier.size(42.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint) }
+    }
+}
+
+@Composable
+private fun MessengerPrivacySettingsDialog(
+    profile: Profile,
+    repository: ChatRepository,
+    userId: String,
+    onDismiss: () -> Unit,
+    onSaved: (Profile) -> Unit,
+    onError: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var lastSeen by remember(profile.id) { mutableStateOf(profile.lastSeenVisibility) }
+    var photo by remember(profile.id) { mutableStateOf(profile.profilePhotoVisibility) }
+    var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
+    var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
+    var busy by remember { mutableStateOf(false) }
+
+    MessengerFullScreenPage("حریم خصوصی", onDismiss) {
+        PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("رسید خواندن پیام‌ها", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = receipts, onCheckedChange = { receipts = it }, colors = amzSwitchColors())
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(22.dp))
+        Button(
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    runCatching {
+                        repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
+                        repository.getProfile(userId)
+                    }.onSuccess(onSaved)
+                        .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
+                    busy = false
+                }
+            }
+        ) { Text(if (busy) "در حال ذخیره..." else "ذخیره تنظیمات") }
+    }
+}
+
+@Composable
+private fun PrivacyVisibilityOptions(title: String, selected: String, onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        listOf("everyone" to "همه", "contacts" to "مخاطبین", "nobody" to "هیچ‌کس").forEach { (value, label) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = selected == value, onClick = { onSelect(value) })
+                Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessengerSettingRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit = {},
+    tint: Color = messengerAccent
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MessengerSettingIcon(icon, tint)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
+}
+
+@Composable
 private fun MessengerStoryComposer(repo: ChatRepository, userId: String, onDismiss: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
