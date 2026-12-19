@@ -803,7 +803,10 @@ fun MessengerHome(
         }
     )
     if (showProfile && profile != null) MessengerProfileEditor(profile, repository, userId, { showProfile = false }, { onProfileChanged(it); showProfile = false }, onError)
-    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError)
+    if (showContactsSync) ContactsSyncDialog(repository, { showContactsSync = false }, onError) { person ->
+        showContactsSync = false
+        openDirectContact(person)
+    }
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
     if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
@@ -857,7 +860,12 @@ fun MessengerHome(
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(messengerAccent, Color(messengerAccent.red * 0.62f, messengerAccent.green * 0.62f, messengerAccent.blue * 0.62f, 1f))))
+            .background(Brush.horizontalGradient(listOf(
+                messengerAccent.copy(alpha = 0.88f),
+                messengerAccent.copy(alpha = 0.62f),
+                messengerAccent.copy(alpha = 0.30f),
+                MaterialTheme.colorScheme.surface
+            )))
             .clickable(onClick = onClick)
             .padding(19.dp)
     ) {
