@@ -2333,14 +2333,9 @@ private fun MessengerMessageBubble(
     }
     Column(
         Modifier.fillMaxWidth(),
-        // Logical end keeps my bubbles on the right in both RTL and LTR locales.
-        horizontalAlignment = if (AMZLanguageState.isEnglish) {
-            if (mine) Alignment.End else Alignment.Start
-        } else {
-            // In RTL, Compose's logical Start is the physical right edge.
-            // Outgoing bubbles must stay on the right; incoming bubbles on the left.
-            if (mine) Alignment.Start else Alignment.End
-        }
+        // Keep chat geometry independent of the selected UI language:
+        // outgoing bubbles stay physically on the right and incoming on the left.
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
     ) {
         Surface(
             modifier = Modifier

@@ -123,24 +123,40 @@ fun MessengerHome(
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
 
-    fun reload() {
+    val reloadMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    fun reload(
+        showLoadingIfEmpty: Boolean = true,
+        includeMetadata: Boolean = true,
+        reportErrors: Boolean = true
+    ) {
         scope.launch {
-            loading = true
-            runCatching {
+            if (!reloadMutex.tryLock()) return@launch
+            val showInitialLoading = showLoadingIfEmpty && conversations.isEmpty()
+            if (showInitialLoading) loading = true
+            try {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 MessageStatusStore.update(
                     refreshed.mapNotNull { row ->
                         row.lastMessage?.let { message -> message.id to row.lastMessageStatus }
                     }.toMap()
                 )
-                conversations = refreshed
-                customFolders = repository.getCustomFolders(userId)
+                if (conversations != refreshed) conversations = refreshed
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
-                stories = repository.getStoriesFeed(userId)
-            }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
-            loading = false
+                if (includeMetadata) {
+                    customFolders = repository.getCustomFolders(userId)
+                    stories = repository.getStoriesFeed(userId)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AMZ-Refresh", "Chat list refresh failed", error)
+                if (reportErrors) onError(error.message ?: "بارگذاری گفتگوها ناموفق بود.")
+            } finally {
+                if (showInitialLoading) loading = false
+                reloadMutex.unlock()
+            }
         }
     }
     // Open a cached direct chat immediately. For a first-time chat, create it with
@@ -191,8 +207,17 @@ fun MessengerHome(
         }
     }
 
-    val selectedChatOpen = rememberUpdatedState(selected != null)
-    LaunchedEffect(userId) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, userId) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                reload(showLoadingIfEmpty = false, includeMetadata = true, reportErrors = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(userId, lifecycleOwner) {
         reload()
         val channel = SupabaseProvider.client.channel("amz:chat-list:$userId") {
             isPrivate = true
@@ -216,24 +241,28 @@ fun MessengerHome(
             table = "message_read_receipts"
         }
         val messageJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            messageEvents.collect { reload() }
+            messageEvents.collect { reload(showLoadingIfEmpty = false, includeMetadata = false, reportErrors = false) }
         }
         val deletionJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            deletionEvents.collect { reload() }
+            deletionEvents.collect { reload(showLoadingIfEmpty = false, includeMetadata = false, reportErrors = false) }
         }
         val deliveryJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            deliveryEvents.collect { reload() }
+            deliveryEvents.collect { reload(showLoadingIfEmpty = false, includeMetadata = false, reportErrors = false) }
         }
         val readJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            readEvents.collect { reload() }
+            readEvents.collect { reload(showLoadingIfEmpty = false, includeMetadata = false, reportErrors = false) }
         }
         try {
             // Realtime gives immediate previews; the slower poll is a safety net.
             runCatching { channel.subscribe(blockUntilSubscribed = true) }
                 .onFailure { Log.e("AMZ-Realtime", "Chat-list subscription failed", it) }
             while (isActive) {
-                delay(15_000)
-                if (!selectedChatOpen.value) reload()
+                delay(10_000)
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    // Keep the chat list current even while another conversation is open.
+                    // Metadata is refreshed on app resume, not on every fallback poll.
+                    reload(showLoadingIfEmpty = false, includeMetadata = false, reportErrors = false)
+                }
             }
         } finally {
             messageJob.cancel()
@@ -843,7 +872,7 @@ fun MessengerHome(
             scope.launch {
                 runCatching {
                     if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id, userId)
+                        repository.joinPublicChannel(channel.id)
                     }
                     val refreshed = repository.getConversations(userId, includeArchived = true)
                     conversations = refreshed
