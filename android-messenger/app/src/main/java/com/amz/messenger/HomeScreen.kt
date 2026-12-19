@@ -501,7 +501,7 @@ fun MessengerHome(
                         onClick = { addMenuExpanded = true },
                         containerColor = messengerAccent,
                         contentColor = Color(0xFF07131D)
-                    ) { Icon(Icons.Filled.Add, "گفتگوی جدید", tint = MaterialTheme.colorScheme.primary) }
+                    ) { Icon(Icons.Filled.Add, "گفتگوی جدید", tint = Color(0xFF07131D)) }
                     DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("چت جدید") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null, tint = MaterialTheme.colorScheme.primary) },
