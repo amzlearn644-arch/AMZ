@@ -18,6 +18,8 @@ data class AttachmentTransfer(
     val fileName: String,
     val ttlSeconds: Long = 0L,
     val topicId: String? = null,
+    val caption: String = "",
+    val mimeType: String? = null,
     val status: String = "queued",
     val progress: Int = 0,
     val uploadedBytes: Long = 0L,
@@ -43,9 +45,29 @@ class AttachmentTransferStore(context: Context) {
         all().firstOrNull { it.id == id }?.let { save(it.copy(status = status, progress = progress.coerceIn(0,100), error = error)) }
     }
 
-    fun enqueue(uri: Uri, conversationId: String, userId: String, fileName: String, ttlSeconds: Long?, topicId: String? = null): String {
+    fun enqueue(
+        uri: Uri,
+        conversationId: String,
+        userId: String,
+        fileName: String,
+        ttlSeconds: Long?,
+        topicId: String? = null,
+        caption: String = "",
+        mimeType: String? = null
+    ): String {
         val id = UUID.randomUUID().toString()
-        val record = AttachmentTransfer(id, conversationId, userId, uri.toString(), fileName, ttlSeconds ?: 0L, topicId)
+        val resolvedMime = mimeType ?: app.contentResolver.getType(uri) ?: "application/octet-stream"
+        val record = AttachmentTransfer(
+            id = id,
+            conversationId = conversationId,
+            userId = userId,
+            uri = uri.toString(),
+            fileName = fileName,
+            ttlSeconds = ttlSeconds ?: 0L,
+            topicId = topicId,
+            caption = caption,
+            mimeType = resolvedMime
+        )
         save(record)
         val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
             .setInputData(workDataOf(
@@ -55,7 +77,9 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.USER to userId,
                 AttachmentUploadWorker.TTL to (ttlSeconds ?: 0L),
                 AttachmentUploadWorker.NAME to fileName,
-                AttachmentUploadWorker.TOPIC_ID to (topicId ?: "")
+                AttachmentUploadWorker.TOPIC_ID to (topicId ?: ""),
+                AttachmentUploadWorker.CAPTION to caption,
+                AttachmentUploadWorker.MIME_TYPE to resolvedMime
             ))
             .addTag("amz-attachment-upload")
             .build()
@@ -113,7 +137,9 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.USER to record.userId,
                 AttachmentUploadWorker.TTL to record.ttlSeconds,
                 AttachmentUploadWorker.NAME to record.fileName,
-                AttachmentUploadWorker.TOPIC_ID to (record.topicId ?: "")
+                AttachmentUploadWorker.TOPIC_ID to (record.topicId ?: ""),
+                AttachmentUploadWorker.CAPTION to record.caption,
+                AttachmentUploadWorker.MIME_TYPE to (record.mimeType ?: "application/octet-stream")
             )).addTag("amz-attachment-upload").build()
         save(record.copy(status = "queued", progress = 0, uploadedBytes = 0L, totalBytes = 0L, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
