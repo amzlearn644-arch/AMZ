@@ -1057,7 +1057,7 @@ class ChatRepository {
     }
 
     suspend fun deleteSavedNote(userId: String, noteId: String) {
-        val note = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+        val note = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
             filter { eq("id", noteId); eq("user_id", userId) }
             limit(1)
         }.decodeList<SavedNote>().firstOrNull() ?: return
@@ -1070,7 +1070,7 @@ class ChatRepository {
     }
 
     suspend fun clearSavedHistory(userId: String) {
-        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
             filter { eq("user_id", userId) }
             limit(500)
         }.decodeList<SavedNote>()
