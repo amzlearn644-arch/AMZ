@@ -2,7 +2,7 @@
 -- The client can only join a channel that is still marked public; auth.uid() is
 -- read on the server so a client cannot insert a membership for another user.
 CREATE OR REPLACE FUNCTION public.join_public_channel(p_conversation_id uuid)
-RETURNS uuid
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -24,11 +24,12 @@ BEGIN
         RAISE EXCEPTION 'This channel is not public or does not exist';
     END IF;
 
-    INSERT INTO public.conversation_members (conversation_id, user_id, role)
-    VALUES (p_conversation_id, v_user_id, 'member')
-    ON CONFLICT DO NOTHING;
+    INSERT INTO public.conversation_members (conversation_id, user_id, role, is_archived, joined_via_invite)
+    VALUES (p_conversation_id, v_user_id, 'member', false, false)
+    ON CONFLICT (conversation_id, user_id)
+    DO UPDATE SET is_archived = false;
 
-    RETURN p_conversation_id;
+    RETURN true;
 END;
 $function$;
 
