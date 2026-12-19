@@ -1307,11 +1307,13 @@ class ChatRepository {
         clientMessageId: String = UUID.randomUUID().toString(),
         displayName: String? = null,
         topicId: String? = null,
+        caption: String = "",
+        overrideMimeType: String? = null,
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ChatMessage {
         val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
-        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "application/octet-stream"
+        val mime = (overrideMimeType ?: context.contentResolver.getType(uri) ?: "application/octet-stream").lowercase()
         val name = displayName?.take(100) ?: runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0)?.take(100) else null
@@ -1343,7 +1345,7 @@ class ChatRepository {
         return db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
-            body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
+            body = caption.trim().takeIf { it.isNotEmpty() } ?: when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
             attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
