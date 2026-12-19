@@ -470,7 +470,7 @@ private fun LoginScreen(
                         }
                         Spacer(Modifier.width(6.dp))
                         AnimatedContent(targetState = AMZThemeState.dark, label = "login-theme-label") { darkMode ->
-                            Text(if (darkMode) "Dark" else "Light", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (AMZLanguageState.isEnglish) { if (darkMode) "Dark" else "Light" } else { if (darkMode) "تاریک" else "روشن" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
