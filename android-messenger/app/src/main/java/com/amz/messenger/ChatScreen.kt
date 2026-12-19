@@ -3027,6 +3027,383 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
 }
 
 @Composable
+private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationItem>, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onDone: () -> Unit, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("فوروارد به...") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 350.dp)) {
+                items(chats, key = { it.conversation.id }) { item ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            runCatching { repo.forwardMessage(message, item.conversation.id, userId) }
+                                .onSuccess { onDone() }
+                                .onFailure { onError(it.message ?: "فوروارد انجام نشد.") }
+                        }
+                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MessengerAvatar(item.avatarUrl, item.title, 36)
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.title, fontSize = 13.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
+}
+
+@Composable
+private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQuery: (String) -> Unit, onSearch: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("جستجو در گفتگو") },
+        text = {
+            Column {
+                OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth(), label = { Text("عبارت جستجو") })
+                TextButton(onClick = onSearch) { Text("جستجو") }
+                LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    items(results, key = { it.id }) { msg -> Text(msg.body, Modifier.fillMaxWidth().padding(7.dp)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
+}
+
+@Composable
+private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val emojis = remember { buildRozhinagramEmojiList() }
+    val emojiCategories = remember(emojis) {
+        fun inRanges(codePoint: Int, ranges: List<IntRange>) = ranges.any { codePoint in it }
+        val base = listOf(
+            "😀" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F466..0x1F487, 0x1F600..0x1F64F, 0x1F910..0x1F97A, 0x1F9B0..0x1F9E6)) },
+            "🐻" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F400..0x1F43F, 0x1F980..0x1F9AE)) },
+            "🍎" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F345..0x1F37F, 0x1F950..0x1F96F)) },
+            "⚽" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F3A0..0x1F3FF, 0x1F93C..0x1F945)) },
+            "🚗" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F680..0x1F6FF)) },
+            "💡" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F4A0..0x1F4FF, 0x1F5A4..0x1F5FF)) },
+            "❤️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x2600..0x27BF, 0x1F300..0x1F32F, 0x1F500..0x1F5FF, 0x1F700..0x1F77F)) },
+            "🏳️" to emojis.filter { inRanges(it.codePointAt(0), listOf(0x1F1E6..0x1F1FF, 0x1F3F4..0x1F3F4)) }
+        )
+        val covered = base.flatMap { it.second }.toSet()
+        base.mapIndexed { index, (icon, values) ->
+            icon to if (index == 6) (values + emojis.filterNot { it in covered }).distinct() else values.ifEmpty { emojis }
+        }
+    }
+    var selectedEmojiCategory by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("rozhinagram_emoji", Context.MODE_PRIVATE) }
+    var recentEmojis by remember {
+        mutableStateOf(preferences.getString("recent", "").orEmpty().split("\u001F").filter { it.isNotBlank() }.take(24))
+    }
+    fun chooseEmoji(emoji: String) {
+        recentEmojis = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(24)
+        preferences.edit().putString("recent", recentEmojis.joinToString("\u001F")).apply()
+        onSelect(emoji)
+    }
+    Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.padding(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("😀  ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن", tint = MaterialTheme.colorScheme.primary) }
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(emojiCategories.size) { index ->
+                    val (categoryIcon, _) = emojiCategories[index]
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (selectedEmojiCategory == index) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
+                            .clickable { selectedEmojiCategory = index },
+                        contentAlignment = Alignment.Center
+                    ) { Text(categoryIcon, fontSize = 23.sp) }
+                }
+            }
+            if (recentEmojis.isNotEmpty()) {
+                Text("اخیر", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(recentEmojis) { emoji ->
+                        Box(Modifier.size(38.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
+                            contentAlignment = Alignment.Center) { Text(emoji, fontSize = 24.sp) }
+                    }
+                }
+            }
+            Text("😀 آدمک‌ها و شکلک‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 38.dp),
+                modifier = Modifier.fillMaxWidth().height(184.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(emojiCategories[selectedEmojiCategory].second) { emoji ->
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                            .clickable { chooseEmoji(emoji) },
+                        contentAlignment = Alignment.Center
+                    ) { Text(emoji, fontSize = 23.sp) }
+                }
+            }
+        }
+    }
+}
+
+private fun buildRozhinagramEmojiList(): List<String> {
+    val result = mutableListOf<String>()
+    if (Build.VERSION.SDK_INT >= 28) {
+        val ranges = listOf(0x2300..0x2BFF, 0x1F000..0x1FAFF)
+        ranges.forEach { range ->
+            range.forEach { codePoint ->
+                if (UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI) &&
+                    !UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_COMPONENT) &&
+                    !UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_MODIFIER)
+                ) {
+                    val base = String(Character.toChars(codePoint))
+                    result += if (UCharacter.hasBinaryProperty(codePoint, UProperty.EMOJI_PRESENTATION)) base else base + "\uFE0F"
+                }
+            }
+        }
+        val modifierBases = result.toList().filter { emoji ->
+            val first = emoji.codePointAt(0)
+            UCharacter.hasBinaryProperty(first, UProperty.EMOJI_MODIFIER_BASE)
+        }
+        val skinTones = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
+        modifierBases.forEach { base -> skinTones.forEach { tone -> result += base + tone } }
+    } else {
+        result += listOf("🙂","😀","😂","🤣","🥰","😍","😘","😎","🤔","😢","😭","😡","👍","👎","❤️","💙","🔥","👏","🙏","🎉","💯","✅","❌","🤝")
+    }
+
+    val flags = listOf("US","GB","DE","FR","IR","TR","CA","AU","JP","KR","IN","BR","IT","ES","SA","AE","PK","UA","PL","NL","SE","NO","CH","GR","MX","AR","ZA","EG","IL","CN")
+    flags.forEach { code ->
+        result += code.map { char -> String(Character.toChars(0x1F1E6 + (char - 'A'))) }.joinToString("")
+    }
+    result += listOf(
+        "👨‍👩‍👧‍👦","👩‍👩‍👧‍👦","👨‍👨‍👦","👩‍❤️‍👨","👩‍❤️‍💋‍👨","👨‍❤️‍💋‍👨",
+        "👩‍🦰","👨‍🦰","👩‍🦱","👨‍🦱","👩‍🦳","👨‍🦳","👩‍🦲","👨‍🦲",
+        "🧑‍⚕️","🧑‍🎓","🧑‍🏫","🧑‍⚖️","🧑‍🌾","🧑‍🍳","🧑‍🔧","🧑‍🚀","🧑‍🎤",
+        "🏳️‍🌈","🏳️‍⚧️","🏴‍☠️","❤️‍🔥","❤️‍🩹","☠️","‼️","⁉️",
+        "0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","#️⃣","*️⃣"
+    )
+    return result.distinct()
+}
+
+@Composable
+private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePhoto>, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var previewPhotoUrl by remember { mutableStateOf<String?>(null) }
+    MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.clickable(enabled = showPhoto && !profile.avatarUrl.isNullOrBlank()) { previewPhotoUrl = profile.avatarUrl }) {
+                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
+                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        if (photos.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 14.dp))
+            Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Spacer(Modifier.height(8.dp))
+            photos.chunked(3).forEach { photoRow ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    photoRow.forEach { photo ->
+                        Box(Modifier.clickable(enabled = !photo.signedUrl.isNullOrBlank()) { previewPhotoUrl = photo.signedUrl }) {
+                            MessengerAvatar(photo.signedUrl, profile.displayName, 76)
+                        }
+                    }
+                }
+            }
+        }
+        if (!profile.bio.isNullOrBlank()) {
+            HorizontalDivider(Modifier.padding(vertical = 14.dp))
+            Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        }
+        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(9.dp))
+            Text("آخرین بازدید", fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(lastSeen, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به گفتگو") }
+    }
+    previewPhotoUrl?.let { url ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { previewPhotoUrl = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(Modifier.padding(10.dp)) {
+                    AMZAnimatedImage(
+                        url,
+                        profile.displayName,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 480.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { downloadAttachment(context, url, "Rozhinagram_profile.jpg") }) {
+                            Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.primary)
+                            Text("دانلود عکس")
+                        }
+                        TextButton(onClick = { previewPhotoUrl = null }) { Text("بستن") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessengerPollCard(
+    question: String,
+    state: PollUiState,
+    onVote: (String) -> Unit
+) {
+    val denominator = state.totalVotes.coerceAtLeast(1)
+    val showResults = !state.hideResultsUntilVote || state.myOptionIds.isNotEmpty()
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(question, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (state.pollType == "quiz") AssistChip(onClick = {}, label = { Text("آزمون") })
+        }
+        Spacer(Modifier.height(7.dp))
+        state.options.forEach { option ->
+            val selected = option.id in state.myOptionIds
+            val fraction = option.votes.toFloat() / denominator.toFloat()
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+                    .clickable(enabled = !state.isClosed) { onVote(option.id) }
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(option.text, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    if (selected) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                    if (showResults) Text(option.votes.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.pollType == "quiz" && state.myOptionIds.isNotEmpty() && option.id == state.correctOptionId) Text("درست", color = Color(0xFF4CAF83), fontSize = 10.sp)
+                    else if (state.pollType == "quiz" && option.id in state.myOptionIds && state.correctOptionId != null) Text("نادرست", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                }
+                if (showResults) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (showResults) "${state.totalVotes} رأی" else "نتایج پس از پاسخ نمایش داده می‌شود", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            if (state.isClosed) Text("بسته شده", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+            else Text(if (state.allowMultiple) "امکان انتخاب چند گزینه" else "یک گزینه", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CreatePollDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, List<String>, Boolean, Boolean, Int, String) -> Unit
+) {
+    var question by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(listOf("", "")) }
+    var allowMultiple by remember { mutableStateOf(false) }
+    var quiz by remember { mutableStateOf(false) }
+    var correctPosition by remember { mutableIntStateOf(1) }
+    var explanation by remember { mutableStateOf("") }
+    val cleaned = options.map { it.trim() }.filter { it.isNotEmpty() }
+    val valid = question.trim().length in 3..300 &&
+        cleaned.size in 2..10 &&
+        cleaned.map { it.lowercase() }.distinct().size == cleaned.size &&
+        cleaned.all { it.length <= 100 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (quiz) "ساخت آزمون" else "ساخت نظرسنجی") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it.take(300) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("پرسش") },
+                    minLines = 2
+                )
+                options.forEachIndexed { index, option ->
+                    OutlinedTextField(
+                        value = option,
+                        onValueChange = { text ->
+                            options = options.toMutableList().also { it[index] = text.take(100) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("گزینه ${index + 1}") },
+                        trailingIcon = {
+                            if (options.size > 2) {
+                                IconButton(onClick = {
+                                    options = options.toMutableList().also { it.removeAt(index) }
+                                }) { Icon(Icons.Filled.Close, "حذف گزینه", tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
+                    )
+                }
+                if (options.size < 10) {
+                    TextButton(onClick = { options = options + "" }) {
+                        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("افزودن گزینه")
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = quiz, onCheckedChange = { quiz = it; if (it) allowMultiple = false })
+                    Text("حالت آزمون با پاسخ صحیح", fontSize = 12.sp)
+                }
+                if (quiz) {
+                    Text("پاسخ صحیح را انتخاب کن:", fontSize = 12.sp)
+                    options.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = correctPosition == index + 1, onClick = { correctPosition = index + 1 })
+                            Text(option.ifBlank { "گزینه " + (index + 1) }, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(explanation, { explanation = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("توضیح پاسخ (اختیاری)") })
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowMultiple, onCheckedChange = { allowMultiple = it })
+                        Text("امکان انتخاب چند گزینه", fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onCreate(question.trim(), cleaned, allowMultiple, quiz, correctPosition.coerceIn(1, cleaned.size.coerceAtLeast(1)), explanation) }) { Text(if (quiz) "ارسال آزمون" else "ارسال نظرسنجی") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
+}
+
+@Composable
 private fun ConversationSettingsDialog(
     item: ConversationItem,
     repository: ChatRepository,
