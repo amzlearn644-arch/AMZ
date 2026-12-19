@@ -51,7 +51,8 @@ Deno.serve(async (req) => {
   const { data: profiles, error } = await admin
     .from("profiles")
     .select("id,username,display_name,avatar_url,profile_photo_visibility")
-    .in("phone_number", requested)
+.in("phone_number", requested)
+    .eq("is_searchable", true)
     .neq("id", authData.user.id);
 
   if (error) return Response.json({ error: "Contact lookup temporarily unavailable" }, { status: 503 });
