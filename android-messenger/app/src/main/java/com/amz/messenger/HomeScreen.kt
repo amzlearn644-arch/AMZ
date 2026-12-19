@@ -391,7 +391,10 @@ fun MessengerHome(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.clickable { showProfile = true },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "Rozhinagram", 36)
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -1354,7 +1357,9 @@ private fun MessengerSettings(
     onDeleteAccount: () -> Unit
 ) {
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var showSupportDialog by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     fun matches(label: String, description: String = ""): Boolean {
         val q = settingsQuery.trim().lowercase()
         return q.isBlank() || label.lowercase().contains(q) || description.lowercase().contains(q) ||
@@ -1430,7 +1435,7 @@ private fun MessengerSettings(
 
         if (matches("پشتیبانی", "support")) MessengerSettingsSection("پشتیبانی")
         if (matches("تماس با پشتیبانی", "@Ammmin_33")) MessengerSettingRow(Icons.Filled.HelpOutline, "تماس با پشتیبانی", "@Ammmin_33", {
-            clipboard.setText(AnnotatedString("@Ammmin_33"))
+            showSupportDialog = true
         }, Color(0xFF5288C1))
 
         Spacer(Modifier.height(12.dp))
@@ -1438,6 +1443,34 @@ private fun MessengerSettings(
         if (matches("حذف حساب کاربری", "حذف دائمی")) MessengerSettingRow(Icons.Filled.DeleteForever, "حذف حساب کاربری", "حذف دائمی پروفایل و اطلاعات شخصی", onDeleteAccount, Color(0xFFE05252))
         if (settingsQuery.isBlank()) Text("Created by Amin", modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
+    if (showSupportDialog) AlertDialog(
+        onDismissRequest = { showSupportDialog = false },
+        icon = { Icon(Icons.Filled.SupportAgent, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("تماس با پشتیبانی") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("برای دریافت پشتیبانی، لطفاً در تلگرام به شناسهٔ زیر پیام دهید:")
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+                    Text("@Ammmin_33", modifier = Modifier.fillMaxWidth().padding(14.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString("@Ammmin_33"))
+                showSupportDialog = false
+            }) { Text("کپی شناسه") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    showSupportDialog = false
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Ammmin_33"))) }
+                }) { Text("بازکردن تلگرام") }
+                TextButton(onClick = { showSupportDialog = false }) { Text("بستن") }
+            }
+        }
+    )
 }
 
 @Composable
