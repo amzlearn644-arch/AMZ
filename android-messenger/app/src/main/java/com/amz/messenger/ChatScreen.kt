@@ -393,7 +393,7 @@ fun MessengerChatScreen(
             }
         }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
 
-        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
+        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct(), userId) }
             .onSuccess { replyPreviews = it }
             .onFailure { Log.w("AMZ-Chat", "Reply previews unavailable", it) }
 
