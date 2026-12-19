@@ -62,8 +62,8 @@ import io.github.jan.supabase.realtime.postgresChangeFlow
 
 private enum class MessengerTab { CHATS, CONTACTS, CALLS, SAVED, SETTINGS }
 private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("خصوصی"), GROUPS("گروه‌ها"), CHANNELS("کانال‌ها"), ARCHIVED("بایگانی") }
-private val messengerAccent = Color(0xFF5288C1)
-private val messengerSelected = Color(0xFF2B5278)
+private val messengerAccent get() = MessengerChatStyleState.accentColor()
+private val messengerSelected get() = MessengerChatStyleState.accentColor().copy(alpha = .92f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -876,7 +876,7 @@ private fun DrawerButton(
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
     NavigationDrawerItem(
-        icon = { Icon(icon, null, tint = if (selected) Color.White else tint) },
+        icon = { Icon(icon, null, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary) },
         label = { Text(label, color = if (selected) Color.White else tint, maxLines = 1) },
         selected = selected,
         onClick = onClick,
@@ -886,7 +886,7 @@ private fun DrawerButton(
             unselectedContainerColor = Color.Transparent,
             selectedIconColor = Color.White,
             selectedTextColor = Color.White,
-            unselectedIconColor = tint,
+            unselectedIconColor = MaterialTheme.colorScheme.primary,
             unselectedTextColor = tint
         )
     )
@@ -1130,11 +1130,11 @@ private fun MessengerConversationRow(
                     Modifier.padding(start = 4.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(typeIcon, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(typeIcon, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(2.dp))
                     Text(typeLabel, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = messengerAccent, modifier = Modifier.size(15.dp))
+                if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                 if (item.muted) Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
             }
             Spacer(Modifier.height(3.dp))
@@ -1753,7 +1753,7 @@ private fun MessengerSettingIcon(
     tint: Color
 ) {
     Surface(color = tint.copy(alpha = .14f), shape = RoundedCornerShape(11.dp), modifier = Modifier.size(42.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint) }
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
     }
 }
 
