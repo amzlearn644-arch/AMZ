@@ -481,7 +481,7 @@ fun MessengerChatScreen(
         powderingMessageIds = powderingMessageIds + ids
         scope.launch {
             // Let the same dissolve animation finish for both delete scopes.
-            delay(520)
+            delay(680)
             val failed = targets.mapNotNull { message ->
                 runCatching {
                     if (forEveryone) repository.deleteMessageForEveryone(message.id)
