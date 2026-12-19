@@ -35,7 +35,7 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
                 store.updateProgress(id, uploadedBytes, totalBytes)
             }
             store.update(id, "completed", 100)
-            if (uri.scheme == "file") runCatching { uri.path?.let(::java.io.File)?.delete() }
+            if (uri.scheme == "file") runCatching { uri.path?.let { java.io.File(it).delete() } }
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
