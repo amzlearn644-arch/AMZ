@@ -52,6 +52,13 @@ class ChatRepository {
     private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val signedConversationAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val savedMessageMutex = Mutex()
+    // Signed storage URLs are viewer-authorized. Never reuse one across account switches.
+    private fun viewerScopedCacheKey(path: String): String =
+        "${client.auth.currentUserOrNull()?.id ?: "signed-out"}::$path"
+
+    private fun evictConversationAvatarCache(path: String) {
+        signedConversationAvatarCache.keys.removeIf { it.endsWith("::$path") }
+    }
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
@@ -201,7 +208,8 @@ class ChatRepository {
             else -> stored
         }
         val now = System.currentTimeMillis()
-        signedAvatarCache[path]?.takeIf { it.first > now }?.let { (_, cachedUrl) ->
+        val cacheKey = viewerScopedCacheKey(path)
+        signedAvatarCache[cacheKey]?.takeIf { it.first > now }?.let { (_, cachedUrl) ->
             return profile.copy(avatarUrl = cachedUrl)
         }
         val signed = runCatching {
@@ -210,7 +218,7 @@ class ChatRepository {
             .getOrNull()
         if (signed != null) {
             // Cache for four minutes; leave a safety margin before the 5-minute URL expires.
-            signedAvatarCache[path] = (now + 4 * 60_000L) to signed
+            signedAvatarCache[cacheKey] = (now + 4 * 60_000L) to signed
         }
         return profile.copy(avatarUrl = signed)
     }
@@ -539,11 +547,12 @@ class ChatRepository {
     private suspend fun resolveConversationAvatar(path: String?): String? {
         val clean = path?.takeIf { it.isNotBlank() } ?: return null
         val now = System.currentTimeMillis()
-        signedConversationAvatarCache[clean]?.takeIf { it.first > now }?.let { return it.second }
+        val cacheKey = viewerScopedCacheKey(clean)
+        signedConversationAvatarCache[cacheKey]?.takeIf { it.first > now }?.let { return it.second }
         val signed = runCatching {
             client.storage.from("amz-conversation-avatars").createSignedUrl(clean, 5.minutes)
         }.onFailure { Log.w("AMZ-Storage", "Group avatar signing failed", it) }.getOrNull()
-        if (signed != null) signedConversationAvatarCache[clean] = (now + 4 * 60_000L) to signed
+        if (signed != null) signedConversationAvatarCache[cacheKey] = (now + 4 * 60_000L) to signed
         return signed
     }
 
@@ -567,7 +576,7 @@ class ChatRepository {
             throw error
         }
         oldPath?.takeIf { it != path }?.let { runCatching { client.storage.from("amz-conversation-avatars").delete(it) } }
-        oldPath?.let { signedConversationAvatarCache.remove(it) }
+        oldPath?.let(::evictConversationAvatarCache)
         return resolveConversationAvatar(path) ?: error("تصویر گروه بارگذاری شد اما لینک نمایش ساخته نشد.")
     }
 
@@ -578,7 +587,7 @@ class ChatRepository {
         db["conversations"].update({ set("avatar_path", null as String?) }) { filter { eq("id", conversationId) } }
         if (!oldPath.isNullOrBlank()) {
             client.storage.from("amz-conversation-avatars").delete(oldPath)
-            signedConversationAvatarCache.remove(oldPath)
+            evictConversationAvatarCache(oldPath)
         }
     }
 
