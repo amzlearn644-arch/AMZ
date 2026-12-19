@@ -183,7 +183,7 @@ fun MessengerChatScreen(
     LaunchedEffect(item.conversation.id, userId, chatInForeground) {
         val deviceId = PushRegistration.currentDeviceId(context)
         if (!chatInForeground) {
-            runCatching { repository.setActiveChat(null, deviceId) }
+            runCatching { repository.clearActiveChat(item.conversation.id, deviceId) }
                 .onFailure { Log.w("AMZ-Push", "Could not clear active chat state", it) }
             return@LaunchedEffect
         }
