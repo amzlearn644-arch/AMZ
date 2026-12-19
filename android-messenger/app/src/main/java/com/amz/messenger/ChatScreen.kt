@@ -2123,25 +2123,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun startVoiceRecording(context: Context, onError: (String) -> Unit, onStarted: (VoiceRecorder) -> Unit) {
-    runCatching {
-        VoiceRecorder(context).also { it.start() }
-    }.onSuccess(onStarted).onFailure { onError(it.message ?: "شروع ضبط صدا ناموفق بود.") }
-}
-
-private fun messengerDateKey(value: String): String = runCatching {
-    Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-}.getOrDefault(value.take(10))
-
-private fun messengerDateLabel(value: String): String = runCatching {
-    val date = Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
-    when (date) {
-        LocalDate.now() -> "امروز"
-        LocalDate.now().minusDays(1) -> "دیروز"
-        else -> date.format(DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.getDefault()))
-    }
-}.getOrDefault(value.take(10))
-
 private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
     runCatching { DownloadHistoryStore(context).enqueue(url, fileName) }
 }
