@@ -6,6 +6,7 @@ import android.util.Log
 import com.amz.messenger.data.SupabaseProvider
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
@@ -33,7 +34,9 @@ object PushRegistration {
                 .apply()
             registerToken(activity.applicationContext, token)
             Log.i("AMZ-Push", "Pushy device registration completed.")
-        } catch (error: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             Log.w("AMZ-Push", "Pushy registration failed; chat messaging remains available.", error)
         }
     }
