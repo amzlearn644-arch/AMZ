@@ -546,6 +546,10 @@ class ChatRepository {
         client.postgrest.rpc("delete_direct_chat_for_me", buildJsonObject { put("p_conversation_id", conversationId) })
     }
 
+    suspend fun deleteDirectChatForEveryone(conversationId: String) {
+        client.postgrest.rpc("delete_direct_chat_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) })
+    }
+
     suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
             putJsonArray("p_member_ids") { add(peerId) }
