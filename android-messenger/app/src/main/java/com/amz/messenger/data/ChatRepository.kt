@@ -1479,7 +1479,7 @@ class ChatRepository {
 
     suspend fun deleteSavedNote(userId: String, noteId: String) {
         require(userId.isNotBlank() && noteId.isNotBlank()) { "شناسه یادداشت معتبر نیست." }
-        val row = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+        val row = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
             filter { eq("id", noteId); eq("user_id", userId) }
             limit(1)
         }.decodeList<SavedNote>().firstOrNull()
@@ -1491,7 +1491,7 @@ class ChatRepository {
 
     suspend fun deleteAllSavedNotes(userId: String) {
         require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
-        val rows = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+        val rows = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
             filter { eq("user_id", userId) }
             limit(500)
         }.decodeList<SavedNote>()
