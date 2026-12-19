@@ -1769,6 +1769,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     var visibility by remember { mutableStateOf(profile.lastSeenVisibility) }
     var avatarUrl by remember { mutableStateOf(profile.avatarUrl) }
     var busy by remember { mutableStateOf(false) }
+    var showDeleteMainAvatarConfirm by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var galleryBusy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -1794,6 +1795,9 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
             MessengerAvatar(avatarUrl, name, 112)
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس اصلی پروفایل") }
+            if (!avatarUrl.isNullOrBlank()) TextButton(onClick = { showDeleteMainAvatarConfirm = true }) {
+                Text("حذف عکس اصلی پروفایل", color = MaterialTheme.colorScheme.error)
+            }
         }
         Spacer(Modifier.height(18.dp))
         Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -1861,6 +1865,22 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
+    if (showDeleteMainAvatarConfirm) AlertDialog(
+        onDismissRequest = { showDeleteMainAvatarConfirm = false },
+        title = { Text("حذف عکس پروفایل") },
+        text = { Text("عکس اصلی پروفایل حذف شود؟ عکس‌های گالری جداگانه باقی می‌مانند.") },
+        confirmButton = {
+            TextButton(onClick = {
+                showDeleteMainAvatarConfirm = false
+                scope.launch {
+                    runCatching { repo.deleteMainAvatar(userId) }
+                        .onSuccess { avatarUrl = null; onSaved(it) }
+                        .onFailure { onError(it.message ?: "حذف عکس اصلی ناموفق بود.") }
+                }
+            }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { showDeleteMainAvatarConfirm = false }) { Text("انصراف") } }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
