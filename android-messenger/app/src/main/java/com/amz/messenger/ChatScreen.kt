@@ -106,6 +106,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -2184,11 +2185,11 @@ private fun MessengerMessageBubble(
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             horizontalDistance += dragAmount
-                            dragOffset = horizontalDistance.coerceIn(-maxDrag, 0f)
+                            dragOffset = horizontalDistance.coerceIn(-maxDrag, maxDrag)
                             change.consume()
                         },
                         onDragEnd = {
-                            if (horizontalDistance <= -replyThreshold) onReply(message)
+                            if (abs(horizontalDistance) >= replyThreshold) onReply(message)
                             horizontalDistance = 0f
                             settleBack()
                         },
