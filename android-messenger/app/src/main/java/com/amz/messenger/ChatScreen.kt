@@ -2202,7 +2202,7 @@ private fun MessengerMessageBubble(
             shape = bubbleShape,
             color = when {
                 emojiOnly -> Color.Transparent
-                selected -> Color(0xFF8A5A36)
+                selected -> Color(0xFFA85F34)
                 mine -> MessengerChatStyleState.accentColor()
                 else -> Color(0xFF182533)
             },
