@@ -67,7 +67,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TextRange
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -2358,12 +2358,12 @@ private fun MessengerMessageBubble(
                     } else {
                         // Fade the bubble in its own layer; keep the dust visible above it.
                         val layerPaint = Paint().apply { alpha = 1f - powderProgress }
-                        val layer = drawContext.canvas.saveLayer(
+                        drawContext.canvas.saveLayer(
                             Rect(0f, 0f, size.width, size.height),
                             layerPaint
                         )
                         drawContent()
-                        drawContext.canvas.restoreToCount(layer)
+                        drawContext.canvas.restore()
 
                         val count = 150
                         for (particle in 0 until count) {
