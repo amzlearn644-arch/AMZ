@@ -96,6 +96,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -245,7 +246,7 @@ fun MessengerChatScreen(
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) startVoiceRecording(context, reportChatMessage, { voiceRecorder = it; recording = true })
+        if (allowed) startVoiceRecording(context, reportChatMessage) { voiceRecorder = it; recording = true }
         else reportChatMessage("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
@@ -1796,7 +1797,7 @@ fun MessengerChatScreen(
                     }
                 }
             }
-        }
+        },
     ) { padding ->
         if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
         else LazyColumn(
@@ -2120,6 +2121,25 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+private fun startVoiceRecording(context: Context, onError: (String) -> Unit, onStarted: (VoiceRecorder) -> Unit) {
+    runCatching {
+        VoiceRecorder(context).also { it.start() }
+    }.onSuccess(onStarted).onFailure { onError(it.message ?: "شروع ضبط صدا ناموفق بود.") }
+}
+
+private fun messengerDateKey(value: String): String = runCatching {
+    Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+}.getOrDefault(value.take(10))
+
+private fun messengerDateLabel(value: String): String = runCatching {
+    val date = Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate()
+    when (date) {
+        LocalDate.now() -> "امروز"
+        LocalDate.now().minusDays(1) -> "دیروز"
+        else -> date.format(DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.getDefault()))
+    }
+}.getOrDefault(value.take(10))
 
 private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
     runCatching { DownloadHistoryStore(context).enqueue(url, fileName) }
