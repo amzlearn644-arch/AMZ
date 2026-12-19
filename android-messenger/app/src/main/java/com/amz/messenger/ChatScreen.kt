@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -167,6 +169,12 @@ fun MessengerChatScreen(
     var showChatDeleteConfirm by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(emojiPickerRequested, imeBottom) {
+        if (emojiPickerRequested && imeBottom == 0) {
+            emojiVisible = true
+            emojiPickerRequested = false
+        }
+    }
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
@@ -300,6 +308,7 @@ fun MessengerChatScreen(
     var messageStatuses by remember { mutableStateOf<Map<String, MessageDeliveryStatus>>(emptyMap()) }
     var deliveredAckIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var emojiVisible by remember { mutableStateOf(false) }
+    var emojiPickerRequested by remember { mutableStateOf(false) }
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
@@ -1591,13 +1600,15 @@ fun MessengerChatScreen(
                 if (directBlockState == 0) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = {
-                        if (emojiVisible) {
+                        if (emojiVisible || emojiPickerRequested) {
                             emojiVisible = false
+                            emojiPickerRequested = false
                             focusManager.clearFocus(force = true)
                         } else {
+                            emojiVisible = false
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
-                            emojiVisible = true
+                            emojiPickerRequested = true
                         }
                     }) {
                         Icon(Icons.Outlined.Mood, "ایموجی", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
@@ -2331,26 +2342,40 @@ private fun MessengerMessageBubble(
                 // Physically drag the bubble from right to left; snap back with a spring.
                 .graphicsLayer {
                     translationX = dragOffset
-                    alpha = 1f - powderProgress
-                    scaleX = 1f - .18f * powderProgress
-                    scaleY = 1f - .24f * powderProgress
-                    rotationZ = (if (mine) 5f else -5f) * powderProgress
+                    scaleX = 1f - .08f * powderProgress
+                    scaleY = 1f - .10f * powderProgress
+                    rotationZ = (if (mine) 2.5f else -2.5f) * powderProgress
                 }
                 .drawWithContent {
-                    drawContent()
-                    if (powderProgress > 0f) {
-                        val count = 38
+                    if (powderProgress <= 0f) {
+                        drawContent()
+                    } else {
+                        // Fade the bubble in its own layer; keep the dust visible above it.
+                        val layerPaint = Paint().apply { alpha = 1f - powderProgress }
+                        val layer = drawContext.canvas.saveLayer(
+                            Rect(0f, 0f, size.width, size.height),
+                            layerPaint
+                        )
+                        drawContent()
+                        drawContext.canvas.restoreToCount(layer)
+
+                        val count = 150
                         for (particle in 0 until count) {
-                            val angle = particle * (6.2831853f / count) + (particle % 5) * .13f
-                            val spread = (22f + (particle % 7) * 8f).dp.toPx()
-                            val distance = powderProgress * spread
-                            val driftX = cos(angle) * distance * (1f + (particle % 3) * .18f)
-                            val driftY = sin(angle) * distance * (1f + (particle % 4) * .16f)
-                            val radius = (0.7f + (particle % 4) * .42f).dp.toPx()
+                            val xSeed = ((particle * 37) % 101) / 100f
+                            val ySeed = ((particle * 61) % 97) / 96f
+                            val angle = particle * 2.3999632f
+                            val distance = powderProgress * (18f + (particle % 13) * 5.2f).dp.toPx()
+                            val startX = xSeed * size.width
+                            val startY = ySeed * size.height
+                            val driftX = cos(angle) * distance
+                            val driftY = sin(angle) * distance - powderProgress * (particle % 5) * 2.5f.dp.toPx()
+                            val radius = (0.55f + (particle % 5) * .32f).dp.toPx() * (1f - .35f * powderProgress)
+                            val alpha = ((1f - powderProgress) * (0.72f + (particle % 4) * .07f)).coerceIn(0f, 1f)
                             drawCircle(
-                                color = Color(0xFFCFD8E0).copy(alpha = (1f - powderProgress) * .95f),
+                                color = if (particle % 3 == 0) Color(0xFFB7C9D8).copy(alpha = alpha)
+                                    else Color(0xFFE6EEF4).copy(alpha = alpha),
                                 radius = radius,
-                                center = Offset(size.width / 2f + driftX, size.height / 2f + driftY)
+                                center = Offset(startX + driftX, startY + driftY)
                             )
                         }
                     }
@@ -2585,6 +2610,9 @@ private fun MessengerMessageBubble(
                                 }
                                 IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو", tint = MaterialTheme.colorScheme.primary) }
                             }
+                        }
+                        if (message.body.isNotBlank() && message.body != "ویدئو") {
+                            Text(message.body, Modifier.padding(top = 5.dp), fontSize = MessengerChatStyleState.messageFontSize.sp)
                         }
                     }
                     "voice" -> {
