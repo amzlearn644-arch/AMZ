@@ -116,8 +116,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Physical alignments keep message bubble positions independent of the
-// phone's locale as well as the app language.
+// Physical alignments keep message bubbles fixed when the app language
+// changes, regardless of the phone's RTL or LTR locale.
 private object PhysicalLeftAlignment : Alignment.Horizontal {
     override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int = 0
 }
