@@ -2541,35 +2541,39 @@ private fun MessageSearchDialog(query: String, results: List<ChatMessage>, onQue
 @Composable
 private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     val emojis = remember { buildRozhinagramEmojiList() }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("rozhinagram_emoji", Context.MODE_PRIVATE) }
+    var recentEmojis by remember {
+        mutableStateOf(preferences.getString("recent", "").orEmpty().split("\u001F").filter { it.isNotBlank() }.take(24))
+    }
+    fun chooseEmoji(emoji: String) {
+        recentEmojis = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(24)
+        preferences.edit().putString("recent", recentEmojis.joinToString("\u001F")).apply()
+        onSelect(emoji)
+    }
     Surface(Modifier.fillMaxWidth().padding(bottom = 5.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.padding(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
+                Text("😀  ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
             }
-            Text(
-                "پرکاربرد",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp)
-            )
-            val featuredEmojis = remember {
-                listOf("❤️", "👍", "😂", "🤣", "🥰", "😍", "🙏", "🔥", "👏", "😭", "😘", "🎉", "💯", "🤔", "😊", "🙌")
-            }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().height(42.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items(featuredEmojis) { emoji ->
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).clickable { onSelect(emoji) },
-                        contentAlignment = Alignment.Center
-                    ) { Text(emoji, fontSize = 24.sp) }
+            if (recentEmojis.isNotEmpty()) {
+                Text("اخیر", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(recentEmojis) { emoji ->
+                        Box(Modifier.size(38.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
+                            contentAlignment = Alignment.Center) { Text(emoji, fontSize = 24.sp) }
+                    }
                 }
             }
-            Spacer(Modifier.height(5.dp))
+            Text("😀 آدمک‌ها و شکلک‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(8),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).height(240.dp),
@@ -2578,7 +2582,7 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
             ) {
                 items(emojis) { emoji ->
                     Box(
-                        Modifier.fillMaxWidth().clip(CircleShape).clickable { onSelect(emoji) }.padding(vertical = 5.dp),
+                        Modifier.fillMaxWidth().clip(CircleShape).clickable { chooseEmoji(emoji) }.padding(vertical = 5.dp),
                         contentAlignment = Alignment.Center
                     ) { Text(emoji, fontSize = 23.sp) }
                 }
