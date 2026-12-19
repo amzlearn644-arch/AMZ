@@ -199,22 +199,6 @@ fun MessengerChatScreen(
         .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
-    val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
-    var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
-    LaunchedEffect(item.conversation.id) {
-        // Transfer history is disk-backed: keep file I/O off the UI thread.
-        while (isActive) {
-            val snapshot = runCatching {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    attachmentTransferStore.all()
-                        .filter { it.conversationId == item.conversation.id }
-                        .sortedByDescending { it.createdAt }
-                }
-            }.getOrNull()
-            if (snapshot != null) conversationTransfers = snapshot
-            delay(1_500)
-        }
-    }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -246,7 +230,6 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -1627,20 +1610,17 @@ fun MessengerChatScreen(
                                     voiceRecorder = null
                                     recording = false
                                     if (file != null) scope.launch {
-                                        voiceUploadProgress = 0L to file.length()
                                         runCatching {
                                             repository.uploadVoiceFile(
                                                 file = file,
                                                 conversationId = item.conversation.id,
                                                 userId = userId,
                                                 ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
-                                                topicId = activeTopicId,
-                                                onProgress = { uploaded, total -> voiceUploadProgress = uploaded to total }
+                                                topicId = activeTopicId
                                             )
                                         }.onFailure { reportChatMessage(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
                                             .onSuccess { refresh(); onChanged() }
                                         file.delete()
-                                        voiceUploadProgress = null
                                     } else {
                                         reportChatMessage("ضبط ویس خیلی کوتاه بود یا ضبط صدا با خطا روبه‌رو شد. دوباره تلاش کن.")
                                     }
@@ -1665,40 +1645,12 @@ fun MessengerChatScreen(
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ messageText += it }, { emojiVisible = false })
                 }
-                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
-                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        LinearProgressIndicator(
-                            progress = { transfer.progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(3.dp)
-                        )
-                        if (transfer.totalBytes > 0L) {
-                            Text(
-                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
                 if (recording) {
                     Text(
                         "در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.",
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
-                }
-                voiceUploadProgress?.let { (sent, total) ->
-                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
-                    }
                 }
                 }
             }
@@ -2318,7 +2270,13 @@ private fun MessengerMessageBubble(
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            androidx.compose.material3.Text(message.body, fontSize = 40.sp)
+                            androidx.compose.material3.Text(
+                                message.body,
+                                fontSize = 40.sp,
+                                lineHeight = 54.sp,
+                                letterSpacing = 0.sp,
+                                softWrap = true
+                            )
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {
