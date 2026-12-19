@@ -20,10 +20,12 @@ object AppLockStore {
         require(pin.matches(Regex("^[0-9]{6,12}$"))) { "رمز قفل باید ۶ تا ۱۲ رقم باشد." }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = derive(pin, salt)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(SALT, salt.joinToString("") { "%02x".format(it) })
             .putString(HASH, hash.joinToString("") { "%02x".format(it) })
-            .apply()
+            .commit()
+        check(saved) { "ذخیره رمز قفل برنامه ناموفق بود." }
+        check(verifyPin(context, pin)) { "رمز ذخیره شد اما تأیید آن ناموفق بود؛ دوباره تلاش کن." }
     }
 
     fun verifyPin(context: Context, pin: String): Boolean {
@@ -34,7 +36,9 @@ object AppLockStore {
     }
 
     fun remove(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()) {
+            "غیرفعال‌کردن قفل برنامه ناموفق بود."
+        }
     }
 
     private fun derive(pin: String, salt: ByteArray): ByteArray {
