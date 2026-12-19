@@ -20,6 +20,10 @@
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <receiver
+            android:name=".NotificationActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
             android:name=".PushReceiver"
             android:enabled="true"
             android:exported="false">
