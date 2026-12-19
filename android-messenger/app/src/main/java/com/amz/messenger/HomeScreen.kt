@@ -493,7 +493,7 @@ fun MessengerHome(
                 })
             },
             floatingActionButton = {
-                if (tab == MessengerTab.CHATS) Box {
+                if (tab == MessengerTab.CHATS && selectedConversationIds.isEmpty()) Box {
                     FloatingActionButton(
                         onClick = { addMenuExpanded = true },
                         containerColor = messengerAccent,
