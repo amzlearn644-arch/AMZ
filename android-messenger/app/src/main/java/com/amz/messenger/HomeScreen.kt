@@ -1359,6 +1359,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
     var selectedFile by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedFile = it }
 
     suspend fun refreshSaved() {
@@ -1380,6 +1381,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 Text("پیام‌های ذخیره‌شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("فضای شخصی برای یادداشت‌ها و فایل‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            IconButton(onClick = {
+                scope.launch {
+                    error = null
+                    runCatching { refreshSaved() }
+                        .onSuccess { info = "فهرست پیام‌های ذخیره‌شده به‌روزرسانی شد." }
+                        .onFailure { error = it.message ?: "بارگذاری پیام‌های ذخیره‌شده ناموفق بود." }
+                }
+            }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = MaterialTheme.colorScheme.primary) }
         }
         HorizontalDivider()
         LazyColumn(
@@ -1445,6 +1454,7 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
             }
         }
         if (!error.isNullOrBlank()) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+        if (!info.isNullOrBlank()) Text(info!!, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
         if (selectedFile != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.AttachFile, null, tint = messengerAccent)
@@ -1472,12 +1482,14 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
                 onClick = {
                     busy = true
                     error = null
+                    info = null
                     scope.launch {
                         runCatching { repository.createSavedNote(context, userId, text, selectedFile) }
                             .onSuccess {
                                 text = ""
                                 selectedFile = null
-                                runCatching { refreshSaved() }.onFailure { error = "ذخیره شد، اما تازه‌سازی فهرست ناموفق بود." }
+                                info = "یادداشت ذخیره شد."
+                                runCatching { refreshSaved() }.onFailure { info = "یادداشت ذخیره شد، اما فهرست به‌روزرسانی نشد. برای تازه‌سازی از دکمهٔ بالای صفحه استفاده کن." }
                             }
                             .onFailure { error = it.message ?: "ذخیره پیام ناموفق بود." }
                         busy = false
