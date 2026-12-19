@@ -660,7 +660,7 @@ fun MessengerHome(
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
-    if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
+    if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false })
     if (showDeviceManagement) DeviceManagementDialog(repository, PushRegistration.currentDeviceId(androidx.compose.ui.platform.LocalContext.current), { showDeviceManagement = false }, onError)
     if (showPrivacySettings && profile != null) MessengerPrivacySettingsDialog(
         profile = profile,
@@ -1054,14 +1054,24 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            people = emptyList()
+            searching = false
+        } else {
+            delay(250)
+            searching = true
+            people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
+            searching = false
+        }
+    }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        OutlinedTextField(query, {
-            query = it
-            scope.launch { people = runCatching { repository.searchUsers(it) }.getOrDefault(emptyList()) }
-        }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
-        if (query.trim().length < 3) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
-        else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام کاربری را دوباره بررسی کن.")
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام یا نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+        if (query.trim().length < 2) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل دو نویسه وارد کن.")
+        else if (searching) Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+        else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام یا نام کاربری را دوباره بررسی کن.")
         else LazyColumn {
             items(people, key = { it.id }) { person ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(person) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1099,11 +1109,11 @@ private fun MessengerNewChat(
 
     LaunchedEffect(query) {
         val clean = query.trim()
-        if (clean.length < 3) {
+        if (clean.length < 2) {
             people = emptyList()
             searching = false
         } else {
-            delay(300)
+            delay(250)
             searching = true
             people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
             searching = false
@@ -1133,7 +1143,7 @@ private fun MessengerNewChat(
         )
         Spacer(Modifier.height(8.dp))
         when {
-            query.trim().length < 3 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
+            query.trim().length < 2 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
             searching -> Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
             people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام کاربری را بررسی کن.")
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
