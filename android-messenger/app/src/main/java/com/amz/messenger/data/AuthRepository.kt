@@ -1,5 +1,12 @@
 package com.amz.messenger.data
 
+import android.content.Context
+import android.util.Log
+import com.amz.messenger.PushRegistration
+import io.github.jan.supabase.postgrest.rpc
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 import io.github.jan.supabase.auth.auth
 import android.util.Base64
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -192,7 +199,19 @@ class AuthRepository {
         auth.signOut()
     }
 
-    suspend fun signOut() = auth.signOut()
+    suspend fun signOut(context: Context) {
+        // Hide queued/stale notifications immediately, even if the device is offline.
+        PushRegistration.markSignedOut(context)
+        // Clear this installation's server token before ending the authenticated session.
+        runCatching {
+            SupabaseProvider.client.postgrest.rpc("unregister_my_device_push_token", buildJsonObject {
+                put("p_device_id", PushRegistration.currentDeviceId(context))
+            })
+        }.onFailure {
+            Log.w("AMZ-Push", "Could not clear this device's push token during sign out.", it)
+        }
+        auth.signOut()
+    }
 
     fun currentUserId(): String? = auth.currentUserOrNull()?.id
 
