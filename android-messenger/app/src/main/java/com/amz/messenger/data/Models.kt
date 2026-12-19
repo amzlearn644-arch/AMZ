@@ -64,7 +64,8 @@ data class Conversation(
     @SerialName("invite_expires_at") val inviteExpiresAt: String? = null,
     @SerialName("slow_mode_seconds") val slowModeSeconds: Int = 0,
     @SerialName("is_verified") val isVerified: Boolean = false,
-    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false
+    @SerialName("requires_invite_approval") val requiresInviteApproval: Boolean = false,
+    @SerialName("avatar_path") val avatarPath: String? = null
 )
 
 enum class MessageDeliveryStatus { SENDING, SENT, DELIVERED, READ }
@@ -429,3 +430,9 @@ data class ChatPresence(
     val typing: Boolean = false,
     @SerialName("device_id") val deviceId: String = ""
 )
+
+@Serializable
+data class ProfileAvatarPath(@SerialName("avatar_url") val avatarUrl: String? = null)
+
+@Serializable
+data class ConversationAvatarPath(@SerialName("avatar_path") val avatarPath: String? = null)

@@ -21,6 +21,8 @@ import io.ktor.utils.io.discard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -45,6 +47,8 @@ private fun persianDigits(value: String): String = value.map { ch ->
 
 class ChatRepository {
     private val signedAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val signedConversationAvatarCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val savedMessageMutex = Mutex()
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
@@ -264,6 +268,24 @@ class ChatRepository {
         }) { filter { eq("id", userId) } }
     }
 
+    suspend fun deleteMainAvatar(userId: String): Profile {
+        val current = db["profiles"].select(columns = Columns.raw("avatar_url")) {
+            filter { eq("id", userId) }
+        }.decodeSingle<ProfileAvatarPath>().avatarUrl
+        db["profiles"].update({ set("avatar_url", null as String?) }) { filter { eq("id", userId) } }
+        val storagePath = current?.let { stored ->
+            when {
+                "/amz-avatars/" in stored -> stored.substringAfter("/amz-avatars/").substringBefore('?').removePrefix("sign/").removePrefix("public/")
+                else -> stored
+            }
+        }
+        if (!storagePath.isNullOrBlank() && storagePath.startsWith("$" + "{userId}/")) {
+            runCatching { client.storage.from("amz-avatars").delete(storagePath) }
+        }
+        storagePath?.let { signedAvatarCache.remove(it) }
+        return getProfile(userId)
+    }
+
     suspend fun updateAvatar(userId: String, uri: Uri, context: Context): String {
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
@@ -288,7 +310,7 @@ class ChatRepository {
 
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
-        if (clean.isBlank()) return emptyList()
+        if (clean.length < 3) return emptyList()
         return resolveAvatars(db["profiles"].select(columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")) {
             filter { ilike("username", "%$clean%") }
             limit(pageSize.coerceIn(1, 50).toLong())
@@ -327,7 +349,7 @@ class ChatRepository {
         if (memberships.isEmpty()) return emptyList()
 
         val conversationIds = memberships.map { it.conversationId }.distinct()
-        val conversations = db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval")) {
+        val conversations = db["conversations"].select(columns = Columns.raw("id,title,is_group,created_by,created_at,updated_at,conversation_type,description,is_public,invite_code,invite_expires_at,slow_mode_seconds,is_verified,requires_invite_approval,avatar_path")) {
             filter { isIn("id", conversationIds) }
         }.decodeList<Conversation>().associateBy { it.id }
         val validIds = conversationIds.filter { it in conversations }
@@ -392,10 +414,12 @@ class ChatRepository {
                 conversation = conversation,
                 title = title,
                 subtitle = subtitle,
-                avatarUrl = profile?.takeIf {
-                    it.profilePhotoVisibility == "everyone" ||
-                        (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
-                }?.avatarUrl,
+                avatarUrl = if (conversation.conversationType == "direct") {
+                    profile?.takeIf {
+                        it.profilePhotoVisibility == "everyone" ||
+                            (it.profilePhotoVisibility == "contacts" && conversation.conversationType == "direct")
+                    }?.avatarUrl
+                } else resolveConversationAvatar(conversation.avatarPath),
                 lastMessage = lastMessage,
                 lastMessageStatus = lastMessage?.let { messageStatuses[it.id] }
                     ?: MessageDeliveryStatus.SENT,
@@ -437,6 +461,67 @@ class ChatRepository {
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(30)
         }.decodeList()
+
+    private suspend fun resolveConversationAvatar(path: String?): String? {
+        val clean = path?.takeIf { it.isNotBlank() } ?: return null
+        val now = System.currentTimeMillis()
+        signedConversationAvatarCache[clean]?.takeIf { it.first > now }?.let { return it.second }
+        val signed = runCatching {
+            client.storage.from("amz-conversation-avatars").createSignedUrl(clean, 5.minutes)
+        }.onFailure { Log.w("AMZ-Storage", "Group avatar signing failed", it) }.getOrNull()
+        if (signed != null) signedConversationAvatarCache[clean] = (now + 4 * 60_000L) to signed
+        return signed
+    }
+
+    suspend fun updateConversationAvatar(conversationId: String, userId: String, uri: Uri, context: Context): String {
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) { "فرمت تصویر گروه پشتیبانی نمی‌شود." }
+        val bytes = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تصویر قابل خواندن نیست.")
+        }
+        require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "تصویر گروه باید حداکثر ۵ مگابایت باشد." }
+        val oldPath = db["conversations"].select(columns = Columns.raw("avatar_path")) {
+            filter { eq("id", conversationId) }
+        }.decodeSingle<ConversationAvatarPath>().avatarPath
+        val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; "image/avif" -> "avif"; else -> "jpg" }
+        val path = "$" + "{conversationId}/" + "$" + "{userId}/" + "$" + "{UUID.randomUUID()}." + ext
+        client.storage.from("amz-conversation-avatars").upload(path, bytes)
+        try {
+            db["conversations"].update({ set("avatar_path", path) }) { filter { eq("id", conversationId) } }
+        } catch (error: Throwable) {
+            runCatching { client.storage.from("amz-conversation-avatars").delete(path) }
+            throw error
+        }
+        oldPath?.takeIf { it != path }?.let { runCatching { client.storage.from("amz-conversation-avatars").delete(it) } }
+        oldPath?.let { signedConversationAvatarCache.remove(it) }
+        return resolveConversationAvatar(path) ?: error("تصویر گروه بارگذاری شد اما لینک نمایش ساخته نشد.")
+    }
+
+    suspend fun deleteConversationAvatar(conversationId: String) {
+        val oldPath = db["conversations"].select(columns = Columns.raw("avatar_path")) {
+            filter { eq("id", conversationId) }
+        }.decodeSingle<ConversationAvatarPath>().avatarPath
+        db["conversations"].update({ set("avatar_path", null as String?) }) { filter { eq("id", conversationId) } }
+        if (!oldPath.isNullOrBlank()) {
+            client.storage.from("amz-conversation-avatars").delete(oldPath)
+            signedConversationAvatarCache.remove(oldPath)
+        }
+    }
+
+    suspend fun transferConversationOwnership(conversationId: String, newOwnerId: String) {
+        client.postgrest.rpc("transfer_conversation_ownership", buildJsonObject {
+            put("p_conversation_id", conversationId); put("p_new_owner_id", newOwnerId)
+        })
+    }
+
+    suspend fun getDirectBlockState(peerId: String): Int =
+        client.postgrest.rpc("get_direct_block_state", buildJsonObject { put("p_peer_id", peerId) }).decodeAs<Int>()
+
+    suspend fun clearConversationHistoryForMe(conversationId: String): Int =
+        client.postgrest.rpc("clear_conversation_history_for_me", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
+
+    suspend fun clearDirectHistoryForEveryone(conversationId: String): Int =
+        client.postgrest.rpc("clear_direct_history_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
 
     suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
@@ -900,10 +985,25 @@ class ChatRepository {
         })
     }
 
-    suspend fun saveMessage(userId: String, messageId: String) {
-        db["saved_messages"].insert(buildJsonObject {
-            put("user_id", userId); put("message_id", messageId)
-        })
+    suspend fun saveMessage(userId: String, messageId: String) = savedMessageMutex.withLock {
+        val alreadySaved = db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
+            filter { eq("user_id", userId); eq("message_id", messageId) }
+            limit(1)
+        }.decodeList<SavedMessageRow>().isNotEmpty()
+        if (alreadySaved) return@withLock
+        try {
+            db["saved_messages"].insert(buildJsonObject {
+                put("user_id", userId); put("message_id", messageId)
+            })
+        } catch (failure: Throwable) {
+            val nowSaved = runCatching {
+                db["saved_messages"].select(columns = Columns.raw("user_id,message_id,saved_at")) {
+                    filter { eq("user_id", userId); eq("message_id", messageId) }
+                    limit(1)
+                }.decodeList<SavedMessageRow>().isNotEmpty()
+            }.getOrDefault(false)
+            if (!nowSaved) throw failure
+        }
     }
 
     suspend fun getSavedMessages(userId: String): List<ChatMessage> {
@@ -1356,7 +1456,11 @@ class ChatRepository {
         client.storage.from("amz-chat-files").createSignedUrl(path, 15.minutes)
 
     suspend fun blockUser(blockerId: String, blockedId: String) {
-        db["user_blocks"].insert(buildJsonObject {
+        val exists = db["user_blocks"].select(columns = Columns.raw("blocker_id,blocked_id")) {
+            filter { eq("blocker_id", blockerId); eq("blocked_id", blockedId) }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+        if (!exists) db["user_blocks"].insert(buildJsonObject {
             put("blocker_id", blockerId); put("blocked_id", blockedId)
         })
     }
