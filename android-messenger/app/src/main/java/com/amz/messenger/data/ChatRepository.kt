@@ -1464,11 +1464,20 @@ class ChatRepository {
     }
 
     suspend fun getSavedNotes(userId: String): List<SavedNote> {
-        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
-            filter { eq("user_id", userId) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
-            limit(500)
-        }.decodeList<SavedNote>()
+        require(userId.isNotBlank()) { "شناسه حساب معتبر نیست." }
+        val notes = mutableListOf<SavedNote>()
+        var offset = 0L
+        while (true) {
+            val page = db["saved_notes"].select(columns = Columns.raw("id,user_id,body,attachment_path,attachment_name,attachment_mime,attachment_size,created_at")) {
+                filter { eq("user_id", userId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                range(offset..(offset + 499L))
+            }.decodeList<SavedNote>()
+            notes += page
+            if (page.size < 500) break
+            offset += 500L
+        }
         return notes.map { note ->
             val signed = note.attachmentPath?.let { path ->
                 runCatching { client.storage.from("amz-saved-notes").createSignedUrl(path, 15.minutes) }.getOrNull()
@@ -1499,6 +1508,7 @@ class ChatRepository {
             val page = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path,created_at")) {
                 filter { eq("user_id", userId) }
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
                 range(offset..(offset + 499L))
             }.decodeList<SavedNote>()
             rows += page
