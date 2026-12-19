@@ -542,6 +542,10 @@ class ChatRepository {
     suspend fun clearDirectHistoryForEveryone(conversationId: String): Int =
         client.postgrest.rpc("clear_direct_history_for_everyone", buildJsonObject { put("p_conversation_id", conversationId) }).decodeAs<Int>()
 
+    suspend fun deleteDirectChatForMe(conversationId: String) {
+        client.postgrest.rpc("delete_direct_chat_for_me", buildJsonObject { put("p_conversation_id", conversationId) })
+    }
+
     suspend fun createDirect(peerId: String): String {
         val params = buildJsonObject {
             putJsonArray("p_member_ids") { add(peerId) }
