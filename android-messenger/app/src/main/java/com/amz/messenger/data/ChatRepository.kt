@@ -1050,6 +1050,38 @@ class ChatRepository {
             }.getOrNull()
         }
     }
+    suspend fun deleteSavedMessage(userId: String, messageId: String) {
+        db["saved_messages"].delete {
+            filter { eq("user_id", userId); eq("message_id", messageId) }
+        }
+    }
+
+    suspend fun deleteSavedNote(userId: String, noteId: String) {
+        val note = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+            filter { eq("id", noteId); eq("user_id", userId) }
+            limit(1)
+        }.decodeList<SavedNote>().firstOrNull() ?: return
+        db["saved_notes"].delete {
+            filter { eq("id", noteId); eq("user_id", userId) }
+        }
+        note.attachmentPath?.let { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
+        }
+    }
+
+    suspend fun clearSavedHistory(userId: String) {
+        val notes = db["saved_notes"].select(columns = Columns.raw("id,user_id,attachment_path")) {
+            filter { eq("user_id", userId) }
+            limit(500)
+        }.decodeList<SavedNote>()
+        db["saved_messages"].delete { filter { eq("user_id", userId) } }
+        db["saved_notes"].delete { filter { eq("user_id", userId) } }
+        notes.mapNotNull { it.attachmentPath }.forEach { path ->
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
+        }
+    }
+
+
 
     suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
         val existing = runCatching {
