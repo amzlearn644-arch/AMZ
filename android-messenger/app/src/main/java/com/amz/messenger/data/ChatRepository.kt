@@ -1485,7 +1485,7 @@ class ChatRepository {
         }.decodeList<SavedNote>().firstOrNull()
         db["saved_notes"].delete { filter { eq("id", noteId); eq("user_id", userId) } }
         row?.attachmentPath?.let { path ->
-            runCatching { client.storage.from("amz-saved-notes").delete(listOf(path)) }
+            runCatching { client.storage.from("amz-saved-notes").delete(path) }
         }
     }
 
@@ -1497,7 +1497,7 @@ class ChatRepository {
         }.decodeList<SavedNote>()
         db["saved_notes"].delete { filter { eq("user_id", userId) } }
         val paths = rows.mapNotNull { it.attachmentPath }
-        if (paths.isNotEmpty()) runCatching { client.storage.from("amz-saved-notes").delete(paths) }
+        paths.forEach { path -> runCatching { client.storage.from("amz-saved-notes").delete(path) } }
     }
 
     suspend fun createSavedNote(context: Context, userId: String, body: String, uri: Uri? = null): SavedNote {
