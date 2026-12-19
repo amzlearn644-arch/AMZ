@@ -952,6 +952,7 @@ fun MessengerChatScreen(
             canEdit = item.myRole == "owner" || item.myRole == "admin",
             onChanged = onChanged,
             onError = reportChatMessage,
+            onManageMembers = { showConversationSettings = false; showMembers = true },
             onDismiss = { showConversationSettings = false },
             onSave = { title, description, slowMode, requiresApproval ->
                 scope.launch {
@@ -2797,6 +2798,7 @@ private fun ConversationSettingsDialog(
     canEdit: Boolean,
     onChanged: () -> Unit,
     onError: (String) -> Unit,
+    onManageMembers: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, Int, Boolean) -> Unit
 ) {
@@ -2842,6 +2844,11 @@ private fun ConversationSettingsDialog(
                             }
                         }) { Icon(Icons.Filled.DeleteOutline, "حذف عکس گفتگو", tint = MaterialTheme.colorScheme.error) }
                     }
+                }
+                OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Group, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("مدیریت اعضا و مدیران")
                 }
                 Spacer(Modifier.height(9.dp))
                 OutlinedTextField(
