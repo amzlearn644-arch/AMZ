@@ -737,8 +737,13 @@ fun MessengerChatScreen(
             },
             onForward = { forwardingMessage = it; selectedMessage = null },
             onSave = {
+                val messageToSave = it
                 scope.launch {
-                    runCatching { repository.saveMessage(userId, it.id) }
+                    runCatching { repository.saveMessage(userId, messageToSave.id) }
+                        .onSuccess {
+                            reportChatMessage("پیام در پیام‌های ذخیره‌شده قرار گرفت.")
+                            onChanged()
+                        }
                         .onFailure { e -> reportChatMessage(e.message ?: "ذخیره پیام ناموفق بود.") }
                 }
                 selectedMessage = null
