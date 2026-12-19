@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rozhinagram-polish-2026-12
+      - feature/saved-contacts-polish-from-fixes-2026-12
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
