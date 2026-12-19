@@ -1252,7 +1252,7 @@ fun MessengerChatScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
+                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary) }
                 },
                 actions = {
                     if (selectedMessageIds.isNotEmpty()) {
@@ -1261,32 +1261,32 @@ fun MessengerChatScreen(
                             clipboard.setText(AnnotatedString(copied))
                             selectedMessageIds = emptySet()
                             reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
-                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها") }
+                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = {
                             messages.firstOrNull { it.id in selectedMessageIds }?.let { replyTo = it }
                             selectedMessageIds = emptySet()
-                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ") }
+                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = {
                             messages.firstOrNull { it.id in selectedMessageIds }?.let { forwardingMessage = it }
                             selectedMessageIds = emptySet()
-                        }) { Icon(Icons.Filled.Forward, "فوروارد") }
+                        }) { Icon(Icons.Filled.Forward, "فوروارد", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { showDeleteSelectedConfirm = true }) { Icon(Icons.Filled.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error) }
-                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
+                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب", tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
-                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو") }
+                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary) }
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
                         DropdownMenu(menu, { menu = false }) {
-                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null) }, onClick = { menu = false; showTopicsDialog = true })
-                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null) }, onClick = { menu = false; showJoinRequests = true })
-                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null) }, onClick = { menu = false; showScheduledList = true })
-                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null) }, onClick = { menu = false; showChannelAnalytics = true })
-                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null) }, onClick = { menu = false; showAttachmentTransfers = true })
+                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showTopicsDialog = true })
+                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showJoinRequests = true })
+                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showScheduledList = true })
+                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showChannelAnalytics = true })
+                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showAttachmentTransfers = true })
                             DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
-                                leadingIcon = { Icon(Icons.Filled.Link, null) },
+                                leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1299,7 +1299,7 @@ fun MessengerChatScreen(
                             if (item.conversation.conversationType != "direct") {
                                 DropdownMenuItem(
                                     text = { Text("اطلاعات و تنظیمات گفتگو") },
-                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
                                     onClick = {
                                         menu = false
                                         showConversationSettings = true
@@ -1308,17 +1308,17 @@ fun MessengerChatScreen(
                             }
                             DropdownMenuItem(
                                 text = { Text("پاک‌کردن تاریخچه") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = { menu = false; showHistoryDeleteConfirm = true }
                             )
                             if (item.conversation.conversationType == "direct") DropdownMenuItem(
                                 text = { Text("حذف گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = { menu = false; showChatDeleteConfirm = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1330,7 +1330,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("بایگانی گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.Archive, null) },
+                                leadingIcon = { Icon(Icons.Filled.Archive, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1342,7 +1342,7 @@ fun MessengerChatScreen(
                             )
                             if (item.peerId != null) DropdownMenuItem(
                                 text = { Text("مسدودکردن کاربر") },
-                                leadingIcon = { Icon(Icons.Filled.Block, null) },
+                                leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1354,7 +1354,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("ترک گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.ExitToApp, null) },
+                                leadingIcon = { Icon(Icons.Filled.ExitToApp, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     menu = false
                                     scope.launch {
@@ -1414,7 +1414,7 @@ fun MessengerChatScreen(
                             Text(replyTo?.body.orEmpty(), maxLines = 1, fontSize = 12.sp)
                         }
                         IconButton(onClick = { replyTo = null }) {
-                            Icon(Icons.Filled.Close, "لغو پاسخ")
+                            Icon(Icons.Filled.Close, "لغو پاسخ", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Spacer(Modifier.height(5.dp))
@@ -1470,7 +1470,7 @@ fun MessengerChatScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("ارسال فایل") },
-                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null) },
+                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     attachmentPicker.launch(arrayOf("*/*"))
@@ -1478,7 +1478,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("ارسال تصویر") },
-                                leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                                leadingIcon = { Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1486,7 +1486,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("ارسال ویدئو") },
-                                leadingIcon = { Icon(Icons.Filled.Videocam, null) },
+                                leadingIcon = { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -1494,7 +1494,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("نظرسنجی") },
-                                leadingIcon = { Icon(Icons.Filled.Poll, null) },
+                                leadingIcon = { Icon(Icons.Filled.Poll, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     showCreatePollDialog = true
@@ -1502,7 +1502,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("استیکرها") },
-                                leadingIcon = { Icon(Icons.Outlined.Stars, null) },
+                                leadingIcon = { Icon(Icons.Outlined.Stars, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     showStickerPicker = true
@@ -1510,7 +1510,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("زمان حذف خودکار") },
-                                leadingIcon = { Icon(Icons.Filled.Timer, null) },
+                                leadingIcon = { Icon(Icons.Filled.Timer, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     ttlMenuExpanded = true
@@ -1518,7 +1518,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("زمان‌بندی ارسال") },
-                                leadingIcon = { Icon(Icons.Filled.Schedule, null) },
+                                leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
                                 enabled = messageText.isNotBlank() && !busy,
                                 onClick = {
                                     attachmentMenuExpanded = false
@@ -1527,7 +1527,7 @@ fun MessengerChatScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(if (silentNextMessage) "غیرفعال‌کردن ارسال بی‌صدا" else "ارسال بی‌صدا") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
                                 enabled = messageText.isNotBlank() && !busy,
                                 onClick = {
                                     silentNextMessage = !silentNextMessage
@@ -2041,13 +2041,13 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
                         }
                     }
                 }) {
-                    Icon(Icons.Filled.PictureInPictureAlt, null)
+                    Icon(Icons.Filled.PictureInPictureAlt, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
                     Text("تصویر در تصویر")
                 }
             }
             TextButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, null)
+                Icon(Icons.Filled.Close, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
                 Text("بستن ویدئو")
             }
@@ -2341,7 +2341,7 @@ private fun MessengerMessageBubble(
                                     Text(message.attachmentName ?: localizeUiText("ویدئو"), fontWeight = FontWeight.SemiBold)
                                     Text(if (url == null) "در حال آماده‌سازی..." else "پخش داخل گفتگو", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو") }
+                                IconButton(enabled = url != null, onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: "video.mp4") } }) { Icon(Icons.Filled.Download, "دانلود ویدئو", tint = MaterialTheme.colorScheme.primary) }
                             }
                         }
                     }
@@ -2356,7 +2356,7 @@ private fun MessengerMessageBubble(
                                         } ?: "صوت"
                                     )
                                 }
-                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت") }
+                                IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت", tint = MaterialTheme.colorScheme.primary) }
                             }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2373,7 +2373,7 @@ private fun MessengerMessageBubble(
                             Text(message.attachmentName ?: message.body, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             Text(message.attachmentSize?.let { (it / 1024).coerceAtLeast(1).toString().plus(" KB") } ?: "فایل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل") }
+                        IconButton(onClick = { url?.let { downloadAttachment(context, it, message.attachmentName ?: message.body) } }, enabled = url != null) { Icon(Icons.Filled.Download, "دانلود فایل", tint = MaterialTheme.colorScheme.primary) }
                     }
                     else -> {
                         if (message.deletedAt != null) {
@@ -2476,7 +2476,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                         if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو") }
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو", tint = MaterialTheme.colorScheme.primary) }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem(text = { Text("حذف از گروه") }, onClick = {
                                         menu = false
@@ -2624,7 +2624,7 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("😀  ایموجی‌ها · ${emojis.size}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن") }
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "بستن", tint = MaterialTheme.colorScheme.primary) }
             }
             LazyRow(
                 modifier = Modifier.fillMaxWidth().height(42.dp),
@@ -2776,7 +2776,7 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { downloadAttachment(context, url, "Rozhinagram_profile.jpg") }) {
-                            Icon(Icons.Filled.Download, null)
+                            Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.primary)
                             Text("دانلود عکس")
                         }
                         TextButton(onClick = { previewPhotoUrl = null }) { Text("بستن") }
@@ -2879,14 +2879,14 @@ private fun CreatePollDialog(
                             if (options.size > 2) {
                                 IconButton(onClick = {
                                     options = options.toMutableList().also { it.removeAt(index) }
-                                }) { Icon(Icons.Filled.Close, "حذف گزینه") }
+                                }) { Icon(Icons.Filled.Close, "حذف گزینه", tint = MaterialTheme.colorScheme.primary) }
                             }
                         }
                     )
                 }
                 if (options.size < 10) {
                     TextButton(onClick = { options = options + "" }) {
-                        Icon(Icons.Filled.Add, null)
+                        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                         Text("افزودن گزینه")
                     }
@@ -2975,7 +2975,7 @@ private fun ConversationSettingsDialog(
                     }
                 }
                 OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Group, null)
+                    Icon(Icons.Filled.Group, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
                     Text("مدیریت اعضا و مدیران")
                 }
