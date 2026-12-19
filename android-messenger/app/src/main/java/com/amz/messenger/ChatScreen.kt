@@ -2292,7 +2292,7 @@ private fun MessengerMessageBubble(
     val swipeScope = rememberCoroutineScope()
     val powderProgress by animateFloatAsState(
         targetValue = if (powdering) 1f else 0f,
-        animationSpec = tween(durationMillis = 520),
+        animationSpec = tween(durationMillis = 680),
         label = "message-powder"
     )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
