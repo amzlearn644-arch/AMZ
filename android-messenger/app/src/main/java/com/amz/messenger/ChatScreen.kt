@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -49,7 +50,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -103,6 +106,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -197,6 +202,7 @@ fun MessengerChatScreen(
         }
     val displayedMessages = (messages + localPendingMessages)
         .distinctBy { it.id }
+        .filter { it.deletedAt == null }
         .filter { activeTopicId == null || it.topicId == activeTopicId }
         .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
@@ -227,6 +233,7 @@ fun MessengerChatScreen(
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var powderingMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var historyMessage by remember(item.conversation.id) { mutableStateOf<ChatMessage?>(null) }
     var historyRows by remember(item.conversation.id) { mutableStateOf<List<MessageEditHistory>>(emptyList()) }
     var historyLoading by remember(item.conversation.id) { mutableStateOf(false) }
@@ -395,6 +402,24 @@ fun MessengerChatScreen(
         if (chatRetryRequested) {
             chatRetryRequested = false
             refresh()
+        }
+    }
+
+    fun animateDeleteForEveryone(targets: List<ChatMessage>) {
+        val ids = targets.map { it.id }.toSet()
+        if (ids.isEmpty() || ids.any { it in powderingMessageIds }) return
+        powderingMessageIds = powderingMessageIds + ids
+        scope.launch {
+            delay(380)
+            val failed = targets.mapNotNull { message ->
+                runCatching { repository.deleteMessageForEveryone(message.id) }
+                    .exceptionOrNull()?.let { message.id }
+            }
+            powderingMessageIds = powderingMessageIds - ids
+            refresh()
+            onChanged()
+            if (failed.isNotEmpty()) reportChatMessage("حذف ${failed.size} پیام برای همه انجام نشد؛ پیام‌ها دوباره نمایش داده شدند.")
+            else reportChatMessage(if (targets.size == 1) "پیام برای همه حذف شد." else "پیام‌ها برای همه حذف شدند.")
         }
     }
 
@@ -757,11 +782,7 @@ fun MessengerChatScreen(
                 selectedMessage = null
             },
             onDeleteAll = {
-                scope.launch {
-                    runCatching { repository.deleteMessageForEveryone(it.id) }
-                        .onFailure { e -> reportChatMessage(e.message ?: "حذف پیام ناموفق بود.") }
-                    refresh()
-                }
+                animateDeleteForEveryone(listOf(it))
                 selectedMessage = null
             },
             onPin = {
@@ -1061,11 +1082,8 @@ fun MessengerChatScreen(
                     if (canDeleteEveryone) TextButton(onClick = {
                         showDeleteSelectedConfirm = false
                         scope.launch {
-                            var failed = false
-                            selected.forEach { message -> runCatching { repository.deleteMessageForEveryone(message.id) }.onFailure { failed = true } }
+                            animateDeleteForEveryone(selected)
                             selectedMessageIds = emptySet()
-                            refresh()
-                            reportChatMessage(if (failed) "حذف برای همه ناموفق بود." else "پیام‌ها برای همه حذف شدند.")
                         }
                     }) { Text("برای همه") }
                 }
@@ -1753,6 +1771,7 @@ fun MessengerChatScreen(
                         messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
                     pollState = pollStates[message.id],
                     selected = message.id in selectedMessageIds,
+                    powdering = message.id in powderingMessageIds,
                     onReply = { replyTo = it; selectedMessage = null },
                     onClick = {
                         if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
@@ -2050,6 +2069,7 @@ private fun MessengerMessageBubble(
     groupFirst: Boolean,
     groupLast: Boolean,
     selected: Boolean,
+    powdering: Boolean,
     onReply: (ChatMessage) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -2069,6 +2089,11 @@ private fun MessengerMessageBubble(
     val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
     var dragOffset by remember(message.id) { mutableFloatStateOf(0f) }
     val swipeScope = rememberCoroutineScope()
+    val powderProgress by animateFloatAsState(
+        targetValue = if (powdering) 1f else 0f,
+        animationSpec = tween(durationMillis = 380),
+        label = "message-powder"
+    )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
     val statusTextColor =
         if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
@@ -2114,7 +2139,28 @@ private fun MessengerMessageBubble(
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
                 // Physically drag the bubble from right to left; snap back with a spring.
-                .graphicsLayer { translationX = dragOffset }
+                .graphicsLayer {
+                    translationX = dragOffset
+                    alpha = 1f - powderProgress
+                    scaleX = 1f - .18f * powderProgress
+                    scaleY = 1f - .24f * powderProgress
+                    rotationZ = (if (mine) 5f else -5f) * powderProgress
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (powderProgress > 0f) {
+                        val count = 22
+                        for (particle in 0 until count) {
+                            val angle = particle * (6.2831853f / count)
+                            val distance = powderProgress * (18f + (particle % 4) * 8f).dp.toPx()
+                            drawCircle(
+                                color = Color(0xFFB8C9D8).copy(alpha = (1f - powderProgress) * .9f),
+                                radius = (1.2f + (particle % 3) * .55f).dp.toPx(),
+                                center = Offset(size.width / 2f + cos(angle) * distance, size.height / 2f + sin(angle) * distance)
+                            )
+                        }
+                    }
+                }
                 .pointerInput(message.id) {
                     var horizontalDistance = 0f
                     val replyThreshold = 72.dp.toPx()
