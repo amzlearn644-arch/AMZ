@@ -503,7 +503,7 @@ class ChatRepository {
             filter { eq("id", conversationId) }
         }.decodeSingle<ConversationAvatarPath>().avatarPath
         val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; "image/avif" -> "avif"; else -> "jpg" }
-        val path = "$" + "{conversationId}/" + "$" + "{userId}/" + "$" + "{UUID.randomUUID()}." + ext
+        val path = "${conversationId}/${userId}/${UUID.randomUUID()}.$ext"
         client.storage.from("amz-conversation-avatars").upload(path, bytes)
         try {
             db["conversations"].update({ set("avatar_path", path) }) { filter { eq("id", conversationId) } }
