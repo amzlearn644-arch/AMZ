@@ -656,7 +656,6 @@ private fun LoginScreen(
 }
 
 @Composable
-@Composable
 private fun loginColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
