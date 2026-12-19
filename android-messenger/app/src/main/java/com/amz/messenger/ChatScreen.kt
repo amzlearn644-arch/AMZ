@@ -459,19 +459,27 @@ fun MessengerChatScreen(
             didJumpToSearchResult = true
         }
     }
+    fun enqueueAttachment(uri: android.net.Uri?) {
+        if (uri == null) return
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+        runCatching {
+            AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
+        }.onSuccess { reportChatMessage("فایل به صف ارسال پس‌زمینه اضافه شد.") }
+            .onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val name = runCatching {
-                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
-            runCatching {
-                AttachmentTransferStore(context).enqueue(uri, item.conversation.id, userId, name, messageTtlSeconds.takeIf { it > 0L }, activeTopicId)
-            }.onSuccess { reportChatMessage("فایل به صف ارسال پس‌زمینه اضافه شد.") }
-                .onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
-        }
+        enqueueAttachment(uri)
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        enqueueAttachment(uri)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        enqueueAttachment(uri)
     }
 
 
@@ -1473,7 +1481,7 @@ fun MessengerChatScreen(
                                 leadingIcon = { Icon(Icons.Outlined.Image, null) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    attachmentPicker.launch(arrayOf("image/*"))
+                                    imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 }
                             )
                             DropdownMenuItem(
@@ -1481,7 +1489,7 @@ fun MessengerChatScreen(
                                 leadingIcon = { Icon(Icons.Filled.Videocam, null) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    attachmentPicker.launch(arrayOf("video/*"))
+                                    videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                 }
                             )
                             DropdownMenuItem(
