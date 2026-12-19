@@ -3,6 +3,7 @@ package com.amz.messenger.data
 import android.content.Context
 import android.util.Log
 import com.amz.messenger.PushRegistration
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
