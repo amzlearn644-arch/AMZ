@@ -33,6 +33,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,6 +128,11 @@ fun MessengerChatScreen(
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
+
+    DisposableEffect(item.conversation.id) {
+        AMZAppState.activeConversationId = item.conversation.id
+        onDispose { if (AMZAppState.activeConversationId == item.conversation.id) AMZAppState.activeConversationId = null }
+    }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) startVoiceRecording(context, onError, { voiceRecorder = it; recording = true })
@@ -650,7 +661,9 @@ fun MessengerChatScreen(
                         modifier = Modifier.weight(1f),
                         placeholder = { Text("پیام...", fontSize = 14.sp) },
                         maxLines = 4,
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(24.dp),
+                        textStyle = TextStyle(textAlign = TextAlign.Right, textDirection = TextDirection.Rtl),
+                        visualTransformation = RtlEmojiVisualTransformation
                     )
                     if (messageText.isNotBlank()) {
                         IconButton(
@@ -1079,7 +1092,7 @@ private fun MessengerMessageBubble(
                         }
                         IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) { Icon(Icons.Filled.Download, "بازکردن فایل") }
                     }
-                    else -> Text(if (message.deletedAt != null) "این پیام حذف شد" else message.body, fontSize = 14.sp)
+                    else -> Text(rtlMessageDisplayText(if (message.deletedAt != null) "این پیام حذف شد" else message.body), fontSize = 14.sp, textAlign = TextAlign.Right, style = TextStyle(textDirection = TextDirection.Rtl))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (message.editedAt != null) Text("ویرایش‌شده ", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1486,5 +1499,66 @@ fun MessengerEmpty(title: String, subtitle: String) {
             Spacer(Modifier.height(5.dp))
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
+    }
+}
+
+/**
+ * The Unicode bidi algorithm can visually pull a trailing emoji to the wrong side
+ * of Persian/Arabic text. A trailing RLM gives that emoji the correct RTL boundary.
+ * The marker is added only for rendering; message text sent to Supabase stays clean.
+ */
+private fun rtlMessageDisplayText(value: String): String {
+    // Each newline starts a new bidi paragraph. Mark every paragraph RTL so
+    // punctuation-only lines (for example "------") stay at the right edge.
+    return value.split("\n").joinToString("\n") { line ->
+        if (line.isEmpty()) "\u200F" else "\u200F" + rtlEmojiDisplayText(line)
+    }
+}
+
+private fun rtlEmojiDisplayText(value: String): String {
+    if (value.isEmpty()) return value
+
+    val hasRtlText = value.any { char ->
+        when (Character.getDirectionality(char)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE -> true
+            else -> false
+        }
+    }
+    if (!hasRtlText || !endsWithEmoji(value)) return value
+    return if (value.endsWith("\u200F")) value else value + "\u200F"
+}
+
+private fun endsWithEmoji(value: String): Boolean {
+    var index = value.length
+    while (index > 0) {
+        val codePoint = value.codePointBefore(index)
+        index -= Character.charCount(codePoint)
+        when {
+            codePoint == 0x200F || codePoint == 0xFE0E || codePoint == 0xFE0F ||
+                codePoint in 0x1F3FB..0x1F3FF || codePoint == 0x200D -> continue
+            codePoint == 0x20E3 -> return true
+            codePoint in 0x1F000..0x1FAFF || codePoint in 0x2300..0x27FF -> return true
+            else -> return false
+        }
+    }
+    return false
+}
+
+private object RtlEmojiVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val transformed = rtlEmojiDisplayText(text.text)
+        if (transformed == text.text) return TransformedText(text, OffsetMapping.Identity)
+
+        val originalLength = text.length
+        return TransformedText(
+            AnnotatedString(transformed),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int = offset.coerceIn(0, originalLength)
+                override fun transformedToOriginal(offset: Int): Int = offset.coerceIn(0, originalLength)
+            }
+        )
     }
 }
