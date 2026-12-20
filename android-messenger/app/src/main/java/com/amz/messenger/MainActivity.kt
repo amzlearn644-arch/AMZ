@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -39,11 +40,35 @@ object AMZThemeState {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationRoute = mutableStateOf<Pair<String, String?>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateNotificationRoute(intent)
         runCatching { Pushy.listen(this) }
             .onFailure { Log.e("Pushy", "Failed to restart background listener", it) }
-        setContent { AMZMessengerTheme { MessengerRoot() } }
+        setContent {
+            AMZMessengerTheme {
+                val route = pendingNotificationRoute.value
+                MessengerRoot(
+                    notificationConversationId = route?.first,
+                    notificationMessageId = route?.second
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        updateNotificationRoute(intent)
+    }
+
+    private fun updateNotificationRoute(intent: Intent?) {
+        val conversationId = intent?.getStringExtra("conversation_id")?.takeIf { it.isNotBlank() }
+            ?: return
+        val messageId = intent.getStringExtra("message_id")?.takeIf { it.isNotBlank() }
+        pendingNotificationRoute.value = conversationId to messageId
     }
 }
 
@@ -81,7 +106,7 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MessengerRoot() {
+private fun MessengerRoot(notificationConversationId: String? = null, notificationMessageId: String? = null) {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
     val scope = rememberCoroutineScope()
@@ -163,7 +188,9 @@ private fun MessengerRoot() {
                     userId = null
                 }
             },
-            onThemeToggle = { AMZThemeState.setDark(!AMZThemeState.dark) }
+            onThemeToggle = { AMZThemeState.setDark(!AMZThemeState.dark) },
+            notificationConversationId = notificationConversationId,
+            notificationMessageId = notificationMessageId
         )
     }
 }
