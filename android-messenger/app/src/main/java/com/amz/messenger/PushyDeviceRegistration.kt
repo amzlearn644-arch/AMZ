@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import android.app.Activity
+import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +24,7 @@ object PushyDeviceRegistration {
         val pushToken = Pushy.register(activity)
         require(pushToken.isNotBlank()) { "Pushy returned an empty device token." }
 
-        val preferences = activity.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+        val preferences = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val deviceId = preferences.getString(DEVICE_ID_KEY, null)
             ?: UUID.randomUUID().toString().also {
                 preferences.edit().putString(DEVICE_ID_KEY, it).apply()
