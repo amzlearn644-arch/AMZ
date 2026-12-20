@@ -129,11 +129,6 @@ fun MessengerChatScreen(
     var recording by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
-    DisposableEffect(item.conversation.id) {
-        AMZAppState.activeConversationId = item.conversation.id
-        onDispose { if (AMZAppState.activeConversationId == item.conversation.id) AMZAppState.activeConversationId = null }
-    }
-
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) startVoiceRecording(context, onError, { voiceRecorder = it; recording = true })
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
