@@ -337,7 +337,7 @@ class ChatRepository {
         require(cleanOptions.size in 2..10) { "نظرسنجی باید بین ۲ تا ۱۰ گزینه داشته باشد." }
         require(cleanOptions.map { it.lowercase() }.distinct().size == cleanOptions.size) { "گزینه‌های تکراری مجاز نیستند." }
         require(cleanOptions.all { it.length <= 100 }) { "هر گزینه حداکثر ۱۰۰ نویسه می‌تواند باشد." }
-        return client.postgrest.rpc(
+        val messageId = client.postgrest.rpc(
             "create_message_poll",
             buildJsonObject {
                 put("p_conversation_id", conversationId)
@@ -346,6 +346,8 @@ class ChatRepository {
                 put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
             }
         ).decodeAs<String>()
+        dispatchPush(messageId)
+        return messageId
     }
 
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
@@ -416,13 +418,14 @@ class ChatRepository {
     }
 
     suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
-        db["messages"].insert(NewMessage(
+        val inserted = db["messages"].insert(NewMessage(
             conversationId = targetConversationId, senderId = senderId,
             body = message.body, messageType = message.messageType,
             attachmentPath = message.attachmentPath, attachmentName = message.attachmentName,
             attachmentMime = message.attachmentMime, attachmentSize = message.attachmentSize,
             forwardedFrom = message.id
-        ))
+        )).decodeSingle<ChatMessage>()
+        dispatchPush(inserted.id)
     }
 
     suspend fun pinMessage(messageId: String, pinned: Boolean) {
@@ -538,13 +541,15 @@ class ChatRepository {
         val ext = name.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
         val path = "$conversationId/$userId/${UUID.randomUUID()}.$ext"
         client.storage.from("amz-chat-files").upload(path, bytes)
-        return db["messages"].insert(NewMessage(
+        val inserted = db["messages"].insert(NewMessage(
             conversationId = conversationId, senderId = userId,
             body = when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
             messageType = type, attachmentPath = path, attachmentName = name,
             attachmentMime = mime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
-        )).decodeSingle()
+        )).decodeSingle<ChatMessage>()
+        dispatchPush(inserted.id)
+        return inserted
     }
 
     suspend fun uploadVoiceFile(file: java.io.File, conversationId: String, userId: String, ttlSeconds: Long? = null): ChatMessage {
@@ -552,7 +557,7 @@ class ChatRepository {
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
         val path = "$conversationId/$userId/${UUID.randomUUID()}.m4a"
         client.storage.from("amz-chat-files").upload(path, bytes)
-        return db["messages"].insert(
+        val inserted = db["messages"].insert(
             NewMessage(
                 conversationId = conversationId,
                 senderId = userId,
@@ -564,7 +569,9 @@ class ChatRepository {
                 attachmentSize = bytes.size.toLong(),
                 expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
             )
-        ).decodeSingle()
+        ).decodeSingle<ChatMessage>()
+        dispatchPush(inserted.id)
+        return inserted
     }
 
     suspend fun createStory(context: Context, uri: Uri?, body: String, userId: String): Story {
