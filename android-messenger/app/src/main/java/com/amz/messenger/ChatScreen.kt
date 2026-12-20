@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -664,6 +667,7 @@ fun MessengerChatScreen(
                         placeholder = { Text("پیام...", fontSize = 14.sp) },
                         maxLines = 4,
                         shape = RoundedCornerShape(24.dp),
+                        textStyle = TextStyle(textAlign = TextAlign.Right, textDirection = TextDirection.Rtl),
                         visualTransformation = RtlEmojiVisualTransformation
                     )
                     if (messageText.isNotBlank()) {
@@ -1093,7 +1097,7 @@ private fun MessengerMessageBubble(
                         }
                         IconButton(onClick = { url?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) } } }) { Icon(Icons.Filled.Download, "بازکردن فایل") }
                     }
-                    else -> Text(rtlEmojiDisplayText(if (message.deletedAt != null) "این پیام حذف شد" else message.body), fontSize = 14.sp)
+                    else -> Text(rtlMessageDisplayText(if (message.deletedAt != null) "این پیام حذف شد" else message.body), fontSize = 14.sp, textAlign = TextAlign.Right, style = TextStyle(textDirection = TextDirection.Rtl))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (message.editedAt != null) Text("ویرایش‌شده ", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1508,6 +1512,14 @@ fun MessengerEmpty(title: String, subtitle: String) {
  * of Persian/Arabic text. A trailing RLM gives that emoji the correct RTL boundary.
  * The marker is added only for rendering; message text sent to Supabase stays clean.
  */
+private fun rtlMessageDisplayText(value: String): String {
+    // Each newline starts a new bidi paragraph. Mark every paragraph RTL so
+    // punctuation-only lines (for example "------") stay at the right edge.
+    return value.split("\n").joinToString("\n") { line ->
+        if (line.isEmpty()) "\u200F" else "\u200F" + rtlEmojiDisplayText(line)
+    }
+}
+
 private fun rtlEmojiDisplayText(value: String): String {
     if (value.isEmpty()) return value
 
