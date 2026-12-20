@@ -1,6 +1,8 @@
 package com.amz.messenger
 
+import android.app.Activity
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -19,9 +21,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
+import me.pushy.sdk.Pushy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -37,6 +41,8 @@ object AMZThemeState {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { Pushy.listen(this) }
+            .onFailure { Log.e("Pushy", "Failed to restart background listener", it) }
         setContent { AMZMessengerTheme { MessengerRoot() } }
     }
 }
@@ -85,6 +91,19 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalContext.current as? Activity
+
+    LaunchedEffect(userId) {
+        if (userId != null) {
+            val currentActivity = activity ?: return@LaunchedEffect
+            val accessToken = auth.accessToken() ?: return@LaunchedEffect
+            runCatching {
+                PushyDeviceRegistration.register(currentActivity, accessToken)
+            }.onFailure {
+                Log.e("Pushy", "Device registration failed", it)
+            }
+        }
+    }
 
     LaunchedEffect(userId) {
         val currentUserId = userId
