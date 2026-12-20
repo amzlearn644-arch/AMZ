@@ -9,8 +9,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
 
     <application
+        android:name=".AMZMessengerApplication"
         android:allowBackup="false"
         android:label="AMZ Messenger"
         android:usesCleartextTraffic="false"
@@ -49,6 +52,7 @@
 
         <service
             android:name="me.pushy.sdk.services.PushySocketService"
+            android:foregroundServiceType="remoteMessaging"
             android:stopWithTask="false" />
 
         <service
