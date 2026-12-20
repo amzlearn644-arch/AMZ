@@ -1,6 +1,13 @@
 package com.amz.messenger
 
 import android.os.Bundle
+import android.app.Activity
+import android.util.Log
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import me.pushy.sdk.Pushy
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -19,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
@@ -37,6 +45,10 @@ object AMZThemeState {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { Pushy.listen(this) }.onFailure { Log.e("Pushy", "Could not start push listener", it) }
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7401)
+        }
         setContent { AMZMessengerTheme { MessengerRoot() } }
     }
 }
@@ -85,6 +97,15 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalContext.current as? Activity
+
+    LaunchedEffect(userId) {
+        val currentUserId = userId ?: return@LaunchedEffect
+        val currentActivity = activity ?: return@LaunchedEffect
+        val token = auth.accessToken() ?: return@LaunchedEffect
+        runCatching { PushyDeviceRegistration.register(currentActivity, token) }
+            .onFailure { Log.e("Pushy", "Device registration failed", it) }
+    }
 
     LaunchedEffect(userId) {
         val currentUserId = userId
