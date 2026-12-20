@@ -2,6 +2,7 @@ package com.amz.messenger.data
 
 import android.content.Context
 import android.net.Uri
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
@@ -15,11 +16,38 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import java.time.Instant
 import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.time.Duration.Companion.minutes
 
 class ChatRepository {
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
+
+    private suspend fun dispatchPush(messageId: String) = withContext(Dispatchers.IO) {
+        val token = client.auth.currentSessionOrNull()?.accessToken ?: return@withContext
+        val connection = (URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/notify-message").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10000
+            readTimeout = 15000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            val payload = """{"message_id":"$messageId"}"""
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                android.util.Log.w("Pushy", "Push dispatch failed (HTTP $status): ${detail.take(240)}")
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("Pushy", "Push dispatch request failed", error)
+        } finally { connection.disconnect() }
+    }
+
 
     suspend fun getProfile(userId: String): Profile =
         db["profiles"].select { filter { eq("id", userId) } }.decodeSingle()
@@ -292,9 +320,10 @@ class ChatRepository {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
         val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
-        db["messages"].insert(
+        val inserted = db["messages"].insert(
             NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
-        )
+        ).decodeSingle<ChatMessage>()
+        dispatchPush(inserted.id)
     }
 
     suspend fun createMessagePoll(
