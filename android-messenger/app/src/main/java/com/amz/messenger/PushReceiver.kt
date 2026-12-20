@@ -23,7 +23,7 @@ class PushReceiver : BroadcastReceiver() {
         }
         val id = intent.getStringExtra("message_id")?.hashCode() ?: System.currentTimeMillis().toInt()
         val pending = PendingIntent.getActivity(context, id, openApp, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(context, Pushy.getNotificationChannelId(context))
+        val builder = NotificationCompat.Builder(context)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
@@ -32,10 +32,10 @@ class PushReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-            .build()
+            .setVibrate(longArrayOf(0, 250, 150, 250))
         runCatching {
-            Pushy.setNotificationChannel(notification, context)
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, notification)
+            Pushy.setNotificationChannel(builder, context)
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, builder.build())
         }
     }
 }
