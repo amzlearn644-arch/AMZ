@@ -26,8 +26,16 @@ class PushReceiver : BroadcastReceiver() {
                 ?.takeIf { it.isNotBlank() }
             ?: return
 
-        val messageId = intent.getStringExtra("message_id")
         val conversationId = intent.getStringExtra("conversation_id")
+        if (
+            AMZAppState.activityVisible &&
+            !conversationId.isNullOrBlank() &&
+            AMZAppState.activeConversationId == conversationId
+        ) {
+            return
+        }
+
+        val messageId = intent.getStringExtra("message_id")
 
         val openApp = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
