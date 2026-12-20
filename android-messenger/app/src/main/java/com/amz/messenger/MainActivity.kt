@@ -1,13 +1,6 @@
 package com.amz.messenger
 
 import android.os.Bundle
-import android.app.Activity
-import android.util.Log
-import android.os.Build
-import android.content.pm.PackageManager
-import androidx.core.app.ActivityCompat
-import androidx.compose.ui.platform.LocalContext
-import me.pushy.sdk.Pushy
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -36,11 +29,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-object AMZAppState {
-    @Volatile var activityVisible: Boolean = false
-    @Volatile var activeConversationId: String? = null
-}
-
 object AMZThemeState {
     var dark = true
     var setDark: (Boolean) -> Unit = {}
@@ -49,10 +37,6 @@ object AMZThemeState {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7001)
-        }
-        runCatching { Pushy.listen(this) }.onFailure { Log.e("Pushy", "Failed to start background listener", it) }
         setContent { AMZMessengerTheme { MessengerRoot() } }
     }
 }
@@ -99,16 +83,6 @@ private fun MessengerRoot() {
     var profile by remember { mutableStateOf<Profile?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val activity = LocalContext.current as? Activity
-
-    LaunchedEffect(userId) {
-        if (userId != null) {
-            val currentActivity = activity ?: return@LaunchedEffect
-            val accessToken = auth.accessToken() ?: return@LaunchedEffect
-            runCatching { PushyDeviceRegistration.register(currentActivity, accessToken) }
-                .onFailure { Log.e("Pushy", "Device registration failed", it) }
-        }
-    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
