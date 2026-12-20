@@ -39,6 +39,11 @@ object AMZThemeState {
     var setDark: (Boolean) -> Unit = {}
 }
 
+object AMZAppState {
+    @Volatile var activityVisible: Boolean = false
+    @Volatile var activeConversationId: String? = null
+}
+
 class MainActivity : ComponentActivity() {
     private val pendingNotificationRoute = mutableStateOf<Pair<String, String?>?>(null)
 
@@ -56,6 +61,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AMZAppState.activityVisible = true
+    }
+
+    override fun onStop() {
+        AMZAppState.activityVisible = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
