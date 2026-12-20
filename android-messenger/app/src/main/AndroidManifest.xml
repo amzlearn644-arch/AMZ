@@ -15,12 +15,13 @@
     <application
         android:name=".AMZMessengerApplication"
         android:allowBackup="false"
-        android:label="AMZ Messenger"
+        android:label="@string/app_name"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
