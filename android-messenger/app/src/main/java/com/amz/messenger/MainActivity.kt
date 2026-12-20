@@ -1,6 +1,9 @@
 package com.amz.messenger
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -19,9 +22,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
+import me.pushy.sdk.Pushy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -34,10 +39,51 @@ object AMZThemeState {
     var setDark: (Boolean) -> Unit = {}
 }
 
+object AMZAppState {
+    @Volatile var activityVisible: Boolean = false
+    @Volatile var activeConversationId: String? = null
+}
+
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationRoute = mutableStateOf<Pair<String, String?>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AMZMessengerTheme { MessengerRoot() } }
+        updateNotificationRoute(intent)
+        runCatching { Pushy.listen(this) }
+            .onFailure { Log.e("Pushy", "Failed to restart background listener", it) }
+        setContent {
+            AMZMessengerTheme {
+                val route = pendingNotificationRoute.value
+                MessengerRoot(
+                    notificationConversationId = route?.first,
+                    notificationMessageId = route?.second
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AMZAppState.activityVisible = true
+    }
+
+    override fun onStop() {
+        AMZAppState.activityVisible = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        updateNotificationRoute(intent)
+    }
+
+    private fun updateNotificationRoute(intent: Intent?) {
+        val conversationId = intent?.getStringExtra("conversation_id")?.takeIf { it.isNotBlank() }
+            ?: return
+        val messageId = intent.getStringExtra("message_id")?.takeIf { it.isNotBlank() }
+        pendingNotificationRoute.value = conversationId to messageId
     }
 }
 
@@ -75,7 +121,7 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MessengerRoot() {
+private fun MessengerRoot(notificationConversationId: String? = null, notificationMessageId: String? = null) {
     val auth = remember { AuthRepository() }
     val repository = remember { ChatRepository() }
     val scope = rememberCoroutineScope()
@@ -85,6 +131,19 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalContext.current as? Activity
+
+    LaunchedEffect(userId) {
+        if (userId != null) {
+            val currentActivity = activity ?: return@LaunchedEffect
+            val accessToken = auth.accessToken() ?: return@LaunchedEffect
+            runCatching {
+                PushyDeviceRegistration.register(currentActivity, accessToken)
+            }.onFailure {
+                Log.e("Pushy", "Device registration failed", it)
+            }
+        }
+    }
 
     LaunchedEffect(userId) {
         val currentUserId = userId
@@ -144,7 +203,9 @@ private fun MessengerRoot() {
                     userId = null
                 }
             },
-            onThemeToggle = { AMZThemeState.setDark(!AMZThemeState.dark) }
+            onThemeToggle = { AMZThemeState.setDark(!AMZThemeState.dark) },
+            notificationConversationId = notificationConversationId,
+            notificationMessageId = notificationMessageId
         )
     }
 }

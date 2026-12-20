@@ -52,7 +52,9 @@ fun MessengerHome(
     onClearError: () -> Unit,
     onProfileChanged: (Profile) -> Unit,
     onSignOut: () -> Unit,
-    onThemeToggle: () -> Unit
+    onThemeToggle: () -> Unit,
+    notificationConversationId: String? = null,
+    notificationMessageId: String? = null
 ) {
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -62,6 +64,7 @@ fun MessengerHome(
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
+    var handledNotificationKey by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
@@ -90,6 +93,20 @@ fun MessengerHome(
         while (true) {
             delay(12_000)
             if (selected == null) reload()
+        }
+    }
+
+    LaunchedEffect(notificationConversationId, notificationMessageId, conversations) {
+        val conversationId = notificationConversationId ?: return@LaunchedEffect
+        val routeKey = "$conversationId:${notificationMessageId.orEmpty()}"
+        if (handledNotificationKey == routeKey) return@LaunchedEffect
+        val target = conversations.firstOrNull { it.conversation.id == conversationId }
+        if (target != null) {
+            selected = target
+            jumpToMessageId = notificationMessageId
+            handledNotificationKey = routeKey
+            folder = MessengerFolder.ALL
+            tab = MessengerTab.CHATS
         }
     }
 

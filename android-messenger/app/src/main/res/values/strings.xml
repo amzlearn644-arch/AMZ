@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rozhinagram</string>
+    <string name="pushy_foreground_service_title">Rozhinagram</string>
+    <string name="pushy_foreground_service_connected">اتصال اعلان‌ها فعال است</string>
+    <string name="pushy_foreground_service_connecting">در حال اتصال به سرویس اعلان‌ها...</string>
+    <string name="pushy_foreground_service_disconnected">اتصال اعلان‌ها قطع است</string>
+</resources>
