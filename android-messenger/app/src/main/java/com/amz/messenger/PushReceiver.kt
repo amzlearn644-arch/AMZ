@@ -18,7 +18,7 @@ class PushReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: context.getString(R.string.app_name)
+            ?: context.packageManager.getApplicationLabel(context.applicationInfo).toString()
 
         val body = intent.getStringExtra("body")
             ?.takeIf { it.isNotBlank() }
