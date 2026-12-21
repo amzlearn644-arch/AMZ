@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -210,7 +212,7 @@ fun MessengerChatScreen(
             .distinctUntilChanged()
             .collect { firstVisible ->
                 if (initialScrollCompleted && firstVisible <= 2 && listState.canScrollForward && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
-                    val oldest = messages.firstOrNull()?.createdAt ?: return@collectLatest
+                    val oldest = messages.firstOrNull()?.createdAt ?: return@collect
                     loadingOlderMessages = true
                     val oldFirstVisible = listState.firstVisibleItemIndex
                     val olderResult = runCatching {
@@ -1149,13 +1151,14 @@ private fun MessengerMessageBubble(
     onReaction: (String) -> Unit
 ) {
     val mine = message.senderId == userId
+    val layoutDirection = LocalLayoutDirection.current
     val context = LocalContext.current
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
     var showInlineVideo by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) { if (layoutDirection == LayoutDirection.Rtl) Alignment.Start else Alignment.End } else { if (layoutDirection == LayoutDirection.Rtl) Alignment.End else Alignment.Start }) {
         Surface(
             modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 320.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = if (mine) RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = 17.dp, bottomStart = 4.dp)
