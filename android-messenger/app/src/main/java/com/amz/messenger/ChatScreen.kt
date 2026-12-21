@@ -371,9 +371,11 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
+        var messageListChanged = false
         if (messages.isEmpty()) {
             messages = latest
             hasOlderMessages = latest.size >= 50
+            messageListChanged = true
         } else {
             // Reconcile messages outside the newest server page as well. A union-only
             // merge resurrected deleted bubbles forever, even after the database RPC
@@ -390,7 +392,10 @@ fun MessengerChatScreen(
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
-            if (messages != merged) messages = merged
+            if (messages != merged) {
+                messages = merged
+                messageListChanged = true
+            }
         }
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
@@ -402,12 +407,15 @@ fun MessengerChatScreen(
             }
         }
 
-        // Cache I/O is best-effort and must not cancel the chat refresh.
-        runCatching {
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                encryptedMessageCache.write(item.conversation.id, messages)
-            }
-        }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        // Encrypt and persist only changed snapshots; repeated receipt/presence
+        // refreshes must not re-encode the same history on every cycle.
+        if (messageListChanged) {
+            runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    encryptedMessageCache.write(item.conversation.id, messages)
+                }
+            }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        }
 
         runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
             .onSuccess { replyPreviews = it }
