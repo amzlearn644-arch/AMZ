@@ -238,6 +238,17 @@ private fun MessengerRoot() {
     val activityContext = androidx.compose.ui.platform.LocalContext.current
     val appContext = activityContext.applicationContext
 
+    val onboardingPreferences = remember(appContext) {
+        appContext.getSharedPreferences("rozhinagram_onboarding", android.content.Context.MODE_PRIVATE)
+    }
+    var permissionsSetupPending by remember { mutableStateOf(false) }
+    LaunchedEffect(userId, profileReady, profile?.phoneNumber) {
+        permissionsSetupPending = userId != null &&
+            profileReady &&
+            !profile?.phoneNumber.isNullOrBlank() &&
+            onboardingPreferences.getString("pending_permissions_user", null) == userId
+    }
+
     // Wait for Supabase Auth to finish loading the saved session from device storage.
     // This prevents the login screen from flashing on every cold app launch.
     LaunchedEffect(auth) {
@@ -365,7 +376,11 @@ private fun MessengerRoot() {
                 busy = true
                 scope.launch {
                     runCatching { auth.register(username, display, phoneNumber, password) }
-                        .onSuccess { userId = auth.currentUserId(); error = null }
+                        .onSuccess {
+                            userId = auth.currentUserId()
+                            userId?.let { onboardingPreferences.edit().putString("pending_permissions_user", it).apply() }
+                            error = null
+                        }
                         .onFailure { error = safeUiError(it.message, "ثبت‌نام انجام نشد. لطفاً دوباره تلاش کنید.") }
                     busy = false
                 }
@@ -395,6 +410,13 @@ private fun MessengerRoot() {
                     runCatching { auth.signOut(appContext) }
                     userId = null
                 }
+            }
+        )
+    } else if (permissionsSetupPending) {
+        FirstRunPermissionsScreen(
+            onFinish = {
+                onboardingPreferences.edit().remove("pending_permissions_user").apply()
+                permissionsSetupPending = false
             }
         )
     } else {
