@@ -1377,7 +1377,7 @@ class ChatRepository {
             attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
             topicId = topicId
-        )).decodeSingle()
+        )).decodeSingle<ChatMessage>()
         runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), clientMessageId) }
             .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue attachment notification", it) }
         return uploadedMessage
@@ -1478,7 +1478,7 @@ class ChatRepository {
                 expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
                 topicId = topicId
             )
-        ).decodeSingle()
+        ).decodeSingle<ChatMessage>()
         runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
             .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue voice notification", it) }
         return voiceMessage
