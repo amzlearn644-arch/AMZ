@@ -76,22 +76,38 @@ fun MessengerHome(
 
     fun reload() {
         scope.launch {
-            loading = true
+            val cached = runCatching {
+                repository.getCachedConversations(userId, includeArchived = true)
+            }.getOrDefault(emptyList())
+            if (cached.isNotEmpty()) {
+                conversations = cached
+                selected = selected?.let { current ->
+                    cached.firstOrNull { it.conversation.id == current.conversation.id } ?: current
+                }
+            } else {
+                loading = true
+            }
+
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 conversations = refreshed
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
-                stories = repository.getStoriesFeed(userId)
-            }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
+            }.onFailure {
+                if (conversations.isEmpty()) onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.")
+            }
+
+            // Stories are optional for offline startup and must not block the chat list.
+            runCatching { repository.getStoriesFeed(userId) }
+                .onSuccess { stories = it }
             loading = false
         }
     }
     LaunchedEffect(userId, folder) {
         reload()
         while (true) {
-            delay(12_000)
+            delay(30_000)
             if (selected == null) reload()
         }
     }
