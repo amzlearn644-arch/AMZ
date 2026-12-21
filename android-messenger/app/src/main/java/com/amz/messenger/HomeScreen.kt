@@ -135,9 +135,11 @@ fun MessengerHome(
                 if (conversations.isEmpty()) onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.")
             }
 
-            // Stories are optional for offline startup and must not block the chat list.
-            runCatching { repository.getStoriesFeed(userId) }
-                .onSuccess { stories = it }
+            // Refresh stories on the list screen, not every ten seconds while a chat is open.
+            if (selected == null) {
+                runCatching { repository.getStoriesFeed(userId) }
+                    .onSuccess { stories = it }
+            }
             loading = false
         }
     }
