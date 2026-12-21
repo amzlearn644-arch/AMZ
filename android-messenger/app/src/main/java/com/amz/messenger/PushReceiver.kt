@@ -1,0 +1,86 @@
+package com.amz.messenger
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import me.pushy.sdk.Pushy
+
+/**
+ * Handles data-only Pushy messages outside the Activity lifecycle.
+ * It remains capable of displaying a notification after the app task is dismissed.
+ */
+class PushReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val notificationPrefs = context.getSharedPreferences(
+            "amz_notification_preferences",
+            Context.MODE_PRIVATE
+        )
+        if (!notificationPrefs.getBoolean("enabled", true)) return
+
+        val runtimePrefs = context.getSharedPreferences(
+            "rozhinagram_notification_runtime",
+            Context.MODE_PRIVATE
+        )
+        val conversationId = intent.getStringExtra("conversation_id")
+        val appIsForeground = runtimePrefs.getBoolean("app_in_foreground", false)
+        val activeConversationId = runtimePrefs.getString("active_conversation_id", null)
+
+        // Do not alert only when the user is already viewing this exact conversation.
+        if (appIsForeground && !conversationId.isNullOrBlank() &&
+            activeConversationId == conversationId
+        ) return
+
+        val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
+            .getString("app_language", "fa") == "en"
+        val genericBody = if (isEnglish) "New message" else "پیام جدید"
+        val title = intent.getStringExtra("title")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "Rozhinagram"
+        val rawBody = intent.getStringExtra("body")
+            ?.takeIf { it.isNotBlank() }
+            ?: intent.getStringExtra("message")?.takeIf { it.isNotBlank() }
+            ?: genericBody
+        val body = if (notificationPrefs.getBoolean("preview", true)) rawBody else genericBody
+
+        val messageId = intent.getStringExtra("message_id")
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!conversationId.isNullOrBlank()) putExtra("conversation_id", conversationId)
+            if (!messageId.isNullOrBlank()) putExtra("message_id", messageId)
+        }
+
+        val notificationId = messageId?.hashCode()
+            ?: conversationId?.hashCode()
+            ?: System.currentTimeMillis().toInt()
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            .setVibrate(longArrayOf(0, 250, 150, 250))
+
+        runCatching {
+            Pushy.setNotificationChannel(builder, context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(notificationId, builder.build())
+        }.onFailure {
+            Log.e("Rozhinagram-Push", "Could not display incoming Pushy notification", it)
+        }
+    }
+}
