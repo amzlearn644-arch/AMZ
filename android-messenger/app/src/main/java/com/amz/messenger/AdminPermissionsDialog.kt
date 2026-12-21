@@ -26,6 +26,7 @@ fun AdminPermissionsDialog(
     var manageInvites by remember { mutableStateOf(member.adminPermissions["manage_invites"] == true) }
     var manageInfo by remember { mutableStateOf(member.adminPermissions["manage_info"] == true) }
     var manageMessages by remember { mutableStateOf(member.adminPermissions["manage_messages"] == true) }
+    var deleteConversation by remember { mutableStateOf(member.adminPermissions["delete_conversation"] == true) }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -37,6 +38,7 @@ fun AdminPermissionsDialog(
                 PermissionSwitch("ساخت لینک دعوت", manageInvites) { manageInvites = it }
                 PermissionSwitch("ویرایش اطلاعات و حالت آهسته", manageInfo) { manageInfo = it }
                 PermissionSwitch("مدیریت پیام‌ها", manageMessages) { manageMessages = it }
+                PermissionSwitch("حذف کامل گروه", deleteConversation) { deleteConversation = it }
             }
         },
         confirmButton = {
@@ -49,7 +51,8 @@ fun AdminPermissionsDialog(
                             "manage_topics" to manageTopics,
                             "manage_invites" to manageInvites,
                             "manage_info" to manageInfo,
-                            "manage_messages" to manageMessages
+                            "manage_messages" to manageMessages,
+                            "delete_conversation" to deleteConversation
                         ))
                     }.onSuccess { onSaved(); onDismiss(); onError("دسترسی‌های مدیر ذخیره شد.") }
                         .onFailure { onError(it.message ?: "ذخیره دسترسی‌ها ناموفق بود.") }
