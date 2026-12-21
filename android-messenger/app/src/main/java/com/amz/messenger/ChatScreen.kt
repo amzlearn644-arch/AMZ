@@ -218,7 +218,7 @@ fun MessengerChatScreen(
             }.onFailure {
                 onError(it.message ?: "ارسال فایل ناموفق بود.")
             }.onSuccess { sentMessage ->
-                val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(200)
                 messages = updatedMessages
                 autoScrollToLatest = true
                 AMZBackgroundScope.scope.launch {
@@ -751,7 +751,7 @@ fun MessengerChatScreen(
                                         messageFieldValue = TextFieldValue(text, selection = TextRange(text.length))
                                     }
                                     sent.onSuccess { sentMessage ->
-                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(200)
                                         messages = updatedMessages
                                         autoScrollToLatest = true
                                         AMZBackgroundScope.scope.launch {
@@ -785,7 +785,7 @@ fun MessengerChatScreen(
                                     }.onFailure {
                                         onError(it.message ?: "ارسال پیام صوتی ناموفق بود.")
                                     }.onSuccess { sentMessage ->
-                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(200)
                                         messages = updatedMessages
                                         autoScrollToLatest = true
                                         AMZBackgroundScope.scope.launch {
