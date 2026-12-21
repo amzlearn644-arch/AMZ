@@ -52,7 +52,8 @@ class ChatRepository(context: Context) {
         lastSeenVisibility: String,
         profilePhotoVisibility: String,
         typingVisibility: String,
-        readReceiptsEnabled: Boolean
+        readReceiptsEnabled: Boolean,
+        isSearchable: Boolean
     ) {
         require(lastSeenVisibility in setOf("everyone", "contacts", "nobody"))
         require(profilePhotoVisibility in setOf("everyone", "contacts", "nobody"))
@@ -62,6 +63,7 @@ class ChatRepository(context: Context) {
             set("profile_photo_visibility", profilePhotoVisibility)
             set("typing_visibility", typingVisibility)
             set("read_receipts_enabled", readReceiptsEnabled)
+            set("is_searchable", isSearchable)
         }) { filter { eq("id", userId) } }
     }
 
@@ -124,10 +126,10 @@ class ChatRepository(context: Context) {
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.isBlank()) return emptyList()
-        return db["profiles"].select {
-            filter { ilike("username", "%$clean%") }
-            limit(pageSize.coerceIn(1, 50).toLong())
-        }.decodeList()
+        return client.postgrest.rpc("search_profiles_normalized", buildJsonObject {
+            put("p_query", clean)
+            put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList()
     }
 
     suspend fun searchAllMessages(query: String, pageSize: Int = 50): List<ChatMessage> {

@@ -15,6 +15,7 @@ data class Profile(
     @SerialName("profile_photo_visibility") val profilePhotoVisibility: String = "everyone",
     @SerialName("typing_visibility") val typingVisibility: String = "contacts",
     @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true,
+    @SerialName("is_searchable") val isSearchable: Boolean = true,
     @SerialName("public_key") val publicKey: String? = null
 )
 
