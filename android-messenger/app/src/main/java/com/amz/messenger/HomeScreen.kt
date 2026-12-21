@@ -130,6 +130,10 @@ fun MessengerHome(
     fun reload() {
         scope.launch {
             loading = conversations.isEmpty()
+            if (!MessengerNetworkState.hasValidatedInternet(context)) {
+                loading = false
+                return@launch
+            }
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 MessageStatusStore.update(
