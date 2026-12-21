@@ -92,6 +92,7 @@ fun MessengerHome(
     var previewChannel by remember { mutableStateOf<Conversation?>(null) }
     var channelPreviewMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var channelPreviewLoading by remember { mutableStateOf(false) }
+    var joiningChannelId by remember { mutableStateOf<String?>(null) }
     var previewGroup by remember { mutableStateOf<Conversation?>(null) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -474,20 +475,31 @@ fun MessengerHome(
                         previewChannel = null
                     }) { Text("بازکردن کانال") }
                 } else {
-                    TextButton(onClick = {
-                        val target = channel
-                        scope.launch {
-                            runCatching { repository.joinPublicChannel(target.id, userId) }
-                                .onSuccess {
-                                    val refreshed = repository.getConversations(userId, includeArchived = true)
-                                    conversations = refreshed
-                                    selected = refreshed.firstOrNull { it.conversation.id == target.id }
-                                    if (selected == null) onError("عضویت انجام شد اما کانال در فهرست بارگذاری نشد.")
+                    TextButton(
+                        enabled = joiningChannelId != channel.id,
+                        onClick = {
+                            val target = channel
+                            joiningChannelId = target.id
+                            scope.launch {
+                                val joinResult = runCatching { repository.joinPublicChannel(target.id, userId) }
+                                if (joinResult.isSuccess) {
                                     previewChannel = null
+                                    val refreshResult = runCatching { repository.getConversations(userId, includeArchived = true) }
+                                    refreshResult.onSuccess { refreshed ->
+                                        conversations = refreshed
+                                        selected = refreshed.firstOrNull { it.conversation.id == target.id }
+                                        if (selected == null) onError("عضویت انجام شد؛ برای به‌روزرسانی فهرست دوباره تلاش کن.")
+                                    }.onFailure {
+                                        reload()
+                                        onError("عضویت انجام شد، اما تازه‌سازی فهرست موقتاً ناموفق بود.")
+                                    }
+                                } else {
+                                    onError(joinResult.exceptionOrNull()?.message ?: "پیوستن به کانال ناموفق بود.")
                                 }
-                                .onFailure { onError(it.message ?: "پیوستن به کانال ناموفق بود.") }
+                                joiningChannelId = null
+                            }
                         }
-                    }) { Text("عضویت در کانال") }
+                    ) { Text(if (joiningChannelId == channel.id) "در حال عضویت..." else "عضویت در کانال") }
                 }
             },
             dismissButton = { TextButton(onClick = { previewChannel = null }) { Text("بستن") } }
