@@ -155,6 +155,12 @@ class ChatRepository(context: Context) {
         }.decodeList()
     }
 
+    suspend fun getPublicChannelPreview(conversationId: String, pageSize: Int = 20): List<ChatMessage> =
+        client.postgrest.rpc("get_public_channel_preview", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_limit", pageSize.coerceIn(1, 30))
+        }).decodeList()
+
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
