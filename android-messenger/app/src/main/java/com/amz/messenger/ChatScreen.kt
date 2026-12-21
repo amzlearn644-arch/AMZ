@@ -839,6 +839,7 @@ fun MessengerChatScreen(
             while (isActive) {
                 delay(1_000)
                 val now = System.currentTimeMillis()
+                if (!MessengerNetworkState.hasValidatedInternet(context)) continue
                 if (!presenceSubscribed && now - lastTypingPoll >= 3_500) {
                     runCatching {
                         fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
