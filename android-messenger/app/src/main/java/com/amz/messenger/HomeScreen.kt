@@ -1,6 +1,9 @@
 package com.amz.messenger
 
 import android.content.Intent
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -40,6 +43,16 @@ private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("
 private val messengerAccent = Color(0xFF6ABBEF)
 private val messengerGreen = Color(0xFF4CAF83)
 
+
+private fun hasValidatedInternet(context: Context): Boolean {
+    val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return false
+    val network = connectivity.activeNetwork ?: return false
+    val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessengerHome(
@@ -57,6 +70,7 @@ fun MessengerHome(
     notificationMessageId: String? = null
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
@@ -76,22 +90,54 @@ fun MessengerHome(
 
     fun reload() {
         scope.launch {
-            loading = true
+            val cached = runCatching {
+                repository.getCachedConversations(userId, includeArchived = true)
+            }.getOrDefault(emptyList())
+            if (cached.isNotEmpty()) {
+                conversations = cached
+                selected = selected?.let { current ->
+                    cached.firstOrNull { it.conversation.id == current.conversation.id } ?: current
+                }
+                loading = false
+            } else {
+                loading = true
+            }
+
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 conversations = refreshed
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
-                stories = repository.getStoriesFeed(userId)
-            }.onFailure { onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.") }
+                // Warm a small offline window for the most recent chats without blocking the UI.
+                if (hasValidatedInternet(context)) {
+                    refreshed.take(5).forEach { recentChat ->
+                        AMZBackgroundScope.scope.launch {
+                            val cachedMessages = runCatching {
+                                repository.getCachedMessages(recentChat.conversation.id, userId)
+                            }.getOrDefault(emptyList())
+                            if (cachedMessages.isEmpty()) {
+                                runCatching {
+                                    repository.getMessages(recentChat.conversation.id, userId, pageSize = 30)
+                                }
+                            }
+                        }
+                    }
+                }
+            }.onFailure {
+                if (conversations.isEmpty()) onError(it.message ?: "بارگذاری گفتگوها ناموفق بود.")
+            }
+
+            // Stories are optional for offline startup and must not block the chat list.
+            runCatching { repository.getStoriesFeed(userId) }
+                .onSuccess { stories = it }
             loading = false
         }
     }
     LaunchedEffect(userId, folder) {
         reload()
         while (true) {
-            delay(12_000)
+            delay(30_000)
             if (selected == null) reload()
         }
     }

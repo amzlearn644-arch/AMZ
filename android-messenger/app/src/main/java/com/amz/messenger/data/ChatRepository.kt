@@ -2,6 +2,11 @@ package com.amz.messenger.data
 
 import android.content.Context
 import android.net.Uri
+import com.amz.messenger.BuildConfig
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
@@ -17,7 +22,8 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 
-class ChatRepository {
+class ChatRepository(context: Context) {
+    private val localCache = LocalChatCache(context.applicationContext)
     private val client = SupabaseProvider.client
     private val db get() = client.postgrest
 
@@ -116,6 +122,7 @@ class ChatRepository {
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
+        try {
         val memberships = db["conversation_members"].select {
             filter { eq("user_id", userId) }
         }.decodeList<MemberRow>()
@@ -175,21 +182,51 @@ class ChatRepository {
                 peerId = peer?.userId
             )
         }
-        return items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
+        val sorted = items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
+        localCache.saveConversations(userId, sorted)
+        return sorted
+        } catch (error: Exception) {
+            val cached = localCache.loadConversations(userId, includeArchived)
+            if (cached.isNotEmpty()) return cached
+            throw error
+        }
     }
 
+    suspend fun getCachedConversations(
+        userId: String,
+        includeArchived: Boolean = false
+    ): List<ConversationItem> = localCache.loadConversations(userId, includeArchived)
+
+    suspend fun getCachedMessages(
+        conversationId: String,
+        userId: String
+    ): List<ChatMessage> = localCache.loadMessages(userId, conversationId)
+
+    suspend fun saveCachedMessages(
+        userId: String,
+        conversationId: String,
+        messages: List<ChatMessage>
+    ) = localCache.saveMessages(userId, conversationId, messages, 100)
+
     suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
-        val deletedForMe = runCatching {
-            db["message_deletions"].select {
-                filter { eq("user_id", userId) }
-                limit(500)
-            }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
-        }.getOrDefault(emptySet())
-        return db["messages"].select {
-            filter { eq("conversation_id", conversationId) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(pageSize.coerceIn(1, 500).toLong())
-        }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+        return try {
+            val deletedForMe = runCatching {
+                db["message_deletions"].select {
+                    filter { eq("user_id", userId) }
+                    limit(500)
+                }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
+            }.getOrDefault(emptySet())
+            val latest = db["messages"].select {
+                filter { eq("conversation_id", conversationId) }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                limit(pageSize.coerceIn(1, 200).toLong())
+            }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
+            localCache.saveMessages(userId, conversationId, latest, 100)
+            latest
+        } catch (error: Exception) {
+            val cached = localCache.loadMessages(userId, conversationId)
+            if (cached.isNotEmpty()) cached else throw error
+        }
     }
 
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
@@ -288,13 +325,48 @@ class ChatRepository {
         replyTo: String? = null,
         forwardedFrom: String? = null,
         ttlSeconds: Long? = null
-    ) {
+    ): ChatMessage {
         require(body.trim().isNotEmpty()) { "متن پیام خالی است." }
         require(body.length <= 10000) { "حداکثر طول پیام ۱۰ هزار نویسه است." }
         val expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() }
-        db["messages"].insert(
+        return db["messages"].insert(
             NewMessage(conversationId, senderId, body.trim(), replyTo = replyTo, forwardedFrom = forwardedFrom, expiresAt = expiresAt)
-        )
+        ).decodeSingle()
+    }
+
+    /**
+     * Push delivery is requested immediately after the message is committed.
+     * The Edge Function authenticates the sender JWT and keeps Pushy credentials server-side.
+     */
+    suspend fun notifyMessage(messageId: String, accessToken: String?) = withContext(Dispatchers.IO) {
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: return@withContext
+        val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/notify-message")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 18_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            connection.outputStream.use {
+                it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                throw IOException("Notification request failed (HTTP $status): ${response.take(180)}")
+            }
+            val failedGroups = runCatching { JSONObject(response).optInt("failed_groups", 0) }.getOrDefault(0)
+            if (failedGroups > 0) {
+                throw IOException("Pushy could not deliver to $failedGroups device group(s) after server retry.")
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun createMessagePoll(
@@ -386,14 +458,14 @@ class ChatRepository {
         client.postgrest.rpc("delete_message_for_me", buildJsonObject { put("p_message_id", messageId) })
     }
 
-    suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
-        db["messages"].insert(NewMessage(
+    suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String): ChatMessage {
+        return db["messages"].insert(NewMessage(
             conversationId = targetConversationId, senderId = senderId,
             body = message.body, messageType = message.messageType,
             attachmentPath = message.attachmentPath, attachmentName = message.attachmentName,
             attachmentMime = message.attachmentMime, attachmentSize = message.attachmentSize,
             forwardedFrom = message.id
-        ))
+        )).decodeSingle()
     }
 
     suspend fun pinMessage(messageId: String, pinned: Boolean) {

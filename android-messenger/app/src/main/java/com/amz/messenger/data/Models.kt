@@ -47,6 +47,7 @@ data class Conversation(
     @SerialName("is_verified") val isVerified: Boolean = false
 )
 
+@Serializable
 data class ConversationItem(
     val conversation: Conversation,
     val title: String,
