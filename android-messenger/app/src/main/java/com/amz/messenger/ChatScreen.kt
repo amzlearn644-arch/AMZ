@@ -70,6 +70,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
 import java.time.LocalDate
@@ -107,6 +109,8 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
+    var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
+    var hasMoreOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var initialScrollCompleted by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
     var ttlMenuExpanded by remember { mutableStateOf(false) }
@@ -167,7 +171,9 @@ fun MessengerChatScreen(
         if (refreshedPolls != pollStates) pollStates = refreshedPolls
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
-        if (latest != messages) messages = latest
+        val mergedMessages = (messages + latest).distinctBy { it.id }.sortedBy { it.createdAt }.takeLast(500)
+        if (mergedMessages != messages) messages = mergedMessages
+        runCatching { repository.saveCachedMessages(userId, item.conversation.id, mergedMessages) }
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
             runCatching { repository.markRead(item.conversation.id, userId) }
@@ -197,6 +203,33 @@ fun MessengerChatScreen(
             }
             autoScrollToLatest = false
         }
+    }
+
+    LaunchedEffect(item.conversation.id) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collectLatest { firstVisible ->
+                if (firstVisible <= 2 && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
+                    val oldest = messages.firstOrNull()?.createdAt ?: return@collectLatest
+                    loadingOlderMessages = true
+                    val oldFirstVisible = listState.firstVisibleItemIndex
+                    val older = runCatching {
+                        repository.getOlderMessages(item.conversation.id, userId, oldest, 40)
+                    }.getOrDefault(emptyList())
+                    if (older.isEmpty()) {
+                        hasMoreOlderMessages = false
+                    } else {
+                        val combined = (older + messages).distinctBy { it.id }.sortedBy { it.createdAt }
+                        messages = combined
+                        runCatching { repository.saveCachedMessages(userId, item.conversation.id, combined) }
+                        val separatorCount = (0 until oldFirstVisible.coerceAtMost(messages.size)).count { index ->
+                            index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+                        }
+                        listState.scrollToItem((oldFirstVisible + older.size + separatorCount).coerceAtMost(listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                    }
+                    loadingOlderMessages = false
+                }
+            }
     }
 
     var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
@@ -275,7 +308,8 @@ fun MessengerChatScreen(
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
             updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(5_000); refresh() }
+            // Realtime events drive normal updates; a slower fallback refresh handles missed events.
+            while (isActive) { delay(30_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
