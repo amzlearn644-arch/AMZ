@@ -18,6 +18,19 @@ class PushReceiver : BroadcastReceiver() {
         if (!pushState.getBoolean(PushRegistration.ACCOUNT_SIGNED_IN_KEY, false)) return
         val prefs = context.getSharedPreferences("amz_notification_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", true)) return
+
+        val runtimePrefs = context.getSharedPreferences(
+            "rozhinagram_notification_runtime",
+            Context.MODE_PRIVATE
+        )
+        val conversationId = intent.getStringExtra("conversation_id")
+        if (NotificationVisibilityPolicy.shouldSuppressIncomingNotification(
+                appIsForeground = runtimePrefs.getBoolean("app_in_foreground", false),
+                activeConversationId = runtimePrefs.getString("active_conversation_id", null),
+                incomingConversationId = conversationId
+            )
+        ) return
+
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
             .getString("app_language", "fa") == "en"
         // The notification title is the person who sent the message, never the app name.
@@ -29,7 +42,6 @@ class PushReceiver : BroadcastReceiver() {
             else if (isEnglish) "New message" else "پیام جدید"
         val channelId = if (isEnglish) "rozhinagram_messages_en" else "rozhinagram_messages_fa"
         val channelName = if (isEnglish) "Messages" else "پیام‌ها"
-        val conversationId = intent.getStringExtra("conversation_id")
         val notificationId = conversationId?.hashCode() ?: System.currentTimeMillis().toInt()
 
         val openChat = Intent(context, MainActivity::class.java).apply {
