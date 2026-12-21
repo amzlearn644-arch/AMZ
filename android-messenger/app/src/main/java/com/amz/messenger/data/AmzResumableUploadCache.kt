@@ -43,7 +43,7 @@ class AmzResumableUploadCache(context: Context) : ResumableCache {
     }
 
     override suspend fun clear() {
-        preferences.edit().clear().apply()
+        preferences.edit().clear().commit()
     }
 
     override suspend fun entries(): List<CachePair> =
