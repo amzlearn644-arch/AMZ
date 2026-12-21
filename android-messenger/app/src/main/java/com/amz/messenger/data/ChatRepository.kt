@@ -97,7 +97,7 @@ class ChatRepository(context: Context) {
         val publicUrl = "${com.amz.messenger.BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/$path"
         db["profiles"].update({ set("avatar_url", publicUrl) }) { filter { eq("id", userId) } }
         db["profile_photos"].insert(buildJsonObject {
-            put("user_id", userId); put("storage_path", path); put("position", currentCount)
+            put("user_id", userId); put("storage_path", path); put("position", existingPhotos.size)
         })
         return publicUrl
     }
