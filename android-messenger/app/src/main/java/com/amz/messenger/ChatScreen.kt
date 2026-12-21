@@ -72,7 +72,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -158,7 +157,9 @@ fun MessengerChatScreen(
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
-    suspend fun refresh() = refreshMutex.withLock {
+    suspend fun refresh() {
+        refreshMutex.lock()
+        try {
         val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
         val refreshedPolls = mutableMapOf<String, PollUiState>()
         latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
@@ -178,6 +179,9 @@ fun MessengerChatScreen(
         }.getOrDefault(emptySet())
         if (refreshedReadIds != readIds) readIds = refreshedReadIds
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
+        } finally {
+            refreshMutex.unlock()
+        }
     }
 
     LaunchedEffect(messages.size, autoScrollToLatest) {
