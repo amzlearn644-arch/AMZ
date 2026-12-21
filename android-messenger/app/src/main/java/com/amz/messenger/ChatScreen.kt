@@ -137,6 +137,7 @@ fun MessengerChatScreen(
     var showMembers by remember { mutableStateOf(false) }
     var showConversationSettings by remember(item.conversation.id) { mutableStateOf(false) }
     var confirmDeleteDirectChat by remember(item.conversation.id) { mutableStateOf(false) }
+    var confirmBulkDeleteForEveryone by remember(item.conversation.id) { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -480,6 +481,31 @@ fun MessengerChatScreen(
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
 
+    if (confirmBulkDeleteForEveryone) {
+        AlertDialog(
+            onDismissRequest = { confirmBulkDeleteForEveryone = false },
+            title = { Text("حذف انتخاب‌شده‌ها برای همه؟") },
+            text = { Text("پیام‌های انتخاب‌شده از گفتگوی همه اعضا حذف می‌شوند. سرور فقط پیام‌هایی را حذف می‌کند که مجوز حذف آن‌ها را داری.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBulkDeleteForEveryone = false
+                    val ids = selectedMessageIds.toList()
+                    scope.launch {
+                        var failures = 0
+                        ids.forEach { id ->
+                            runCatching { repository.deleteMessageForEveryone(id) }.onFailure { failures++ }
+                        }
+                        selectedMessageIds = emptySet()
+                        refresh()
+                        if (failures == 0) onError("پیام‌های انتخاب‌شده برای همه حذف شدند.")
+                        else onError("برخی پیام‌ها به‌دلیل نداشتن مجوز حذف نشدند.")
+                    }
+                }) { Text("حذف برای همه", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDeleteForEveryone = false }) { Text("انصراف") } }
+        )
+    }
+
     if (confirmDeleteDirectChat) {
         AlertDialog(
             onDismissRequest = { confirmDeleteDirectChat = false },
@@ -623,6 +649,9 @@ fun MessengerChatScreen(
                                 else onError("حذف بعضی پیام‌ها ناموفق بود.")
                             }
                         }) { Icon(Icons.Filled.DeleteOutline, "حذف برای من", tint = MaterialTheme.colorScheme.error) }
+                        IconButton(onClick = { confirmBulkDeleteForEveryone = true }) {
+                            Icon(Icons.Filled.DeleteForever, "حذف دوطرفه", tint = MaterialTheme.colorScheme.error)
+                        }
                         IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
                     } else {
                     IconButton(onClick = { showPinned = true }) { Icon(Icons.Filled.PushPin, "پیام‌های سنجاق‌شده") }
