@@ -14,6 +14,8 @@ import java.io.File
 class AMZApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        runCatching { me.pushy.sdk.Pushy.toggleForegroundService(true, this) }
+            .onFailure { android.util.Log.e("Rozhinagram-Push", "Could not enable Pushy foreground service", it) }
         SupabaseProvider.initialize(this)
     }
 
