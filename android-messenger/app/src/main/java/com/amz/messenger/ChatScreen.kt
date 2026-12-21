@@ -528,7 +528,7 @@ fun MessengerChatScreen(
     if (showConversationSettings) {
         ConversationSettingsDialog(
             item = item,
-            canEdit = if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId else item.myRole == "owner" || item.myRole == "admin",
+            canEdit = if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId && item.myRole == "owner" else item.myRole == "owner" || (item.myRole == "admin" && item.adminPermissions["manage_info"]?.toString() == "true"),
             onDismiss = { showConversationSettings = false },
             onSave = { title, description, slowMode, isPublic ->
                 scope.launch {
