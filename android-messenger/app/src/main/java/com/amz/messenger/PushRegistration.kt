@@ -35,12 +35,12 @@ object PushRegistration {
 
     fun markSignedIn(context: Context) {
         context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
-            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, true).apply()
+            .edit().putBoolean(ACCOUNT_SIGNED_OUT_KEY, false).apply()
     }
 
     fun markSignedOut(context: Context) {
         context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
-            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, false).apply()
+            .edit().putBoolean(ACCOUNT_SIGNED_OUT_KEY, true).apply()
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
             ?.cancelAll()
     }
@@ -53,5 +53,5 @@ object PushRegistration {
     }
 
     private const val PUSH_PREFERENCES = "amz_push_preferences"
-    const val ACCOUNT_SIGNED_IN_KEY = "account_signed_in"
+    const val ACCOUNT_SIGNED_OUT_KEY = "account_signed_out"
 }
