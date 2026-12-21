@@ -119,9 +119,16 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Color(0xFF5D6A75),
         outline = Color(0xFFD4DDE5)
     )
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val language = configuration.locales.get(0)?.language.orEmpty().lowercase()
+    val layoutDirection = if (language in setOf("fa", "ar", "ur", "he")) {
+        androidx.compose.ui.unit.LayoutDirection.Rtl
+    } else {
+        androidx.compose.ui.unit.LayoutDirection.Ltr
+    }
     MaterialTheme(colorScheme = colors) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            androidx.compose.ui.platform.LocalLayoutDirection provides layoutDirection
         ) { content() }
     }
 }
