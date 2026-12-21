@@ -72,10 +72,15 @@ class ChatRepository(context: Context) {
         require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
             "فرمت تصویر پروفایل پشتیبانی نمی‌شود."
         }
-        val currentCount = db["profile_photos"].select {
+        val existingPhotos = db["profile_photos"].select {
             filter { eq("user_id", userId) }
-        }.decodeList<ProfilePhotoRow>().size
-        require(currentCount < 6) { "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی؛ ابتدا یکی را حذف کن." }
+        }.decodeList<ProfilePhotoRow>()
+        val currentAvatar = getProfile(userId).avatarUrl
+        val avatarAlreadyListed = existingPhotos.any {
+            "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/${it.storagePath}" == currentAvatar
+        }
+        val visiblePhotoCount = existingPhotos.size + if (currentAvatar != null && !avatarAlreadyListed) 1 else 0
+        require(visiblePhotoCount < 6) { "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی؛ ابتدا یکی را حذف کن." }
         val bytes = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("تصویر قابل خواندن نیست.")
@@ -118,9 +123,16 @@ class ChatRepository(context: Context) {
         val path = photoUrl.substringAfter("/amz-avatars/", "")
         require(path.startsWith("$userId/")) { "تصویر پروفایل معتبر نیست." }
         db["profile_photos"].delete { filter { eq("user_id", userId); eq("storage_path", path) } }
-        val remaining = getProfilePhotos(userId)
         if (photoUrl == getProfile(userId).avatarUrl) {
-            db["profiles"].update({ set("avatar_url", remaining.firstOrNull()) }) { filter { eq("id", userId) } }
+            val remainingRows = db["profile_photos"].select {
+                filter { eq("user_id", userId) }
+                order("position", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                limit(6)
+            }.decodeList<ProfilePhotoRow>()
+            val nextAvatar = remainingRows.firstOrNull()?.storagePath?.let {
+                "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/$it"
+            }
+            db["profiles"].update({ set("avatar_url", nextAvatar) }) { filter { eq("id", userId) } }
         }
     }
 
