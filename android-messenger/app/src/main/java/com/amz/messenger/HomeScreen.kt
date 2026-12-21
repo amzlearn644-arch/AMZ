@@ -402,7 +402,7 @@ fun MessengerHome(
                             items(channelPreviewMessages, key = { it.id }) { post ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                                     Text(post.body, fontSize = 13.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                                    Text(messengerLastSeen(post.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(post.createdAt.replace('T', ' ').take(16), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 HorizontalDivider()
                             }
