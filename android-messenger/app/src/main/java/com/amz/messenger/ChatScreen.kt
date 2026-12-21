@@ -542,12 +542,11 @@ fun MessengerChatScreen(
 
     LaunchedEffect(imeBottom, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
-            // Wait for the IME resize and LazyColumn's new layout before scrolling.
-            kotlinx.coroutines.delay(140)
-            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (listState.layoutInfo.totalItemsCount > 0) {
-                listState.animateScrollToItem(lastItem)
-            }
+            // Wait one layout frame for IME insets, then jump without a second
+            // scroll animation competing with the keyboard's own animation.
+            withFrameNanos { }
+            val totalItems = listState.layoutInfo.totalItemsCount
+            if (totalItems > 0) listState.scrollToItem(totalItems - 1)
         }
     }
 
