@@ -41,10 +41,8 @@ object PushyDeviceRegistration {
 
         var lastError: Exception? = null
         repeat(3) { attempt ->
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/register-device")
-                    .openConnection() as HttpURLConnection).apply {
+            val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/register-device")
+                .openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 12_000
                     readTimeout = 15_000
@@ -72,7 +70,7 @@ object PushyDeviceRegistration {
             } catch (error: Exception) {
                 lastError = error
             } finally {
-                connection?.disconnect()
+                connection.disconnect()
             }
 
             if (attempt < 2) Thread.sleep(400L * (attempt + 1))
