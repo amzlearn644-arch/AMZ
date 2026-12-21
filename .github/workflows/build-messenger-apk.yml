@@ -34,20 +34,22 @@ jobs:
       - name: Build debug APK
         working-directory: android-messenger
         run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Rename APK for release
+        run: cp android-messenger/app/build/outputs/apk/debug/app-debug.apk android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AMZ-Messenger-debug
-          path: android-messenger/app/build/outputs/apk/debug/app-debug.apk
+          name: Rozhinagram-997
+          path: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish APK release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: amz-messenger-build-${{ github.run_number }}
-          name: AMZ Messenger build ${{ github.run_number }}
+          tag_name: rozhinagram-build-997
+          name: Rozhinagram Build 997
           generate_release_notes: true
-          files: android-messenger/app/build/outputs/apk/debug/app-debug.apk
+          files: android-messenger/app/build/outputs/apk/debug/Rozhinagram.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
