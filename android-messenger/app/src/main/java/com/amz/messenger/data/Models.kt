@@ -19,6 +19,15 @@ data class Profile(
 )
 
 @Serializable
+data class ProfilePhotoRow(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("storage_path") val storagePath: String,
+    val position: Int = 0,
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+@Serializable
 data class MemberRow(
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("user_id") val userId: String,
