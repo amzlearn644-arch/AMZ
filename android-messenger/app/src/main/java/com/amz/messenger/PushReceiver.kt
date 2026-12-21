@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import me.pushy.sdk.Pushy
 
 /**
@@ -61,6 +62,49 @@ class PushReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             .setVibrate(longArrayOf(0, 250, 150, 250))
+
+        if (!conversationId.isNullOrBlank()) {
+            val replyIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_REPLY
+                putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val replyPendingIntent = PendingIntent.getBroadcast(
+                context,
+                notificationId xor 0x51A7,
+                replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_TEXT_REPLY)
+                .setLabel("پاسخ…")
+                .build()
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    android.R.drawable.ic_menu_send,
+                    "پاسخ",
+                    replyPendingIntent
+                ).addRemoteInput(remoteInput).setAllowGeneratedReplies(true).build()
+            )
+
+            val readIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_READ
+                putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val readPendingIntent = PendingIntent.getBroadcast(
+                context,
+                notificationId xor 0x2B19,
+                readIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    android.R.drawable.ic_menu_view,
+                    "خوانده شد",
+                    readPendingIntent
+                ).build()
+            )
+        }
 
         runCatching {
             Pushy.setNotificationChannel(builder, context)

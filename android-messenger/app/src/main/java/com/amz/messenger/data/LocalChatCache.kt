@@ -162,4 +162,14 @@ class LocalChatCache(context: Context) : SQLiteOpenHelper(
             }
             result
         }
+    suspend fun clearMessages(userId: String) = withContext(Dispatchers.IO) {
+        writableDatabase.delete("cached_messages", "user_id = ?", arrayOf(userId))
+    }
+
+    suspend fun messageCacheSize(userId: String): Long = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM cached_messages WHERE user_id = ?",
+            arrayOf(userId)
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+    }
 }

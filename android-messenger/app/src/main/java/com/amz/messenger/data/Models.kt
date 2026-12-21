@@ -15,7 +15,17 @@ data class Profile(
     @SerialName("profile_photo_visibility") val profilePhotoVisibility: String = "everyone",
     @SerialName("typing_visibility") val typingVisibility: String = "contacts",
     @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true,
+    @SerialName("is_searchable") val isSearchable: Boolean = true,
     @SerialName("public_key") val publicKey: String? = null
+)
+
+@Serializable
+data class ProfilePhotoRow(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("storage_path") val storagePath: String,
+    val position: Int = 0,
+    @SerialName("created_at") val createdAt: String = ""
 )
 
 @Serializable
@@ -27,7 +37,8 @@ data class MemberRow(
     @SerialName("last_read_at") val lastReadAt: String? = null,
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("is_muted") val isMuted: Boolean = false,
-    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false
+    @SerialName("joined_via_invite") val joinedViaInvite: Boolean = false,
+    @SerialName("admin_permissions") val adminPermissions: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())
 )
 
 @Serializable
@@ -58,7 +69,8 @@ data class ConversationItem(
     val archived: Boolean = false,
     val muted: Boolean = false,
     val myRole: String = "member",
-    val peerId: String? = null
+    val peerId: String? = null,
+    val adminPermissions: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())
 )
 
 @Serializable

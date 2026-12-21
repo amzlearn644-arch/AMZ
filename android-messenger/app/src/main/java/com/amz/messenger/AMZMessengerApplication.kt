@@ -8,8 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * Starts Pushy's persistent remote-messaging service before the activity lifecycle.
- * This keeps the notification connection alive when Android removes the app task.
+ * Configures Pushy before MainActivity calls Pushy.listen().
+ * Its normal background/job delivery remains enabled without a permanent foreground notice.
  */
 /**
  * App-lifetime scope for cache writes and push requests. Chat screen disposal must
@@ -22,8 +22,10 @@ object AMZBackgroundScope {
 class AMZMessengerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Keep Pushy's background/job delivery, but do not expose its permanent
+        // "Connecting to notification service" foreground notification.
         runCatching {
-            Pushy.toggleForegroundService(true, this)
+            Pushy.toggleForegroundService(false, this)
         }.onFailure {
             Log.e("Pushy", "Could not enable persistent notification service", it)
         }
