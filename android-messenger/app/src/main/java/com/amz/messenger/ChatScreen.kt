@@ -208,23 +208,24 @@ fun MessengerChatScreen(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { firstVisible ->
-                if (firstVisible <= 2 && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
+                if (initialScrollCompleted && firstVisible <= 2 && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
                     val oldest = messages.firstOrNull()?.createdAt ?: return@collectLatest
                     loadingOlderMessages = true
                     val oldFirstVisible = listState.firstVisibleItemIndex
-                    val older = runCatching {
+                    val olderResult = runCatching {
                         repository.getOlderMessages(item.conversation.id, userId, oldest, 40)
-                    }.getOrDefault(emptyList())
-                    if (older.isEmpty()) {
+                    }
+                    val older = olderResult.getOrDefault(emptyList())
+                    if (olderResult.isSuccess && older.isEmpty()) {
                         hasMoreOlderMessages = false
-                    } else {
+                    } else if (older.isNotEmpty()) {
                         val combined = (older + messages).distinctBy { it.id }.sortedBy { it.createdAt }
                         messages = combined
                         runCatching { repository.saveCachedMessages(userId, item.conversation.id, combined) }
-                        val separatorCount = (0 until oldFirstVisible.coerceAtMost(messages.size)).count { index ->
-                            index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
+                        val insertedSeparators = older.indices.count { index ->
+                            index == 0 || messengerDateKey(older[index - 1].createdAt) != messengerDateKey(older[index].createdAt)
                         }
-                        listState.scrollToItem((oldFirstVisible + older.size + separatorCount).coerceAtMost(listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                        listState.scrollToItem((oldFirstVisible + older.size + insertedSeparators).coerceAtMost(listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                     }
                     loadingOlderMessages = false
                 }
@@ -681,7 +682,7 @@ fun MessengerChatScreen(
             )
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 7.dp, vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).imePadding().padding(horizontal = 7.dp, vertical = 6.dp)) {
                 if (item.conversation.conversationType == "channel" && item.conversation.createdBy != userId) {
                     Text(
                         "فقط سازندهٔ کانال می‌تواند پیام منتشر کند.",
