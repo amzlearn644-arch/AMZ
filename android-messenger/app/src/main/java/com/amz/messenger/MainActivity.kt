@@ -1,10 +1,15 @@
 package com.amz.messenger
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +28,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.amz.messenger.data.AuthRepository
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
@@ -123,7 +129,8 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
 @Composable
 private fun MessengerRoot(notificationConversationId: String? = null, notificationMessageId: String? = null) {
     val auth = remember { AuthRepository() }
-    val repository = remember { ChatRepository() }
+    val appContext = LocalContext.current.applicationContext
+    val repository = remember(appContext) { ChatRepository(appContext) }
     val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf(auth.currentUserId()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
@@ -133,14 +140,42 @@ private fun MessengerRoot(notificationConversationId: String? = null, notificati
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current as? Activity
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val currentActivity = activity
+            val accessToken = auth.accessToken()
+            if (currentActivity != null && accessToken != null) {
+                scope.launch {
+                    runCatching {
+                        PushyDeviceRegistration.register(currentActivity, accessToken)
+                    }.onFailure {
+                        Log.e("Pushy", "Device registration failed", it)
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(userId) {
         if (userId != null) {
             val currentActivity = activity ?: return@LaunchedEffect
-            val accessToken = auth.accessToken() ?: return@LaunchedEffect
-            runCatching {
-                PushyDeviceRegistration.register(currentActivity, accessToken)
-            }.onFailure {
-                Log.e("Pushy", "Device registration failed", it)
+            if (
+                Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(
+                    currentActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                val accessToken = auth.accessToken() ?: return@LaunchedEffect
+                runCatching {
+                    PushyDeviceRegistration.register(currentActivity, accessToken)
+                }.onFailure {
+                    Log.e("Pushy", "Device registration failed", it)
+                }
             }
         }
     }
