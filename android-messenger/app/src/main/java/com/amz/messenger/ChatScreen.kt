@@ -412,13 +412,15 @@ fun MessengerChatScreen(
             // had successfully removed them.
             val latestIds = latest.map { it.id }.toSet()
             val missingFromLatest = messages.filterNot { it.id in latestIds }.map { it.id }
-            val confirmedOlder = if (missingFromLatest.isEmpty()) emptyMap() else {
-                runCatching { repository.getMessagesByIds(missingFromLatest, userId) }.getOrNull()
+            // Reconcile cached older rows with ID-only metadata. Do not fetch
+            // message bodies for history pages until the user actually scrolls up.
+            val existingOlderIds = if (missingFromLatest.isEmpty()) emptySet() else {
+                runCatching { repository.getExistingMessageIds(missingFromLatest, userId) }.getOrNull()
             }
-            val retainedOlder = if (confirmedOlder == null) {
+            val retainedOlder = if (existingOlderIds == null) {
                 messages.filterNot { it.id in latestIds }
             } else {
-                messages.filter { it.id in confirmedOlder }
+                messages.filter { it.id in existingOlderIds }
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
