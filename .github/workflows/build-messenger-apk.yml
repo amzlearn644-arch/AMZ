@@ -7,6 +7,7 @@ on:
       - rozhinagram-fixes-2026-12
       - fix/rozhinagram-pushy-notifications-0.6.6
       - fix/rozhinagram-0.6.4-notifications-performance
+      - integration/rozhinagram-complete-fixes-0.6.9
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
