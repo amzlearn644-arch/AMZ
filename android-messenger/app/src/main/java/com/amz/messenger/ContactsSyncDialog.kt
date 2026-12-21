@@ -4,10 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +22,7 @@ import com.amz.messenger.data.Profile
 import kotlinx.coroutines.launch
 
 @Composable
-fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onError: (String) -> Unit) {
+fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onError: (String) -> Unit, onOpenChat: (Profile) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var matches by remember { mutableStateOf<List<Profile>>(emptyList()) }
@@ -44,13 +47,14 @@ fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onErro
         else if (hasSynced && matches.isEmpty()) Text("هیچ مخاطب دارای شمارهٔ تأییدشده‌ای پیدا نشد.")
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
             items(matches, key = { it.id }) { person ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { onOpenChat(person) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MessengerAvatar(person.avatarUrl, person.displayName, 42)
                     Spacer(Modifier.width(10.dp))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(person.displayName)
                         Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
                     }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "بازکردن گفتگو", tint = MaterialTheme.colorScheme.primary)
                 }
                 HorizontalDivider()
             }

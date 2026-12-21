@@ -8,6 +8,7 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import me.pushy.sdk.Pushy
 
 /**
@@ -16,6 +17,8 @@ import me.pushy.sdk.Pushy
  */
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val pushState = context.getSharedPreferences("amz_push_preferences", Context.MODE_PRIVATE)
+        if (pushState.getBoolean(PushRegistration.ACCOUNT_SIGNED_OUT_KEY, false)) return
         val notificationPrefs = context.getSharedPreferences(
             "amz_notification_preferences",
             Context.MODE_PRIVATE
@@ -66,6 +69,30 @@ class PushReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val replyIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_REPLY
+            putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+            putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, messageId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val replyPendingIntent = PendingIntent.getBroadcast(
+            context, notificationId xor 0x5245504C, replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        val replyInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY)
+            .setLabel(if (isEnglish) "Reply…" else "پاسخ…")
+            .build()
+
+        val readIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_MARK_READ
+            putExtra(NotificationActionReceiver.EXTRA_CONVERSATION_ID, conversationId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val readPendingIntent = PendingIntent.getBroadcast(
+            context, notificationId xor 0x52454144, readIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(context)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
@@ -77,11 +104,23 @@ class PushReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             .setVibrate(longArrayOf(0, 250, 150, 250))
+            .addAction(
+                NotificationCompat.Action.Builder(
+                    R.drawable.ic_launcher_foreground,
+                    if (isEnglish) "Reply" else "پاسخ",
+                    replyPendingIntent
+                ).addRemoteInput(replyInput).setAllowGeneratedReplies(true).build()
+            )
+            .addAction(
+                R.drawable.ic_launcher_foreground,
+                if (isEnglish) "Mark as read" else "خوانده شد",
+                readPendingIntent
+            )
 
         runCatching {
             Pushy.setNotificationChannel(builder, context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(notificationId, builder.build())
+            manager.notify(conversationId, notificationId, builder.build())
         }.onFailure {
             Log.e("Rozhinagram-Push", "Could not display incoming Pushy notification", it)
         }
