@@ -250,7 +250,7 @@ fun MessengerHome(
                     selected = false, tint = MaterialTheme.colorScheme.error,
                     onClick = onSignOut
                 )
-                Text("AMZ Messenger • 0.4.2", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("Rozhinagram", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     ) {
@@ -267,7 +267,7 @@ fun MessengerHome(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 when (tab) {
-                                    MessengerTab.CHATS -> "AMZ Messenger"
+                                    MessengerTab.CHATS -> "Rozhinagram"
                                     MessengerTab.CONTACTS -> "مخاطبین"
                                     MessengerTab.SAVED -> "پیام‌های ذخیره‌شده"
                                     MessengerTab.SETTINGS -> "تنظیمات"
@@ -901,7 +901,7 @@ private fun MessengerSettings(userId: String, profile: Profile?, repository: Cha
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy)
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
         MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت کش پیام‌ها و فضای ذخیره‌شده") { showCacheManagement = true }
-        MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۴٫۲")
+        MessengerSettingRow(Icons.Filled.Info, "درباره روژیناگرام", "نسخهٔ ۰٫۴٫۲")
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
     }
