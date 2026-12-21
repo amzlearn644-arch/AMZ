@@ -73,6 +73,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -402,7 +405,7 @@ fun MessengerChatScreen(
         // Cache I/O is best-effort and must not cancel the chat refresh.
         runCatching {
             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                encryptedMessageCache.write(item.conversation.id, latest)
+                encryptedMessageCache.write(item.conversation.id, messages)
             }
         }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
 
@@ -674,6 +677,16 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(item.conversation.id) {
+        // Paint the last encrypted local window immediately; the network refresh
+        // reconciles it in the background without making offline launch wait.
+        val cachedMessages = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            encryptedMessageCache.read(item.conversation.id)
+        }
+        if (cachedMessages.isNotEmpty() && messages.isEmpty()) {
+            messages = cachedMessages
+            hasOlderMessages = cachedMessages.size >= 250
+            autoScrollToLatest = true
+        }
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -1645,6 +1658,10 @@ fun MessengerChatScreen(
                                 }
                             },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            textAlign = TextAlign.Start,
+                            textDirection = if (AMZLanguageState.isEnglish) TextDirection.Ltr else TextDirection.Rtl
+                        ),
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1897,38 +1914,15 @@ fun MessengerChatScreen(
                 }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ emoji ->
-                        val current = TextFieldValue(text = messageText, selection = messageSelection)
-                        val start = current.selection.min.coerceIn(0, current.text.length)
-                        val end = current.selection.max.coerceIn(start, current.text.length)
-                        val updated = current.text.replaceRange(start, end, emoji)
-                        val cursor = start + emoji.length
+                        // Append to the logical end of the RTL string. Compose's
+                        // visual caret index can otherwise map to offset zero in RTL.
+                        val updated = messageText + emoji
                         messageText = updated
-                        messageSelection = TextRange(cursor)
+                        messageSelection = TextRange(updated.length)
                         draftPreferences.edit().putString(draftKey, updated).apply()
                     }, {
                         emojiVisible = false
                     })
-                }
-                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
-                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        LinearProgressIndicator(
-                            progress = { transfer.progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(3.dp)
-                        )
-                        if (transfer.totalBytes > 0L) {
-                            Text(
-                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
                 if (recording) {
                     Text(
@@ -1936,13 +1930,6 @@ fun MessengerChatScreen(
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
-                }
-                voiceUploadProgress?.let { (sent, total) ->
-                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
-                    }
                 }
                 }
             }
@@ -1970,7 +1957,7 @@ fun MessengerChatScreen(
                         }
                     }
                 }
-                Box(Modifier.animateItem()) {
+                Box {
                     MessengerMessageBubble(
                     message = message,
                     replyPreview = message.replyTo?.let { replyPreviews[it] },
