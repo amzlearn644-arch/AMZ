@@ -87,6 +87,8 @@ fun MessengerHome(
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var previewChannel by remember { mutableStateOf<Conversation?>(null) }
+    var channelPreviewMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var channelPreviewLoading by remember { mutableStateOf(false) }
     var previewGroup by remember { mutableStateOf<Conversation?>(null) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -370,16 +372,42 @@ fun MessengerHome(
         onSaved = { onProfileChanged(it); showPrivacySettings = false },
         onError = onError
     )
+    LaunchedEffect(previewChannel?.id) {
+        val channelId = previewChannel?.id
+        if (channelId == null) {
+            channelPreviewMessages = emptyList()
+            channelPreviewLoading = false
+        } else {
+            channelPreviewLoading = true
+            channelPreviewMessages = runCatching { repository.getPublicChannelPreview(channelId, 20) }.getOrDefault(emptyList())
+            channelPreviewLoading = false
+        }
+    }
+
     if (previewChannel != null) {
         val channel = previewChannel!!
         AlertDialog(
             onDismissRequest = { previewChannel = null },
             title = { Text(channel.title ?: "کانال") },
             text = {
-                Column {
+                Column(Modifier.fillMaxWidth()) {
                     Text(channel.description.orEmpty().ifBlank { "توضیحی برای این کانال ثبت نشده است." })
                     Spacer(Modifier.height(8.dp))
-                    Text(if (conversations.any { it.conversation.id == channel.id }) "عضو این کانال هستی." else "برای دیدن پیام‌ها ابتدا عضو کانال شو.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (conversations.any { it.conversation.id == channel.id }) "عضو این کانال هستی." else "پیش‌نمایش پیام‌های عمومی کانال", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    when {
+                        channelPreviewLoading -> Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                        channelPreviewMessages.isEmpty() -> Text("هنوز پستی برای نمایش وجود ندارد.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                            items(channelPreviewMessages, key = { it.id }) { post ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                    Text(post.body, fontSize = 13.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                                    Text(messengerLastSeen(post.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
