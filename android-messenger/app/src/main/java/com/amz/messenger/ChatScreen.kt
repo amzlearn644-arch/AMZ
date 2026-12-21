@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -723,7 +722,7 @@ fun MessengerChatScreen(
                         placeholder = { Text("پیام...", fontSize = 14.sp) },
                         maxLines = 4,
                         shape = RoundedCornerShape(24.dp),
-                        textStyle = TextStyle(
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
                             textAlign = TextAlign.Start,
                             textDirection = TextDirection.ContentOrRtl
                         ),
