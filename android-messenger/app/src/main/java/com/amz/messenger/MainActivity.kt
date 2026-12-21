@@ -264,7 +264,7 @@ private fun MessengerRoot() {
         if (currentUserId != null) {
             val allowed = PushRegistration.registerCurrentDevice(appContext)
             if (!allowed) {
-                auth.signOut()
+                auth.signOut(appContext)
                 userId = null
                 error = "دسترسی این دستگاه توسط حساب لغو شده است."
             } else {
@@ -348,7 +348,7 @@ private fun MessengerRoot() {
                         repository.isCurrentDeviceAllowed(PushRegistration.currentDeviceId(appContext))
                     }.getOrDefault(true)
                     if (!deviceAllowed) {
-                        runCatching { auth.signOut() }
+                        runCatching { auth.signOut(appContext) }
                         userId = null
                         break
                     }
@@ -426,7 +426,7 @@ private fun MessengerRoot() {
             },
             onSignOut = {
                 scope.launch {
-                    runCatching { auth.signOut() }
+                    runCatching { auth.signOut(appContext) }
                     userId = null
                 }
             }
@@ -451,7 +451,7 @@ private fun MessengerRoot() {
             onProfileChanged = { profile = it },
             onSignOut = {
                 scope.launch {
-                    runCatching { auth.signOut() }
+                    runCatching { auth.signOut(appContext) }
                     userId = null
                 }
             },
