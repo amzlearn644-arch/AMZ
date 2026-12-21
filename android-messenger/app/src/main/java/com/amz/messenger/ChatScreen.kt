@@ -207,9 +207,11 @@ fun MessengerChatScreen(
             }.onFailure {
                 onError(it.message ?: "ارسال فایل ناموفق بود.")
             }.onSuccess { sentMessage ->
-                messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                messages = updatedMessages
                 autoScrollToLatest = true
                 scope.launch {
+                    runCatching { repository.saveCachedMessages(userId, item.conversation.id, updatedMessages) }
                     runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
                 }
             }
@@ -738,9 +740,11 @@ fun MessengerChatScreen(
                                         messageFieldValue = TextFieldValue(text, selection = TextRange(text.length))
                                     }
                                     sent.onSuccess { sentMessage ->
-                                        messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        messages = updatedMessages
                                         autoScrollToLatest = true
                                         scope.launch {
+                                            runCatching { repository.saveCachedMessages(userId, item.conversation.id, updatedMessages) }
                                             runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
                                         }
                                     }
