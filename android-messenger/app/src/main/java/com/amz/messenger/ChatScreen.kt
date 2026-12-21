@@ -208,7 +208,7 @@ fun MessengerChatScreen(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { firstVisible ->
-                if (initialScrollCompleted && firstVisible <= 2 && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
+                if (initialScrollCompleted && firstVisible <= 2 && listState.canScrollForward && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
                     val oldest = messages.firstOrNull()?.createdAt ?: return@collectLatest
                     loadingOlderMessages = true
                     val oldFirstVisible = listState.firstVisibleItemIndex
