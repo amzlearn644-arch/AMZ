@@ -381,8 +381,11 @@ fun MessengerChatScreen(
                     busy = true
                     runCatching {
                         repository.createMessagePoll(item.conversation.id, question, options, allowMultiple)
-                    }.onSuccess {
+                    }.onSuccess { pollMessageId ->
                         showCreatePollDialog = false
+                        AMZBackgroundScope.scope.launch {
+                            runCatching { repository.notifyMessage(pollMessageId, auth.accessToken()) }
+                        }
                         refresh()
                         onChanged()
                     }.onFailure { onError(it.message ?: "ساخت نظرسنجی ناموفق بود.") }
@@ -494,6 +497,7 @@ fun MessengerChatScreen(
             chats = allConversations,
             repo = repository,
             userId = userId,
+            accessToken = auth.accessToken(),
             onDismiss = { forwardingMessage = null },
             onDone = {
                 forwardingMessage = null
@@ -1264,7 +1268,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
 }
 
 @Composable
-private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationItem>, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onDone: () -> Unit, onError: (String) -> Unit) {
+private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationItem>, repo: ChatRepository, userId: String, accessToken: String?, onDismiss: () -> Unit, onDone: () -> Unit, onError: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1275,7 +1279,16 @@ private fun ForwardMessageDialog(message: ChatMessage, chats: List<ConversationI
                     Row(Modifier.fillMaxWidth().clickable {
                         scope.launch {
                             runCatching { repo.forwardMessage(message, item.conversation.id, userId) }
-                                .onSuccess { onDone() }
+                                .onSuccess { forwarded ->
+                                    AMZBackgroundScope.scope.launch {
+                                        val cached = runCatching { repo.getCachedMessages(item.conversation.id, userId) }.getOrDefault(emptyList())
+                                        runCatching {
+                                            repo.saveCachedMessages(userId, item.conversation.id, (cached + forwarded).takeLast(200))
+                                        }
+                                        runCatching { repo.notifyMessage(forwarded.id, accessToken) }
+                                    }
+                                    onDone()
+                                }
                                 .onFailure { onError(it.message ?: "فوروارد انجام نشد.") }
                         }
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
