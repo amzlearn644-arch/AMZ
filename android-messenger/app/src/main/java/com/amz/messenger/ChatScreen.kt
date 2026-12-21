@@ -320,11 +320,13 @@ fun MessengerChatScreen(
         )
     }
     val pendingTransferById = pendingAttachmentTransfers.associateBy { it.id }
-    val displayedMessages = (messages + localPendingMessages + localAttachmentMessages)
-        .distinctBy { it.id }
-        .filter { it.deletedAt == null }
-        .filter { activeTopicId == null || it.topicId == activeTopicId }
-        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+    val displayedMessages = remember(messages, localPendingMessages, localAttachmentMessages, activeTopicId) {
+        (messages + localPendingMessages + localAttachmentMessages)
+            .distinctBy { it.id }
+            .filter { it.deletedAt == null }
+            .filter { activeTopicId == null || it.topicId == activeTopicId }
+            .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+    }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -412,13 +414,15 @@ fun MessengerChatScreen(
             // had successfully removed them.
             val latestIds = latest.map { it.id }.toSet()
             val missingFromLatest = messages.filterNot { it.id in latestIds }.map { it.id }
-            val confirmedOlder = if (missingFromLatest.isEmpty()) emptyMap() else {
-                runCatching { repository.getMessagesByIds(missingFromLatest, userId) }.getOrNull()
+            // Reconcile cached older rows with ID-only metadata. Do not fetch
+            // message bodies for history pages until the user actually scrolls up.
+            val existingOlderIds = if (missingFromLatest.isEmpty()) emptySet() else {
+                runCatching { repository.getExistingMessageIds(missingFromLatest, userId) }.getOrNull()
             }
-            val retainedOlder = if (confirmedOlder == null) {
+            val retainedOlder = if (existingOlderIds == null) {
                 messages.filterNot { it.id in latestIds }
             } else {
-                messages.filter { it.id in confirmedOlder }
+                messages.filter { it.id in existingOlderIds }
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
@@ -513,6 +517,12 @@ fun MessengerChatScreen(
                                     (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
                             }
                             messages = (distinct + messages).distinctBy { it.id }
+                            // Every older page extends the bounded encrypted offline window.
+                            runCatching {
+                                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    encryptedMessageCache.write(userId, item.conversation.id, messages)
+                                }
+                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline cache after history paging", it) }
                             withFrameNanos { }
                             runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
                             if (distinct.size < 50) hasOlderMessages = false
@@ -557,7 +567,7 @@ fun MessengerChatScreen(
         }
     }
 
-    LaunchedEffect(imeBottom, displayedMessages.size) {
+    LaunchedEffect(imeBottom > 0, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
             // Wait for the IME resize and LazyColumn's new layout before scrolling.
             kotlinx.coroutines.delay(140)
@@ -2094,7 +2104,7 @@ fun MessengerChatScreen(
                     TextButton(onClick = { activeTopicId = null; activeTopicName = null }) { Text("نمایش همه") }
                 }
             }
-            itemsIndexed(displayedMessages, key = { _, message -> message.id }) { index, message ->
+            itemsIndexed(displayedMessages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, message ->
                 if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {

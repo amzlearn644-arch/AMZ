@@ -53,6 +53,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
@@ -149,6 +153,13 @@ fun MessengerHome(
                     }.toMap()
                 )
                 if (conversations != refreshed) conversations = refreshed
+                runCatching {
+                    val encoded = Json { encodeDefaults = true }.encodeToString(
+                        ListSerializer(ConversationItem.serializer()), refreshed
+                    )
+                    context.getSharedPreferences("rozhinagram_offline_chats", android.content.Context.MODE_PRIVATE)
+                        .edit().putString(userId, encoded).apply()
+                }.onFailure { Log.w("Rozhinagram-Offline", "Could not cache the chat list", it) }
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
@@ -232,6 +243,18 @@ fun MessengerHome(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(userId, lifecycleOwner) {
+        // Restore the last conversation list before trying the network. The
+        // encrypted per-chat message cache is then available when a chat opens.
+        if (conversations.isEmpty()) {
+            val cached = runCatching {
+                val raw = context.getSharedPreferences("rozhinagram_offline_chats", android.content.Context.MODE_PRIVATE)
+                    .getString(userId, null) ?: return@runCatching emptyList()
+                Json { ignoreUnknownKeys = true }.decodeFromString(
+                    ListSerializer(ConversationItem.serializer()), raw
+                )
+            }.getOrDefault(emptyList())
+            if (cached.isNotEmpty()) conversations = cached
+        }
         reload()
         val channel = SupabaseProvider.client.channel("amz:chat-list:$userId") {
             isPrivate = true

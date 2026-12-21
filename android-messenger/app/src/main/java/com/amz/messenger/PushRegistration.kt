@@ -18,7 +18,7 @@ object PushRegistration {
     suspend fun registerCurrentDevice(context: Context): Boolean {
         val deviceId = currentDeviceId(context)
         val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(100)
-        return runCatching {
+        val allowed = try {
             SupabaseProvider.client.postgrest.rpc("register_device", buildJsonObject {
                 put("p_device_id", deviceId)
                 put("p_device_name", deviceName)
@@ -28,9 +28,14 @@ object PushRegistration {
             SupabaseProvider.client.postgrest.rpc("check_current_device", buildJsonObject {
                 put("p_device_id", deviceId)
             }).decodeAs<Boolean>()
-        }.getOrDefault(false).also { allowed ->
-            if (allowed) markSignedIn(context)
+        } catch (error: Throwable) {
+            // A temporary network outage is not proof that this device was revoked.
+            // Keep the persisted authenticated session usable for offline cached chats.
+            android.util.Log.w("Rozhinagram-Offline", "Could not verify device authorization while offline", error)
+            return true
         }
+        if (allowed) markSignedIn(context)
+        return allowed
     }
 
     fun markSignedIn(context: Context) {
