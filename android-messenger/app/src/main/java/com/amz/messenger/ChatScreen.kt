@@ -73,9 +73,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -119,6 +116,16 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+// Physical alignments keep message bubbles fixed when the app language
+// changes, regardless of the phone's RTL or LTR locale.
+private object PhysicalLeftAlignment : Alignment.Horizontal {
+    override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int = 0
+}
+
+private object PhysicalRightAlignment : Alignment.Horizontal {
+    override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int = space - size
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MessengerChatScreen(
@@ -151,19 +158,6 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
-    val notificationRuntimePreferences = remember(context) {
-        context.getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
-    }
-    DisposableEffect(item.conversation.id) {
-        notificationRuntimePreferences.edit()
-            .putString("active_conversation_id", item.conversation.id)
-            .apply()
-        onDispose {
-            if (notificationRuntimePreferences.getString("active_conversation_id", null) == item.conversation.id) {
-                notificationRuntimePreferences.edit().remove("active_conversation_id").apply()
-            }
-        }
-    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -177,7 +171,6 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
-    var hasPerformedInitialScroll by remember(item.conversation.id) { mutableStateOf(false) }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -195,6 +188,21 @@ fun MessengerChatScreen(
         }
     }
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
+    val isDirectConversation = item.conversation.conversationType == "direct"
+    val isGroupConversation = item.conversation.conversationType == "group"
+    val isChannelConversation = item.conversation.conversationType == "channel"
+    val isChannelOwner = isChannelConversation && item.myRole == "owner"
+    val canManageGroupMembers = isGroupConversation && item.hasConversationPermission("manage_members")
+    val canManageGroupTopics = isGroupConversation && item.hasConversationPermission("manage_topics")
+    val canManageGroupInvites = isGroupConversation && item.hasConversationPermission("manage_invites")
+    val canManageGroupInfo = isGroupConversation && item.hasConversationPermission("manage_info")
+    val canManageGroupMessages = isGroupConversation && item.hasConversationPermission("manage_messages")
+    val canDeleteConversationForEveryone = when {
+        isDirectConversation -> true
+        isGroupConversation -> item.hasConversationPermission("delete_conversation")
+        isChannelConversation -> isChannelOwner
+        else -> false
+    }
     var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
     var peerPhotos by remember(directPeerId) { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
@@ -251,15 +259,8 @@ fun MessengerChatScreen(
                         .sortedByDescending { it.createdAt }
                 }
             }.getOrNull()
-            if (snapshot != null && snapshot != conversationTransfers) {
-                conversationTransfers = snapshot
-            }
-            val hasActiveTransfer = snapshot?.any {
-                it.status in setOf("queued", "uploading", "retrying", "paused")
-            } == true
-            // Poll quickly only while an upload is active; idle chats should not
-            // read SharedPreferences or trigger recomposition every 650 ms.
-            delay(if (hasActiveTransfer) 1_200 else 4_000)
+            if (snapshot != null) conversationTransfers = snapshot
+            delay(650)
         }
     }
     val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
@@ -337,6 +338,7 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -350,7 +352,7 @@ fun MessengerChatScreen(
                 Log.w("AMZ-Chat", "Message refresh failed; showing cached conversation", it)
                 val cached = runCatching {
                     withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        encryptedMessageCache.read(item.conversation.id)
+                        encryptedMessageCache.read(userId, item.conversation.id)
                     }
                 }.getOrNull().orEmpty()
                 if (cached.isNotEmpty()) messages = cached
@@ -378,11 +380,9 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
-        var messageListChanged = false
         if (messages.isEmpty()) {
             messages = latest
             hasOlderMessages = latest.size >= 50
-            messageListChanged = true
         } else {
             // Reconcile messages outside the newest server page as well. A union-only
             // merge resurrected deleted bubbles forever, even after the database RPC
@@ -399,10 +399,7 @@ fun MessengerChatScreen(
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
-            if (messages != merged) {
-                messages = merged
-                messageListChanged = true
-            }
+            if (messages != merged) messages = merged
         }
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
@@ -414,17 +411,14 @@ fun MessengerChatScreen(
             }
         }
 
-        // Encrypt and persist only changed snapshots; repeated receipt/presence
-        // refreshes must not re-encode the same history on every cycle.
-        if (messageListChanged) {
-            runCatching {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    encryptedMessageCache.write(item.conversation.id, messages)
-                }
-            }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
-        }
+        // Cache I/O is best-effort and must not cancel the chat refresh.
+        runCatching {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                encryptedMessageCache.write(userId, item.conversation.id, latest)
+            }
+        }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
 
-        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
+        runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct(), userId) }
             .onSuccess { replyPreviews = it }
             .onFailure { Log.w("AMZ-Chat", "Reply previews unavailable", it) }
 
@@ -489,13 +483,7 @@ fun MessengerChatScreen(
                                 (i == 0 && messengerDateKey(distinct[i].createdAt) != messengerDateKey(messages.first().createdAt)) ||
                                     (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
                             }
-                            val expandedHistory = (distinct + messages).distinctBy { it.id }
-                            messages = expandedHistory
-                            runCatching {
-                                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    encryptedMessageCache.write(item.conversation.id, expandedHistory)
-                                }
-                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline history cache", it) }
+                            messages = (distinct + messages).distinctBy { it.id }
                             withFrameNanos { }
                             runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
                             if (distinct.size < 50) hasOlderMessages = false
@@ -542,11 +530,12 @@ fun MessengerChatScreen(
 
     LaunchedEffect(imeBottom, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
-            // Wait one layout frame for IME insets, then jump without a second
-            // scroll animation competing with the keyboard's own animation.
-            withFrameNanos { }
-            val totalItems = listState.layoutInfo.totalItemsCount
-            if (totalItems > 0) listState.scrollToItem(totalItems - 1)
+            // Wait for the IME resize and LazyColumn's new layout before scrolling.
+            kotlinx.coroutines.delay(140)
+            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            if (listState.layoutInfo.totalItemsCount > 0) {
+                listState.animateScrollToItem(lastItem)
+            }
         }
     }
 
@@ -556,15 +545,9 @@ fun MessengerChatScreen(
                 index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
             val topicHeader = if (activeTopicName != null) 1 else 0
-            val targetIndex = (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
-            if (!hasPerformedInitialScroll) {
-                // Initial positioning is immediate: never paint the first frame at
-                // the top and then animate the whole history down.
-                listState.scrollToItem(targetIndex)
-                hasPerformedInitialScroll = true
-            } else {
-                listState.animateScrollToItem(targetIndex)
-            }
+            listState.animateScrollToItem(
+                (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
+            )
             autoScrollToLatest = false
         }
     }
@@ -703,16 +686,6 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(item.conversation.id) {
-        // Paint the last encrypted local window immediately; the network refresh
-        // reconciles it in the background without making offline launch wait.
-        val cachedMessages = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            encryptedMessageCache.read(item.conversation.id)
-        }
-        if (cachedMessages.isNotEmpty() && messages.isEmpty()) {
-            messages = cachedMessages
-            hasOlderMessages = cachedMessages.size >= 250
-            autoScrollToLatest = true
-        }
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -855,24 +828,15 @@ fun MessengerChatScreen(
             }
             // Realtime is the instant path; short REST fallback keeps chats live on weak networks.
             var lastMessagePoll = System.currentTimeMillis()
-            var lastTypingPoll = System.currentTimeMillis()
             while (isActive) {
-                delay(1_000)
-                val now = System.currentTimeMillis()
-                if (!MessengerNetworkState.hasValidatedInternet(context)) continue
-                if (!presenceSubscribed && now - lastTypingPoll >= 3_500) {
-                    runCatching {
-                        fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
-                    }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
-                    lastTypingPoll = now
-                }
-                // A healthy Realtime subscription is the instant path. REST polling
-                // is only a safety net, not a second high-frequency refresh loop.
-                val fallbackInterval = if (presenceSubscribed) 12_000L else 4_000L
-                if (now - lastMessagePoll >= fallbackInterval) {
+                delay(1_500)
+                runCatching {
+                    fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
+                }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
+                if (System.currentTimeMillis() - lastMessagePoll >= 3_000) {
                     runCatching { refresh() }
                         .onFailure { Log.w("AMZ-Chat", "Live message fallback refresh failed", it) }
-                    lastMessagePoll = now
+                    lastMessagePoll = System.currentTimeMillis()
                 }
             }
         } finally {
@@ -916,7 +880,15 @@ fun MessengerChatScreen(
         MessageActionsDialog(
             message = actionTarget,
             userId = userId,
-            canPin = item.myRole == "owner" || item.myRole == "admin" || item.conversation.conversationType == "direct",
+            canPin = when {
+                isDirectConversation -> true
+                isGroupConversation -> canManageGroupMessages
+                isChannelConversation -> isChannelOwner
+                else -> false
+            },
+            canDeleteForEveryone = actionTarget.senderId == userId ||
+                (isGroupConversation && canManageGroupMessages) ||
+                (isChannelConversation && isChannelOwner),
             onDismiss = { selectedMessage = null },
             onReply = { replyTo = it; selectedMessage = null },
             onEdit = { editingMessage = it; selectedMessage = null },
@@ -1016,6 +988,7 @@ fun MessengerChatScreen(
                                 )
                             }.onSuccess {
                                 messageText = ""
+                                messageSelection = TextRange(0)
                                 replyTo = null
                                 draftPreferences.edit().remove(draftKey).apply()
                                 showScheduleDialog = false
@@ -1035,6 +1008,7 @@ fun MessengerChatScreen(
                             runCatching { repository.scheduleWhenOnline(item.conversation.id, body, replyTo?.id, messageTtlSeconds.takeIf { it > 0L }) }
                                 .onSuccess {
                                     messageText = ""
+                                    messageSelection = TextRange(0)
                                     replyTo = null
                                     draftPreferences.edit().remove(draftKey).apply()
                                     showScheduleDialog = false
@@ -1166,7 +1140,7 @@ fun MessengerChatScreen(
         ConversationTopicsDialog(
             repository = repository,
             conversationId = item.conversation.id,
-            canManage = item.myRole == "owner" || item.myRole == "admin",
+            canManage = canManageGroupTopics,
             onSelect = { topic -> activeTopicId = topic?.id; activeTopicName = topic?.name; showTopicsDialog = false },
             onDismiss = { showTopicsDialog = false },
             onError = reportChatMessage
@@ -1201,16 +1175,23 @@ fun MessengerChatScreen(
             item = item,
             repository = repository,
             userId = userId,
-            canEdit = item.myRole == "owner" || item.myRole == "admin",
+            canEdit = canManageGroupInfo || isChannelOwner,
+            canManageMembers = canManageGroupMembers || isChannelOwner,
+            canManageInvites = canManageGroupInvites || isChannelOwner,
             onChanged = onChanged,
             onError = reportChatMessage,
             onManageMembers = { showConversationSettings = false; showMembers = true },
             onDismiss = { showConversationSettings = false },
-            onSave = { title, description, slowMode, requiresApproval ->
+            onSave = { title, description, slowMode, requiresApproval, isPublic ->
                 scope.launch {
                     runCatching {
-                        repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
-                        repository.setInviteApproval(item.conversation.id, requiresApproval)
+                        if (canManageGroupInfo || isChannelOwner) {
+                            repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                        }
+                        if (isGroupConversation) {
+                            if (canManageGroupInfo) repository.setGroupVisibility(item.conversation.id, isPublic)
+                            if (canManageGroupInvites) repository.setInviteApproval(item.conversation.id, requiresApproval)
+                        }
                     }.onSuccess {
                         showConversationSettings = false
                         onChanged()
@@ -1245,7 +1226,7 @@ fun MessengerChatScreen(
             onQuery = { searchText = it },
             onSearch = {
                 scope.launch {
-                    searchResults = runCatching { repository.searchMessages(item.conversation.id, searchText) }.getOrDefault(emptyList())
+                    searchResults = runCatching { repository.searchMessages(item.conversation.id, searchText, userId) }.getOrDefault(emptyList())
                 }
             },
             onDismiss = { showSearch = false }
@@ -1282,7 +1263,11 @@ fun MessengerChatScreen(
 
     if (showDeleteSelectedConfirm) {
         val selected = messages.filter { it.id in selectedMessageIds }
-        val canDeleteEveryone = selected.isNotEmpty() && selected.all { it.senderId == userId }
+        val canDeleteEveryone = selected.isNotEmpty() && selected.all { message ->
+            message.senderId == userId ||
+                (isGroupConversation && canManageGroupMessages) ||
+                (isChannelConversation && isChannelOwner)
+        }
         AlertDialog(
             onDismissRequest = { showDeleteSelectedConfirm = false },
             title = { Text("حذف پیام‌های انتخاب‌شده") },
@@ -1337,17 +1322,17 @@ fun MessengerChatScreen(
     }
 
     if (showChatDeleteConfirm) {
-        val isDirect = item.conversation.conversationType == "direct"
-        val isOwner = item.myRole == "owner"
-        val kind = if (item.conversation.conversationType == "channel") "کانال" else "گروه"
+        val isDirect = isDirectConversation
+        val canDeleteAll = isDirect || canDeleteConversationForEveryone
+        val kind = if (isChannelConversation) "کانال" else "گروه"
         AlertDialog(
             onDismissRequest = { showChatDeleteConfirm = false },
-            title = { Text(if (isDirect) "حذف گفتگوی خصوصی" else "حذف $kind") },
+            title = { Text(if (isDirect) "حذف گفتگوی خصوصی" else if (canDeleteAll) "حذف $kind" else "ترک $kind") },
             text = {
                 Text(
                     when {
                         isDirect -> "گفتگو فقط از حساب تو حذف شود یا برای هر دو طرف پاک شود؟"
-                        isOwner -> "این $kind به‌طور کامل برای همهٔ اعضا حذف می‌شود. این عملیات قابل بازگشت نیست."
+                        canDeleteAll -> "این $kind به‌طور کامل برای همهٔ اعضا حذف می‌شود. این عملیات قابل بازگشت نیست."
                         else -> "با تأیید، از این $kind خارج می‌شوی و گفتگو از فهرست تو حذف می‌شود."
                     }
                 )
@@ -1377,14 +1362,14 @@ fun MessengerChatScreen(
                         showChatDeleteConfirm = false
                         scope.launch {
                             runCatching {
-                                if (isOwner) repository.deleteGroupChannelForEveryone(item.conversation.id)
+                                if (canDeleteAll) repository.deleteGroupChannelForEveryone(item.conversation.id)
                                 else repository.leaveConversation(item.conversation.id, userId)
                             }.onSuccess { onChanged(); onBack() }
                                 .onFailure { reportChatMessage(it.message ?: "حذف گفتگو ناموفق بود.") }
                         }
                     }) {
                         Text(
-                            if (isOwner) "حذف کامل برای همه" else "ترک و حذف از فهرست",
+                            if (canDeleteAll) "حذف کامل برای همه" else "ترک و حذف از فهرست",
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -1434,7 +1419,15 @@ fun MessengerChatScreen(
                             directPeerId == null || it.userId == directPeerId
                         } else null
                         val peerTyping = typingPresence != null || fallbackTyping != null
-                        val peerOnline = directPeerId != null && (presenceByUser.values.any { it.userId == directPeerId } || GlobalPresenceStore.isOnline(directPeerId))
+                        val recentPeerHeartbeat = peerProfile?.lastSeenAt?.let { timestamp ->
+            runCatching {
+                val lastSeenMillis = Instant.parse(timestamp).toEpochMilli()
+                System.currentTimeMillis() - lastSeenMillis in 0..90_000L
+            }.getOrDefault(false)
+        } == true
+        val peerOnline = directPeerId != null && canShowPeerLastSeen &&
+            (presenceByUser.values.any { it.userId == directPeerId } ||
+                GlobalPresenceStore.isOnline(directPeerId) || recentPeerHeartbeat)
                         val onlineGroupMembers = presenceByUser.values.map { it.userId }.filter { it != userId }.distinct().size
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -1462,7 +1455,7 @@ fun MessengerChatScreen(
                                         connectionStatus != "Rozhinagram" -> "Connecting…"
                                         directPeerId != null && directBlockState == 1 -> "شما توسط ${item.title} بلاک شده‌اید"
                                         directPeerId != null && directBlockState == 2 -> "این مخاطب توسط شما بلاک شده است"
-                                        item.conversation.conversationType == "channel" -> "کانال عمومی"
+                                        isChannelConversation -> if (item.conversation.isPublic) "کانال عمومی" else "کانال خصوصی"
                                         peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: fallbackTyping?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
                                         directPeerId == null && item.conversation.conversationType == "group" -> "${onlineGroupMembers} نفر آنلاین • ${item.subtitle}"
                                         peerOnline && canShowPeerLastSeen -> "آنلاین"
@@ -1514,40 +1507,76 @@ fun MessengerChatScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
                         DropdownMenu(menu, { menu = false }) {
-                            if (item.conversation.conversationType == "group") DropdownMenuItem(text = { Text("موضوعات گروه") }, leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showTopicsDialog = true })
-                            if (item.conversation.conversationType == "group" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("درخواست‌های عضویت") }, leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showJoinRequests = true })
-                            DropdownMenuItem(text = { Text("پیام‌های زمان‌بندی‌شده") }, leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showScheduledList = true })
-                            if (item.conversation.conversationType == "channel" && (item.myRole == "owner" || item.myRole == "admin")) DropdownMenuItem(text = { Text("آمار کانال") }, leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showChannelAnalytics = true })
-                            DropdownMenuItem(text = { Text("مدیریت انتقال فایل‌ها") }, leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) }, onClick = { menu = false; showAttachmentTransfers = true })
-                            DropdownMenuItem(
-                                text = { Text("ساخت لینک دعوت") },
-                                leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.createInvite(item.conversation.id) }
-                                            .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); reportChatMessage("لینک دعوت کپی شد.") }
-                                            .onFailure { reportChatMessage(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
-                                    }
-                                }
-                            )
-                            if (item.conversation.conversationType != "direct") {
+                            if (isGroupConversation) {
                                 DropdownMenuItem(
-                                    text = { Text("اطلاعات و تنظیمات گفتگو") },
-                                    leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
+                                    text = { Text("موضوعات گروه") },
+                                    leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { menu = false; showTopicsDialog = true }
+                                )
+                                if (canManageGroupMembers) DropdownMenuItem(
+                                    text = { Text("درخواست‌های عضویت") },
+                                    leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { menu = false; showJoinRequests = true }
+                                )
+                            }
+                            if (isDirectConversation || isGroupConversation || isChannelOwner) {
+                                DropdownMenuItem(
+                                    text = { Text("پیام‌های زمان‌بندی‌شده") },
+                                    leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { menu = false; showScheduledList = true }
+                                )
+                            }
+                            if (isChannelOwner) DropdownMenuItem(
+                                text = { Text("آمار کانال") },
+                                leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { menu = false; showChannelAnalytics = true }
+                            )
+                            if (!isChannelConversation || isChannelOwner) DropdownMenuItem(
+                                text = { Text("مدیریت انتقال فایل‌ها") },
+                                leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { menu = false; showAttachmentTransfers = true }
+                            )
+                            if ((isGroupConversation && canManageGroupInvites) || isChannelOwner) {
+                                DropdownMenuItem(
+                                    text = { Text("ساخت لینک دعوت") },
+                                    leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
                                     onClick = {
                                         menu = false
-                                        showConversationSettings = true
+                                        scope.launch {
+                                            runCatching { repository.createInvite(item.conversation.id) }
+                                                .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); reportChatMessage("لینک دعوت کپی شد.") }
+                                                .onFailure { reportChatMessage(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
+                                        }
                                     }
                                 )
                             }
-                            DropdownMenuItem(
+                            if (!isDirectConversation) DropdownMenuItem(
+                                text = { Text(if (isChannelConversation) "اطلاعات کانال" else "اطلاعات گروه") },
+                                leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    menu = false
+                                    showConversationSettings = true
+                                }
+                            )
+                            if (isDirectConversation) DropdownMenuItem(
                                 text = { Text("پاک‌کردن تاریخچه") },
                                 leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = { menu = false; showHistoryDeleteConfirm = true }
                             )
                             DropdownMenuItem(
-                                text = { Text("حذف گفتگو", color = MaterialTheme.colorScheme.error) },
+                                text = {
+                                    Text(
+                                        when {
+                                            isDirectConversation -> "حذف گفتگو"
+                                            isGroupConversation && canDeleteConversationForEveryone -> "حذف کامل گروه"
+                                            isChannelOwner -> "حذف کانال"
+                                            isChannelConversation -> "ترک کانال"
+                                            isGroupConversation -> "ترک گروه"
+                                            else -> "حذف گفتگو"
+                                        },
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
                                 leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; showChatDeleteConfirm = true }
                             )
@@ -1575,7 +1604,7 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
-                            if (item.peerId != null) DropdownMenuItem(
+                            if (isDirectConversation && item.peerId != null) DropdownMenuItem(
                                 text = { Text("مسدودکردن کاربر") },
                                 leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
                                 onClick = {
@@ -1587,9 +1616,7 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
-
-                        }
-                    }
+                        }                    }
                     }
                 }
             )
@@ -1616,6 +1643,13 @@ fun MessengerChatScreen(
                                 .onFailure { reportChatMessage(it.message ?: "رفع بلاک ناموفق بود.") }
                         }
                     }) { Text("رفع مسدودیت") }
+                } else if (isChannelConversation && !isChannelOwner) {
+                    Text(
+                        "فقط مالک کانال می‌تواند پست منتشر کند.",
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
                 } else {
                 if (directBlockState == 0 && pendingOutboxCount > 0) {
                     Text(
@@ -1693,10 +1727,6 @@ fun MessengerChatScreen(
                                 }
                             },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            textAlign = TextAlign.Start,
-                            textDirection = if (AMZLanguageState.isEnglish) TextDirection.Ltr else TextDirection.Rtl
-                        ),
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1949,8 +1979,8 @@ fun MessengerChatScreen(
                 }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ emoji ->
-                        // Append to the logical end of the RTL string. Compose's
-                        // visual caret index can otherwise map to offset zero in RTL.
+                        // Match Telegram-style composer behavior: chosen emoji is appended
+                        // after the current draft instead of being inserted at an old cursor.
                         val updated = messageText + emoji
                         messageText = updated
                         messageSelection = TextRange(updated.length)
@@ -1959,12 +1989,40 @@ fun MessengerChatScreen(
                         emojiVisible = false
                     })
                 }
+                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
+                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        LinearProgressIndicator(
+                            progress = { transfer.progress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(3.dp)
+                        )
+                        if (transfer.totalBytes > 0L) {
+                            Text(
+                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 if (recording) {
                     Text(
                         "در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.",
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
+                }
+                voiceUploadProgress?.let { (sent, total) ->
+                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                    }
                 }
                 }
             }
@@ -1992,7 +2050,7 @@ fun MessengerChatScreen(
                         }
                     }
                 }
-                Box {
+                Box(Modifier.animateItem()) {
                     MessengerMessageBubble(
                     message = message,
                     replyPreview = message.replyTo?.let { replyPreviews[it] },
@@ -2087,6 +2145,7 @@ private fun MessageActionsDialog(
     message: ChatMessage,
     userId: String,
     canPin: Boolean,
+    canDeleteForEveryone: Boolean,
     onDismiss: () -> Unit,
     onReply: (ChatMessage) -> Unit,
     onEdit: (ChatMessage) -> Unit,
@@ -2119,11 +2178,12 @@ private fun MessageActionsDialog(
                 }
                 if (mine) {
                     MessageAction(Icons.Filled.Edit, "ویرایش", { onEdit(message) })
-                    MessageAction(Icons.Filled.DeleteOutline, "حذف برای من", { onDeleteMe(message) })
-                    MessageAction(Icons.Filled.DeleteForever, "حذف برای همه", { onDeleteAll(message) }, MaterialTheme.colorScheme.error)
                 } else {
                     MessageAction(Icons.Filled.Flag, "گزارش پیام", { onReport(message) }, MaterialTheme.colorScheme.error)
-                    MessageAction(Icons.Filled.DeleteOutline, "حذف برای من", { onDeleteMe(message) })
+                }
+                MessageAction(Icons.Filled.DeleteOutline, "حذف برای من", { onDeleteMe(message) })
+                if (canDeleteForEveryone) {
+                    MessageAction(Icons.Filled.DeleteForever, "حذف برای همه", { onDeleteAll(message) }, MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -2338,6 +2398,7 @@ private fun MessengerMessageBubble(
         label = "message-powder"
     )
     val timeColor = if (mine) Color(0xFFB7CDE0) else MaterialTheme.colorScheme.onSurfaceVariant
+    // Telegram-style read receipts stay blue regardless of the app's selected theme color.
     val statusTextColor =
         if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
     val bubbleShape = if (mine) {
@@ -2368,14 +2429,8 @@ private fun MessengerMessageBubble(
     }
     Column(
         Modifier.fillMaxWidth(),
-        // Logical end keeps my bubbles on the right in both RTL and LTR locales.
-        horizontalAlignment = if (AMZLanguageState.isEnglish) {
-            if (mine) Alignment.End else Alignment.Start
-        } else {
-            // In RTL, Compose's logical Start is the physical right edge.
-            // Outgoing bubbles must stay on the right; incoming bubbles on the left.
-            if (mine) Alignment.Start else Alignment.End
-        }
+        // Physical anchors are stable on both RTL and LTR system locales.
+        horizontalAlignment = if (mine) PhysicalRightAlignment else PhysicalLeftAlignment
     ) {
         Surface(
             modifier = Modifier
@@ -2493,7 +2548,11 @@ private fun MessengerMessageBubble(
                 if (message.deletedAt != null) {
                     Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else when (message.messageType) {
-                    "sticker" -> Text(message.body, fontSize = if (emojiOnly) 40.sp else 46.sp)
+                    "sticker" -> Text(
+                        message.body,
+                        fontSize = if (emojiOnly) 40.sp else 46.sp,
+                        lineHeight = 54.sp
+                    )
                     "poll" -> {
                         if (pollState == null) {
                             Text("در حال دریافت نظرسنجی...", fontSize = 12.sp)
@@ -2733,7 +2792,12 @@ private fun MessengerMessageBubble(
                         if (message.deletedAt != null) {
                             Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (emojiOnly) {
-                            Text(message.body, fontSize = 40.sp)
+                            Text(
+                                message.body,
+                                fontSize = 40.sp,
+                                lineHeight = 54.sp,
+                                modifier = Modifier.padding(vertical = 3.dp)
+                            )
                         } else if (inlineTextMetadata) {
                             Text(
                                 buildAnnotatedString {
@@ -2808,59 +2872,119 @@ private fun MessengerMessageBubble(
 @Composable
 private fun ConversationMembersDialog(item: ConversationItem, repo: ChatRepository, userId: String, onDismiss: () -> Unit, onError: (String) -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val isGroup = item.conversation.conversationType == "group"
+    val isChannelOwner = item.conversation.conversationType == "channel" && item.myRole == "owner"
+    val canManageGroupMembers = isGroup && item.hasConversationPermission("manage_members")
     var members by remember { mutableStateOf<List<Pair<Profile, MemberRow>>>(emptyList()) }
     var permissionTarget by remember { mutableStateOf<Pair<Profile, MemberRow>?>(null) }
     var ownerCandidate by remember { mutableStateOf<Profile?>(null) }
-    LaunchedEffect(item.conversation.id) { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList()) }
+
+    LaunchedEffect(item.conversation.id) {
+        members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(emptyList())
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("اعضای گفتگو • " + members.size) },
+        title = {
+            Text(
+                if (item.conversation.conversationType == "channel") "مشترکان کانال • ${members.size}"
+                else "اعضای گروه • ${members.size}"
+            )
+        },
         text = {
             LazyColumn(Modifier.heightIn(max = 350.dp)) {
                 items(members, key = { it.second.userId }) { pair ->
                     val person = pair.first
                     val member = pair.second
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val canShowActions = person.id != userId &&
+                        member.role != "owner" &&
+                        !(isGroup && item.myRole == "admin" && member.role == "admin") &&
+                        ((isChannelOwner && member.role == "member") || canManageGroupMembers)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         MessengerAvatar(person.avatarUrl, person.displayName, 38)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(person.displayName, fontSize = 13.sp)
-                            Text(when (member.role) { "owner" -> localizeUiText("سازنده"); "admin" -> localizeUiText("مدیر"); else -> messengerUsername(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                when (member.role) {
+                                    "owner" -> "سازنده"
+                                    "admin" -> "مدیر"
+                                    else -> messengerUsername(person.username)
+                                },
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
+                        if (canShowActions) {
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو", tint = MaterialTheme.colorScheme.primary) }
+                                IconButton(onClick = { menu = true }) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        if (isChannelOwner) "مدیریت مشترک" else "مدیریت عضو",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(text = { Text("حذف از گروه") }, onClick = {
-                                        menu = false
-                                        scope.launch {
-                                            runCatching { repo.manageMember(item.conversation.id, person.id, "remove") }
-                                                .onSuccess { members = repo.getMembers(item.conversation.id); onChanged() }
-                                                .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
-                                        }
-                                    })
-                                    if (item.myRole == "owner") DropdownMenuItem(
-                                        text = { Text("واگذاری مالکیت") },
-                                        onClick = { menu = false; ownerCandidate = person }
-                                    )
-                                    if (item.myRole == "owner" && member.role == "admin") DropdownMenuItem(
-                                        text = { Text("دسترسی‌های مدیر") },
-                                        onClick = { menu = false; permissionTarget = person to member }
-                                    )
-                                    if (item.myRole == "owner") DropdownMenuItem(
-                                        text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
+                                    DropdownMenuItem(
+                                        text = { Text(if (isChannelOwner) "حذف مشترک از کانال" else "حذف عضو از گروه") },
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                runCatching {
-                                                    if (member.role == "admin") repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
-                                                    else repo.setConversationAdminRole(item.conversation.id, person.id, "admin", mapOf("manage_members" to true, "manage_topics" to true, "manage_invites" to true, "manage_info" to false, "manage_messages" to true))
-                                                }.onSuccess { members = repo.getMembers(item.conversation.id) }
-                                                    .onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
+                                                runCatching { repo.manageMember(item.conversation.id, person.id, "remove") }
+                                                    .onSuccess {
+                                                        members = repo.getMembers(item.conversation.id)
+                                                        onChanged()
+                                                    }
+                                                    .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                             }
                                         }
                                     )
+                                    if (isGroup && item.myRole == "owner") {
+                                        DropdownMenuItem(
+                                            text = { Text("واگذاری مالکیت") },
+                                            onClick = { menu = false; ownerCandidate = person }
+                                        )
+                                        if (member.role == "admin") {
+                                            DropdownMenuItem(
+                                                text = { Text("دسترسی‌های مدیر") },
+                                                onClick = { menu = false; permissionTarget = person to member }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
+                                            onClick = {
+                                                menu = false
+                                                scope.launch {
+                                                    runCatching {
+                                                        if (member.role == "admin") {
+                                                            repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
+                                                        } else {
+                                                            repo.setConversationAdminRole(
+                                                                item.conversation.id,
+                                                                person.id,
+                                                                "admin",
+                                                                mapOf(
+                                                                    "manage_members" to false,
+                                                                    "manage_topics" to false,
+                                                                    "manage_invites" to false,
+                                                                    "manage_info" to false,
+                                                                    "manage_messages" to false,
+                                                                    "delete_conversation" to false
+                                                                )
+                                                            )
+                                                        }
+                                                    }.onSuccess {
+                                                        members = repo.getMembers(item.conversation.id)
+                                                        onChanged()
+                                                    }.onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2870,11 +2994,12 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
     )
+
     ownerCandidate?.let { person ->
         AlertDialog(
             onDismissRequest = { ownerCandidate = null },
-            title = { Text("واگذاری مالکیت گفتگو") },
-            text = { Text("مالکیت گفتگو به ${person.displayName} منتقل می‌شود. شما مدیر باقی می‌مانید.") },
+            title = { Text("واگذاری مالکیت گروه") },
+            text = { Text("مالکیت گروه به ${person.displayName} منتقل می‌شود. شما مدیر باقی می‌مانید.") },
             confirmButton = {
                 TextButton(onClick = {
                     ownerCandidate = null
@@ -2888,6 +3013,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
             dismissButton = { TextButton(onClick = { ownerCandidate = null }) { Text("انصراف") } }
         )
     }
+
     permissionTarget?.let { (person, member) ->
         AdminPermissionsDialog(
             conversationId = item.conversation.id,
@@ -2895,7 +3021,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
             member = member,
             repository = repo,
             onDismiss = { permissionTarget = null },
-            onSaved = { scope.launch { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members) } },
+            onSaved = { scope.launch { members = runCatching { repo.getMembers(item.conversation.id) }.getOrDefault(members); onChanged() } },
             onError = onError
         )
     }
@@ -3016,14 +3142,15 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
             Text("😀 آدمک‌ها و شکلک‌ها", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 3.dp))
             LazyVerticalGrid(
-                columns = GridCells.Fixed(8),
+                columns = GridCells.Adaptive(minSize = 38.dp),
                 modifier = Modifier.fillMaxWidth().height(184.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(emojiCategories[selectedEmojiCategory].second) { emoji ->
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).clickable { chooseEmoji(emoji) },
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                            .clickable { chooseEmoji(emoji) },
                         contentAlignment = Alignment.Center
                     ) { Text(emoji, fontSize = 23.sp) }
                 }
@@ -3283,11 +3410,13 @@ private fun ConversationSettingsDialog(
     repository: ChatRepository,
     userId: String,
     canEdit: Boolean,
+    canManageMembers: Boolean,
+    canManageInvites: Boolean,
     onChanged: () -> Unit,
     onError: (String) -> Unit,
     onManageMembers: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int, Boolean) -> Unit
+    onSave: (String, String, Int, Boolean, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -3303,6 +3432,7 @@ private fun ConversationSettingsDialog(
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
     var requiresApproval by remember(item.conversation.id) { mutableStateOf(item.conversation.requiresInviteApproval) }
+    var isPublic by remember(item.conversation.id) { mutableStateOf(item.conversation.isPublic) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -3332,12 +3462,14 @@ private fun ConversationSettingsDialog(
                         }) { Icon(Icons.Filled.DeleteOutline, "حذف عکس گفتگو", tint = MaterialTheme.colorScheme.error) }
                     }
                 }
-                OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Group, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("مدیریت اعضا و مدیران")
+                if (canManageMembers) {
+                    OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Group, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (item.conversation.conversationType == "channel") "مدیریت مشترکان کانال" else "مدیریت اعضا و مدیران")
+                    }
+                    Spacer(Modifier.height(9.dp))
                 }
-                Spacer(Modifier.height(9.dp))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(60) },
@@ -3371,18 +3503,42 @@ private fun ConversationSettingsDialog(
                     readOnly = !canEdit
                 )
                 if (item.conversation.conversationType == "group") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("تأیید عضویت با لینک دعوت", fontSize = 12.sp)
-                            Text("درخواست‌های جدید باید توسط مدیر تأیید شوند.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    Text("نوع گروه", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = !isPublic, onClick = { if (canEdit) isPublic = false }, enabled = canEdit)
+                        Text("خصوصی", modifier = Modifier.weight(1f), fontSize = 12.sp)
+                        RadioButton(selected = isPublic, onClick = { if (canEdit) isPublic = true }, enabled = canEdit)
+                        Text("عمومی", fontSize = 12.sp)
+                    }
+                    Text(
+                        if (isPublic) "در جستجوی گروه‌ها نمایش داده می‌شود."
+                        else "در جستجو نمایش داده نمی‌شود و فقط با لینک دعوت قابل دسترسی است.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (canManageInvites) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("تأیید عضویت با لینک دعوت", fontSize = 12.sp)
+                                Text("درخواست‌های جدید باید توسط مدیر تأیید شوند.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canManageInvites, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF5288C1), checkedBorderColor = Color(0xFF5288C1), uncheckedThumbColor = Color(0xFFD4DDE5), uncheckedTrackColor = Color(0xFF344453), uncheckedBorderColor = Color(0xFF526879)))
                         }
-                        Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it }, enabled = canEdit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF5288C1), checkedBorderColor = Color(0xFF5288C1), uncheckedThumbColor = Color(0xFFD4DDE5), uncheckedTrackColor = Color(0xFF344453), uncheckedBorderColor = Color(0xFF526879)))
+                    } else {
+                        Text(
+                            if (requiresApproval) "عضویت با لینک دعوت نیازمند تأیید مدیر است."
+                            else "عضویت با لینک دعوت بدون تأیید مدیر انجام می‌شود.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-                if (!canEdit) {
+                if (!canEdit && !canManageInvites) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.",
+                        "مجوز لازم برای ویرایش این تنظیمات را نداری.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3390,10 +3546,10 @@ private fun ConversationSettingsDialog(
             }
         },
         confirmButton = {
-            if (canEdit) {
+            if (canEdit || canManageInvites) {
                 TextButton(
-                    enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
-                    onClick = { onSave(title.trim(), description.trim(), slowModeValue, requiresApproval) }
+                    enabled = (!canEdit || (title.trim().length in 2..60 && description.length <= 500 && validSlowMode)),
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue, requiresApproval, isPublic) }
                 ) { Text("ذخیره") }
             } else {
                 TextButton(onClick = onDismiss) { Text("تمام") }
