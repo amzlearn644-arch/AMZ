@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
+import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 
 private fun persianDigits(value: String): String = value.map { ch ->
@@ -741,13 +742,17 @@ class ChatRepository {
 
     suspend fun sendSticker(conversationId: String, senderId: String, sticker: String, topicId: String? = null) {
         require(sticker.length in 1..16)
+        val messageId = UUID.randomUUID().toString()
         db["messages"].insert(NewMessage(
+            id = messageId,
             conversationId = conversationId,
             senderId = senderId,
             body = sticker,
             messageType = "sticker",
             topicId = topicId
         ))
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue sticker notification", it) }
     }
 
     suspend fun sendText(
@@ -777,8 +782,11 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        // Push notifications are intentionally disabled for this build.
-        // Do not block the first message send on an external notification request.
+        // Durable push delivery is scheduled after the message is committed. It
+        // never blocks the optimistic send UI and survives activity/process teardown.
+        runCatching {
+            PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), clientMessageId)
+        }.onFailure { Log.w("Rozhinagram-Push", "Could not enqueue text notification", it) }
 
     }
 
@@ -800,20 +808,29 @@ class ChatRepository {
         }
     }
 
-    private suspend fun dispatchPushNotification(messageId: String) {
+    suspend fun dispatchPushNotification(messageId: String) {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: return
         withContext(Dispatchers.IO) {
             val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/notify-message").openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
-                connection.connectTimeout = 8_000
-                connection.readTimeout = 8_000
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 10_000
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.outputStream.use { it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8)) }
-                connection.responseCode
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val stream = if (status >= 400) connection.errorStream else connection.inputStream
+                    val details = stream?.bufferedReader()?.use { it.readText() }.orEmpty().take(240)
+                    if (status in 400..499 && status != 408 && status != 429) {
+                        Log.w("Rozhinagram-Push", "Push request rejected permanently: HTTP $status $details")
+                        return@withContext
+                    }
+                    throw IOException("Push request failed: HTTP $status $details")
+                }
             } finally { connection.disconnect() }
         }
     }
@@ -970,7 +987,7 @@ class ChatRepository {
         require(cleanOptions.map { it.lowercase() }.distinct().size == cleanOptions.size) { "گزینه‌های تکراری مجاز نیستند." }
         require(cleanOptions.all { it.length <= 100 }) { "هر گزینه حداکثر ۱۰۰ نویسه می‌تواند باشد." }
         val inTopic = !topicId.isNullOrBlank()
-        return client.postgrest.rpc(
+        val messageId = client.postgrest.rpc(
             if (inTopic) "create_message_poll_in_topic" else "create_message_poll",
             buildJsonObject {
                 put("p_conversation_id", conversationId)
@@ -980,6 +997,9 @@ class ChatRepository {
                 if (inTopic) put("p_topic_id", topicId!!)
             }
         ).decodeAs<String>()
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue poll notification", it) }
+        return messageId
     }
 
     suspend fun createMessageQuiz(
@@ -994,7 +1014,7 @@ class ChatRepository {
         require(question.trim().length in 3..300 && clean.size in 2..10 && clean.all { it.isNotBlank() && it.length <= 100 })
         require(correctPosition in 1..clean.size)
         val inTopic = !topicId.isNullOrBlank()
-        return client.postgrest.rpc(
+        val messageId = client.postgrest.rpc(
             if (inTopic) "create_message_quiz_in_topic" else "create_message_quiz",
             buildJsonObject {
                 put("p_conversation_id", conversationId)
@@ -1005,6 +1025,9 @@ class ChatRepository {
                 if (inTopic) put("p_topic_id", topicId!!)
             }
         ).decodeAs<String>()
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue quiz notification", it) }
+        return messageId
     }
 
     suspend fun getPollState(messageId: String, userId: String): PollUiState? {
@@ -1103,13 +1126,17 @@ class ChatRepository {
     }
 
     suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
+        val messageId = UUID.randomUUID().toString()
         db["messages"].insert(NewMessage(
+            id = messageId,
             conversationId = targetConversationId, senderId = senderId,
             body = message.body, messageType = message.messageType,
             attachmentPath = message.attachmentPath, attachmentName = message.attachmentName,
             attachmentMime = message.attachmentMime, attachmentSize = message.attachmentSize,
             forwardedFrom = message.id
         ))
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue forwarded-message notification", it) }
     }
 
     suspend fun pinMessage(messageId: String, pinned: Boolean) {
@@ -1342,7 +1369,7 @@ class ChatRepository {
             contentType = uploadMime,
             onProgress = onProgress
         )
-        return db["messages"].insert(NewMessage(
+        val uploadedMessage = db["messages"].insert(NewMessage(
             id = clientMessageId,
             conversationId = conversationId, senderId = userId,
             body = caption.trim().takeIf { it.isNotEmpty() } ?: when (type) { "image" -> "تصویر"; "video" -> "ویدئو"; "voice" -> "پیام صوتی"; else -> name },
@@ -1351,6 +1378,9 @@ class ChatRepository {
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
             topicId = topicId
         )).decodeSingle()
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), clientMessageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue attachment notification", it) }
+        return uploadedMessage
     }
 
     private suspend fun uploadAttachmentResumable(
@@ -1434,7 +1464,7 @@ class ChatRepository {
             contentType = "audio/mp4",
             onProgress = onProgress
         )
-        return db["messages"].insert(
+        val voiceMessage = db["messages"].insert(
             NewMessage(
                 id = messageId,
                 conversationId = conversationId,
@@ -1449,6 +1479,9 @@ class ChatRepository {
                 topicId = topicId
             )
         ).decodeSingle()
+        runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), messageId) }
+            .onFailure { Log.w("Rozhinagram-Push", "Could not enqueue voice notification", it) }
+        return voiceMessage
     }
 
     suspend fun getSavedNotes(userId: String): List<SavedNote> {
