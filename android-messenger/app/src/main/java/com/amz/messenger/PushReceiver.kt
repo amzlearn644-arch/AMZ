@@ -31,8 +31,11 @@ class PushReceiver : BroadcastReceiver() {
         val activeConversationId = runtimePrefs.getString("active_conversation_id", null)
 
         // Do not alert only when the user is already viewing this exact conversation.
-        if (appIsForeground && !conversationId.isNullOrBlank() &&
-            activeConversationId == conversationId
+        if (NotificationVisibilityPolicy.shouldSuppressIncomingNotification(
+                appIsForeground = appIsForeground,
+                activeConversationId = activeConversationId,
+                incomingConversationId = conversationId
+            )
         ) return
 
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)

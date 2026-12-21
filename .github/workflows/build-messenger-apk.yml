@@ -6,6 +6,7 @@ on:
       - rozhinagram-polish-2026-12
       - rozhinagram-fixes-2026-12
       - fix/rozhinagram-pushy-notifications-0.6.6
+      - fix/rozhinagram-0.6.4-notifications-performance
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
@@ -19,6 +20,8 @@ on:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
       - "supabase/functions/delete-account/**"
+      - "supabase/functions/notify-message/**"
+      - "supabase/functions/register-device/**"
       - "supabase/migrations/**"
       - ".github/workflows/build-messenger-apk.yml"
   workflow_dispatch: {}
