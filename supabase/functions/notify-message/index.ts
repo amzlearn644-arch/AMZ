@@ -91,7 +91,6 @@ Deno.serve(async (req: Request) => {
     { data: blocked, error: blockedError },
     { data: devices, error: devicesError },
     { data: prefs, error: prefsError },
-    { data: activeSessions, error: activeError },
   ] = await Promise.all([
     admin.from("user_blocks")
       .select("blocker_id,blocked_id")
@@ -105,10 +104,6 @@ Deno.serve(async (req: Request) => {
     admin.from("push_notification_preferences")
       .select("user_id,messages_enabled,groups_enabled,channels_enabled,preview_enabled")
       .in("user_id", recipientIds),
-    admin.from("active_chat_sessions")
-      .select("device_id")
-      .eq("conversation_id", message.conversation_id)
-      .gt("updated_at", new Date(Date.now() - 60_000).toISOString()),
   ]);
 
   if (blockedError || devicesError || prefsError) {
@@ -116,24 +111,21 @@ Deno.serve(async (req: Request) => {
       blockedError ?? devicesError ?? prefsError);
     return new Response("Notification settings lookup failed", { status: 500, headers: cors });
   }
-  if (activeError) {
-    // This optimization is optional: the Android receiver also suppresses the
-    // notification when that exact chat is visible in the foreground.
-    console.warn("notify-message: active-chat lookup unavailable", activeError);
-  }
-
   const blockedPairs = new Set((blocked ?? []).map((row) => `${row.blocker_id}:${row.blocked_id}`));
   const mutedRecipientIds = new Set(
     (members ?? []).filter((member) => member.is_muted === true).map((member) => member.user_id),
   );
-  const activeDeviceIds = new Set((activeSessions ?? []).map((session) => session.device_id));
   const prefMap = new Map((prefs ?? []).map((pref) => [pref.user_id, pref]));
   const senderName = String(senderProfile?.display_name || senderProfile?.username || "کاربر").trim() || "کاربر";
   const type = conversation?.conversation_type;
 
   const groups = new Map<string, string[]>();
+  // Send to every registered device. Each Android receiver suppresses only when
+  // this exact conversation is visible in the foreground on that device.
+  // Server-side active-chat timestamps can be stale during navigation/background
+  // transitions and can silently drop notifications for up to 60 seconds.
   for (const device of devices ?? []) {
-    if (!device.push_token || activeDeviceIds.has(device.device_id) || mutedRecipientIds.has(device.user_id)) continue;
+    if (!device.push_token || mutedRecipientIds.has(device.user_id)) continue;
     if (
       blockedPairs.has(`${device.user_id}:${message.sender_id}`) ||
       blockedPairs.has(`${message.sender_id}:${device.user_id}`)
