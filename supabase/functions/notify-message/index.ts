@@ -157,41 +157,41 @@ Deno.serve(async (req: Request) => {
   if (!groups.size) return Response.json({ sent: 0 }, { headers: cors });
 
   const results = await Promise.all([...groups.entries()].map(async ([body, tokens]) => {
-    try {
-      const response = await fetch(
-        `https://api.pushy.me/push?api_key=${encodeURIComponent(secretApiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: tokens,
-            data: {
-              title: senderName,
-              body,
-              message: body,
-              conversation_id: message.conversation_id,
-              message_id: message.id,
-            },
-            time_to_live: 86400,
-          }),
-          signal: AbortSignal.timeout(8_000),
-        },
-      );
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success !== true) {
-        console.error("notify-message: Pushy delivery failed", {
-          status: response.status,
-          code: result.code,
-          error: result.error,
-        });
-        return { sent: 0, failed: true };
+    let lastFailure: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(
+          `https://api.pushy.me/push?api_key=${encodeURIComponent(secretApiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: tokens,
+              data: {
+                title: senderName,
+                body,
+                message: body,
+                conversation_id: message.conversation_id,
+                message_id: message.id,
+              },
+              time_to_live: 86400,
+            }),
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.success === true) {
+          const deliveredTo = Number(result.info?.devices ?? tokens.length);
+          return { sent: Number.isFinite(deliveredTo) ? deliveredTo : tokens.length, failed: false };
+        }
+        lastFailure = { status: response.status, code: result.code, error: result.error };
+      } catch (error) {
+        lastFailure = error;
       }
-      const deliveredTo = Number(result.info?.devices ?? tokens.length);
-      return { sent: Number.isFinite(deliveredTo) ? deliveredTo : tokens.length, failed: false };
-    } catch (error) {
-      console.error("notify-message: Pushy request failed", error);
-      return { sent: 0, failed: true };
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
     }
+    console.error("notify-message: Pushy delivery failed after retry", lastFailure);
+    return { sent: 0, failed: true };
   }));
 
   const sent = results.reduce((total, result) => total + result.sent, 0);
