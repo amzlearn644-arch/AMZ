@@ -431,7 +431,8 @@ fun MessengerChatScreen(
             val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && directPeerId != null)
             val canShowLastSeen = person.lastSeenVisibility == "everyone" || (person.lastSeenVisibility == "contacts" && directPeerId != null)
             MessengerPeerProfileDialog(profile = person, showPhoto = canShowPhoto, lastSeen = if (canShowLastSeen) messengerLastSeen(person.lastSeenAt) else "مخفی‌شده",
-                onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); onError("شناسهٔ کاربر کپی شد.") },
+                onCopyUsername = { clipboard.setText(AnnotatedString("@" + person.username)); onError("نام کاربری کپی شد.") },
+                onCopyId = { clipboard.setText(AnnotatedString(person.id)); onError("شناسهٔ کاربر کپی شد.") },
                 onDismiss = { showPeerProfile = false })
         } else AlertDialog(onDismissRequest = { showPeerProfile = false }, title = { Text("پروفایل مخاطب") },
             text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("در حال دریافت پروفایل...") } },
@@ -1376,7 +1377,7 @@ private fun MessengerEmojiPicker(onSelect: (String) -> Unit, onDismiss: () -> Un
     }
 }
 @Composable
-private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onDismiss: () -> Unit) {
+private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, lastSeen: String, onCopyUsername: () -> Unit, onCopyId: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("پروفایل مخاطب") },
@@ -1387,7 +1388,11 @@ private fun MessengerPeerProfileDialog(profile: Profile, showPhoto: Boolean, las
                 Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("@" + profile.username, color = Color(0xFF6ABBEF), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                    IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
+                    IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی نام کاربری", tint = Color(0xFF6ABBEF)) }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("شناسه: " + profile.id, modifier = Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = onCopyId) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = Color(0xFF6ABBEF)) }
                 }
                 if (!profile.bio.isNullOrBlank()) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
