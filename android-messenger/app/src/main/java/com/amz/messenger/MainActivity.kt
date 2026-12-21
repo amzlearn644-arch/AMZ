@@ -235,6 +235,10 @@ private fun MessengerRoot() {
     var profileReady by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = androidx.compose.ui.platform.LocalContext.current as? FragmentActivity
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val onboardingPreferences = remember(appContext) {
         appContext.getSharedPreferences("rozhinagram_onboarding", android.content.Context.MODE_PRIVATE)
     }
@@ -245,10 +249,6 @@ private fun MessengerRoot() {
             !profile?.phoneNumber.isNullOrBlank() &&
             onboardingPreferences.getString("pending_permissions_user", null) == userId
     }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val activity = androidx.compose.ui.platform.LocalContext.current as? FragmentActivity
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     // Wait for Supabase Auth to finish loading the saved session from device storage.
     // This prevents the login screen from flashing on every cold app launch.
