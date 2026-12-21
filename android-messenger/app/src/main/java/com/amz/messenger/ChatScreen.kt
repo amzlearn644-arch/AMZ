@@ -474,7 +474,13 @@ fun MessengerChatScreen(
                                 (i == 0 && messengerDateKey(distinct[i].createdAt) != messengerDateKey(messages.first().createdAt)) ||
                                     (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
                             }
-                            messages = (distinct + messages).distinctBy { it.id }
+                            val expandedHistory = (distinct + messages).distinctBy { it.id }
+                            messages = expandedHistory
+                            runCatching {
+                                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    encryptedMessageCache.write(item.conversation.id, expandedHistory)
+                                }
+                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline history cache", it) }
                             withFrameNanos { }
                             runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
                             if (distinct.size < 50) hasOlderMessages = false
