@@ -23,7 +23,8 @@ data class Profile(
     @SerialName("profile_photo_visibility") val profilePhotoVisibility: String = "everyone",
     @SerialName("typing_visibility") val typingVisibility: String = "contacts",
     @SerialName("read_receipts_enabled") val readReceiptsEnabled: Boolean = true,
-    @SerialName("public_key") val publicKey: String? = null
+    @SerialName("public_key") val publicKey: String? = null,
+    @SerialName("is_searchable") val isSearchable: Boolean = true
 )
 
 @Serializable
@@ -68,10 +69,8 @@ data class Conversation(
     @SerialName("avatar_path") val avatarPath: String? = null
 )
 
-@Serializable
 enum class MessageDeliveryStatus { SENDING, SENT, DELIVERED, READ }
 
-@Serializable
 data class ConversationItem(
     val conversation: Conversation,
     val title: String,
@@ -83,8 +82,13 @@ data class ConversationItem(
     val archived: Boolean = false,
     val muted: Boolean = false,
     val myRole: String = "member",
-    val peerId: String? = null
-)
+    val peerId: String? = null,
+    val myAdminPermissions: Map<String, Boolean> = emptyMap()
+) {
+    fun hasConversationPermission(permission: String): Boolean =
+        myRole == "owner" ||
+            (conversation.conversationType == "group" && myRole == "admin" && myAdminPermissions[permission] == true)
+}
 
 @Serializable
 data class ChatMessage(
