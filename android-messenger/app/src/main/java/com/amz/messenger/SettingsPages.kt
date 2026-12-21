@@ -11,6 +11,12 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.amz.messenger.data.AmzResumableUploadCache
+import com.amz.messenger.data.EncryptedConversationCache
+import com.amz.messenger.data.EncryptedMessageCache
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,15 +61,41 @@ fun MessengerFullScreenPage(
 @Composable
 fun MessengerDataStoragePage(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val messageCache = remember(context) { EncryptedMessageCache(context) }
+    val conversationCache = remember(context) { EncryptedConversationCache(context) }
+    val uploadCache = remember(context) { AmzResumableUploadCache(context) }
     var cacheBytes by remember { mutableStateOf(0L) }
     var refreshing by remember { mutableStateOf(true) }
+    var clearing by remember { mutableStateOf(false) }
     var cleared by remember { mutableStateOf(false) }
+    var clearError by remember { mutableStateOf(false) }
 
-    fun calculateCacheSize(): Long = listOfNotNull(context.cacheDir, context.externalCacheDir, File(context.filesDir, "rozhinagram_media_cache"))
-        .sumOf { root -> if (root.exists()) root.walkTopDown().filter(File::isFile).sumOf(File::length) else 0L }
+    fun calculateCacheSize(): Long {
+        val cacheDirectories = listOfNotNull(
+            context.cacheDir,
+            context.externalCacheDir,
+            File(context.filesDir, "rozhinagram_media_cache")
+        )
+        val cacheFiles = cacheDirectories.sumOf { root ->
+            if (root.exists()) root.walkTopDown().filter(File::isFile).sumOf(File::length) else 0L
+        }
+        // SharedPreferences-backed encrypted offline snapshots and upload resume
+        // records are cache too; include their XML files in the displayed size.
+        val preferenceNames = listOf(
+            "amz_encrypted_message_cache",
+            "rozhinagram_encrypted_conversation_cache",
+            "amz_resumable_upload_cache"
+        )
+        val preferenceBytes = preferenceNames.sumOf { name ->
+            File(context.applicationInfo.dataDir, "shared_prefs/$name.xml")
+                .takeIf(File::isFile)?.length() ?: 0L
+        }
+        return cacheFiles + preferenceBytes
+    }
 
     LaunchedEffect(Unit) {
-        cacheBytes = calculateCacheSize()
+        cacheBytes = withContext(Dispatchers.IO) { calculateCacheSize() }
         refreshing = false
     }
 
@@ -71,36 +103,61 @@ fun MessengerDataStoragePage(onDismiss: () -> Unit) {
         Text("حافظهٔ موقت برنامه", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         Text(
-            if (refreshing) "در حال محاسبه..." else formatRozhinaBytes(cacheBytes),
+            if (refreshing || clearing) "در حال محاسبه..." else formatRozhinaBytes(cacheBytes),
             color = MaterialTheme.colorScheme.primary,
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "این بخش فقط فایل‌های موقت و قابل‌بازسازی را پاک می‌کند؛ پیام‌ها، حساب کاربری و تنظیمات حذف نمی‌شوند.",
+            "با پاک‌کردن کش، فایل‌های موقت، پیام‌ها و گفتگوهای ذخیره‌شده برای مشاهدهٔ آفلاین و اطلاعات ادامهٔ آپلود حذف می‌شوند. پیام‌های اصلی روی سرور، حساب کاربری و تنظیمات برنامه حذف نمی‌شوند.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
         Spacer(Modifier.height(18.dp))
         Button(
             onClick = {
-                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-                context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-                File(context.filesDir, "rozhinagram_media_cache").listFiles()?.forEach { it.deleteRecursively() }
-                cacheBytes = calculateCacheSize()
-                cleared = true
+                if (clearing) return@Button
+                clearing = true
+                cleared = false
+                clearError = false
+                scope.launch {
+                    val success = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.cacheDir.listFiles()?.forEach { check(it.deleteRecursively()) }
+                            context.externalCacheDir?.listFiles()?.forEach { check(it.deleteRecursively()) }
+                            val mediaCache = File(context.filesDir, "rozhinagram_media_cache")
+                            mediaCache.listFiles()?.forEach { check(it.deleteRecursively()) }
+                            check(messageCache.clearAll())
+                            check(conversationCache.clearAll())
+                            uploadCache.clear()
+                        }.isSuccess
+                    }
+                    cacheBytes = withContext(Dispatchers.IO) { calculateCacheSize() }
+                    cleared = success && cacheBytes == 0L
+                    clearError = !cleared
+                    clearing = false
+                }
             },
-            enabled = !refreshing,
+            enabled = !refreshing && !clearing,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("پاک‌کردن حافظهٔ موقت") }
+        ) {
+            Text(if (clearing) "در حال پاک‌کردن..." else "پاک‌کردن حافظهٔ موقت")
+        }
         if (cleared) {
             Spacer(Modifier.height(8.dp))
-            Text("حافظهٔ موقت پاک شد.", color = MaterialTheme.colorScheme.primary)
+            Text("کش برنامه با موفقیت پاک شد.", color = MaterialTheme.colorScheme.primary)
+        }
+        if (clearError) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "پاک‌کردن کامل کش انجام نشد؛ دوباره تلاش کنید.",
+                color = MaterialTheme.colorScheme.error
+            )
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            "رسانه‌های ذخیره‌شده برای استفادهٔ آفلاین در نسخه‌های بعدی به‌صورت جداگانه مدیریت خواهند شد.",
+            "پس از اتصال به اینترنت، گفتگوها و پیام‌های قبلی دوباره از سرور دریافت می‌شوند.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )

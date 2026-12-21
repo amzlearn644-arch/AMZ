@@ -50,6 +50,9 @@ class EncryptedMessageCache(context: Context) {
         preferences.edit().remove(cacheKey(conversationId)).apply()
     }
 
+    /** Removes every locally cached message window without touching server data. */
+    fun clearAll(): Boolean = preferences.edit().clear().commit()
+
     private fun cacheKey(conversationId: String) = "conversation:$conversationId"
 
     private fun getOrCreateKey(): SecretKey {

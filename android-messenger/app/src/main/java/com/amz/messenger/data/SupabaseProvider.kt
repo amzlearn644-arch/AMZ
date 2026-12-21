@@ -15,6 +15,9 @@ object SupabaseProvider {
         applicationContext = context.applicationContext
     }
 
+    fun applicationContext(): Context = applicationContext
+        ?: error("AMZApplication must initialize SupabaseProvider before accessing application context.")
+
     val client by lazy {
         val appContext = applicationContext
             ?: error("AMZApplication must initialize SupabaseProvider before the client is accessed.")

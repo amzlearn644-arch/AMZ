@@ -73,6 +73,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -148,6 +151,19 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val notificationRuntimePreferences = remember(context) {
+        context.getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
+    }
+    DisposableEffect(item.conversation.id) {
+        notificationRuntimePreferences.edit()
+            .putString("active_conversation_id", item.conversation.id)
+            .apply()
+        onDispose {
+            if (notificationRuntimePreferences.getString("active_conversation_id", null) == item.conversation.id) {
+                notificationRuntimePreferences.edit().remove("active_conversation_id").apply()
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -161,6 +177,7 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    var hasPerformedInitialScroll by remember(item.conversation.id) { mutableStateOf(false) }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -234,8 +251,15 @@ fun MessengerChatScreen(
                         .sortedByDescending { it.createdAt }
                 }
             }.getOrNull()
-            if (snapshot != null) conversationTransfers = snapshot
-            delay(650)
+            if (snapshot != null && snapshot != conversationTransfers) {
+                conversationTransfers = snapshot
+            }
+            val hasActiveTransfer = snapshot?.any {
+                it.status in setOf("queued", "uploading", "retrying", "paused")
+            } == true
+            // Poll quickly only while an upload is active; idle chats should not
+            // read SharedPreferences or trigger recomposition every 650 ms.
+            delay(if (hasActiveTransfer) 1_200 else 4_000)
         }
     }
     val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
@@ -313,7 +337,6 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -355,9 +378,11 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
+        var messageListChanged = false
         if (messages.isEmpty()) {
             messages = latest
             hasOlderMessages = latest.size >= 50
+            messageListChanged = true
         } else {
             // Reconcile messages outside the newest server page as well. A union-only
             // merge resurrected deleted bubbles forever, even after the database RPC
@@ -374,7 +399,10 @@ fun MessengerChatScreen(
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
-            if (messages != merged) messages = merged
+            if (messages != merged) {
+                messages = merged
+                messageListChanged = true
+            }
         }
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
@@ -386,12 +414,15 @@ fun MessengerChatScreen(
             }
         }
 
-        // Cache I/O is best-effort and must not cancel the chat refresh.
-        runCatching {
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                encryptedMessageCache.write(item.conversation.id, latest)
-            }
-        }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        // Encrypt and persist only changed snapshots; repeated receipt/presence
+        // refreshes must not re-encode the same history on every cycle.
+        if (messageListChanged) {
+            runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    encryptedMessageCache.write(item.conversation.id, messages)
+                }
+            }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        }
 
         runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct()) }
             .onSuccess { replyPreviews = it }
@@ -458,7 +489,13 @@ fun MessengerChatScreen(
                                 (i == 0 && messengerDateKey(distinct[i].createdAt) != messengerDateKey(messages.first().createdAt)) ||
                                     (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
                             }
-                            messages = (distinct + messages).distinctBy { it.id }
+                            val expandedHistory = (distinct + messages).distinctBy { it.id }
+                            messages = expandedHistory
+                            runCatching {
+                                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    encryptedMessageCache.write(item.conversation.id, expandedHistory)
+                                }
+                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline history cache", it) }
                             withFrameNanos { }
                             runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
                             if (distinct.size < 50) hasOlderMessages = false
@@ -505,12 +542,11 @@ fun MessengerChatScreen(
 
     LaunchedEffect(imeBottom, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
-            // Wait for the IME resize and LazyColumn's new layout before scrolling.
-            kotlinx.coroutines.delay(140)
-            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (listState.layoutInfo.totalItemsCount > 0) {
-                listState.animateScrollToItem(lastItem)
-            }
+            // Wait one layout frame for IME insets, then jump without a second
+            // scroll animation competing with the keyboard's own animation.
+            withFrameNanos { }
+            val totalItems = listState.layoutInfo.totalItemsCount
+            if (totalItems > 0) listState.scrollToItem(totalItems - 1)
         }
     }
 
@@ -520,9 +556,15 @@ fun MessengerChatScreen(
                 index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
             val topicHeader = if (activeTopicName != null) 1 else 0
-            listState.animateScrollToItem(
-                (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
-            )
+            val targetIndex = (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
+            if (!hasPerformedInitialScroll) {
+                // Initial positioning is immediate: never paint the first frame at
+                // the top and then animate the whole history down.
+                listState.scrollToItem(targetIndex)
+                hasPerformedInitialScroll = true
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
             autoScrollToLatest = false
         }
     }
@@ -661,6 +703,16 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(item.conversation.id) {
+        // Paint the last encrypted local window immediately; the network refresh
+        // reconciles it in the background without making offline launch wait.
+        val cachedMessages = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            encryptedMessageCache.read(item.conversation.id)
+        }
+        if (cachedMessages.isNotEmpty() && messages.isEmpty()) {
+            messages = cachedMessages
+            hasOlderMessages = cachedMessages.size >= 250
+            autoScrollToLatest = true
+        }
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -803,15 +855,24 @@ fun MessengerChatScreen(
             }
             // Realtime is the instant path; short REST fallback keeps chats live on weak networks.
             var lastMessagePoll = System.currentTimeMillis()
+            var lastTypingPoll = System.currentTimeMillis()
             while (isActive) {
-                delay(1_500)
-                runCatching {
-                    fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
-                }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
-                if (System.currentTimeMillis() - lastMessagePoll >= 3_000) {
+                delay(1_000)
+                val now = System.currentTimeMillis()
+                if (!MessengerNetworkState.hasValidatedInternet(context)) continue
+                if (!presenceSubscribed && now - lastTypingPoll >= 3_500) {
+                    runCatching {
+                        fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
+                    }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
+                    lastTypingPoll = now
+                }
+                // A healthy Realtime subscription is the instant path. REST polling
+                // is only a safety net, not a second high-frequency refresh loop.
+                val fallbackInterval = if (presenceSubscribed) 12_000L else 4_000L
+                if (now - lastMessagePoll >= fallbackInterval) {
                     runCatching { refresh() }
                         .onFailure { Log.w("AMZ-Chat", "Live message fallback refresh failed", it) }
-                    lastMessagePoll = System.currentTimeMillis()
+                    lastMessagePoll = now
                 }
             }
         } finally {
@@ -1632,6 +1693,10 @@ fun MessengerChatScreen(
                                 }
                             },
                         placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            textAlign = TextAlign.Start,
+                            textDirection = if (AMZLanguageState.isEnglish) TextDirection.Ltr else TextDirection.Rtl
+                        ),
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1884,38 +1949,15 @@ fun MessengerChatScreen(
                 }
                 AnimatedVisibility(emojiVisible) {
                     MessengerEmojiPicker({ emoji ->
-                        val current = TextFieldValue(text = messageText, selection = messageSelection)
-                        val start = current.selection.min.coerceIn(0, current.text.length)
-                        val end = current.selection.max.coerceIn(start, current.text.length)
-                        val updated = current.text.replaceRange(start, end, emoji)
-                        val cursor = start + emoji.length
+                        // Append to the logical end of the RTL string. Compose's
+                        // visual caret index can otherwise map to offset zero in RTL.
+                        val updated = messageText + emoji
                         messageText = updated
-                        messageSelection = TextRange(cursor)
+                        messageSelection = TextRange(updated.length)
                         draftPreferences.edit().putString(draftKey, updated).apply()
                     }, {
                         emojiVisible = false
                     })
-                }
-                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 11.sp)
-                            Text(transfer.progress.toString() + "٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        LinearProgressIndicator(
-                            progress = { transfer.progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(3.dp)
-                        )
-                        if (transfer.totalBytes > 0L) {
-                            Text(
-                                "${transfer.uploadedBytes / 1024} / ${transfer.totalBytes / 1024} KB",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
                 if (recording) {
                     Text(
@@ -1923,13 +1965,6 @@ fun MessengerChatScreen(
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp
                     )
-                }
-                voiceUploadProgress?.let { (sent, total) ->
-                    val fraction = if (total > 0L) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text("در حال ارسال پیام صوتی: ${(fraction * 100).toInt()}٪", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
-                    }
                 }
                 }
             }
@@ -1957,7 +1992,7 @@ fun MessengerChatScreen(
                         }
                     }
                 }
-                Box(Modifier.animateItem()) {
+                Box {
                     MessengerMessageBubble(
                     message = message,
                     replyPreview = message.replyTo?.let { replyPreviews[it] },

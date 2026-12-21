@@ -53,6 +53,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.amz.messenger.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
@@ -81,6 +83,8 @@ fun MessengerHome(
     onThemeToggle: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val offlineConversationCache = remember(context) { EncryptedConversationCache(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val showStatus: (String) -> Unit = { message ->
         scope.launch { snackbarHostState.showSnackbar(localizeUiText(message)) }
@@ -125,7 +129,11 @@ fun MessengerHome(
 
     fun reload() {
         scope.launch {
-            loading = true
+            loading = conversations.isEmpty()
+            if (!MessengerNetworkState.hasValidatedInternet(context)) {
+                loading = false
+                return@launch
+            }
             runCatching {
                 val refreshed = repository.getConversations(userId, includeArchived = true)
                 MessageStatusStore.update(
@@ -134,6 +142,7 @@ fun MessengerHome(
                     }.toMap()
                 )
                 conversations = refreshed
+                withContext(Dispatchers.IO) { offlineConversationCache.write(userId, refreshed) }
                 customFolders = repository.getCustomFolders(userId)
                 selected = selected?.let { current ->
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
@@ -193,6 +202,13 @@ fun MessengerHome(
 
     val selectedChatOpen = rememberUpdatedState(selected != null)
     LaunchedEffect(userId) {
+        val cachedConversations = withContext(Dispatchers.IO) {
+            offlineConversationCache.read(userId)
+        }
+        if (cachedConversations.isNotEmpty()) {
+            conversations = cachedConversations
+            loading = false
+        }
         reload()
         val channel = SupabaseProvider.client.channel("amz:chat-list:$userId") {
             isPrivate = true

@@ -68,8 +68,10 @@ data class Conversation(
     @SerialName("avatar_path") val avatarPath: String? = null
 )
 
+@Serializable
 enum class MessageDeliveryStatus { SENDING, SENT, DELIVERED, READ }
 
+@Serializable
 data class ConversationItem(
     val conversation: Conversation,
     val title: String,
