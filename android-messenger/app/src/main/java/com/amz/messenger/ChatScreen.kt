@@ -158,6 +158,19 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val notificationRuntimePreferences = remember(context) {
+        context.getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
+    }
+    DisposableEffect(item.conversation.id) {
+        notificationRuntimePreferences.edit()
+            .putString("active_conversation_id", item.conversation.id)
+            .apply()
+        onDispose {
+            if (notificationRuntimePreferences.getString("active_conversation_id", null) == item.conversation.id) {
+                notificationRuntimePreferences.edit().remove("active_conversation_id").apply()
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -171,6 +184,7 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    var hasPerformedInitialScroll by remember(item.conversation.id) { mutableStateOf(false) }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -259,8 +273,15 @@ fun MessengerChatScreen(
                         .sortedByDescending { it.createdAt }
                 }
             }.getOrNull()
-            if (snapshot != null) conversationTransfers = snapshot
-            delay(650)
+            if (snapshot != null && snapshot != conversationTransfers) {
+                conversationTransfers = snapshot
+            }
+            val hasActiveTransfer = snapshot?.any {
+                it.status in setOf("queued", "uploading", "retrying", "paused")
+            } == true
+            // Poll quickly only while an upload is active; idle chats should not
+            // read SharedPreferences or trigger recomposition every 650 ms.
+            delay(if (hasActiveTransfer) 1_200 else 4_000)
         }
     }
     val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
@@ -380,9 +401,11 @@ fun MessengerChatScreen(
         // Publish the actual messages before ancillary metadata, cache writes,
         // receipts, reactions and poll hydration. Those requests must not delay
         // the first visible frame when a conversation is opened.
+        var messageListChanged = false
         if (messages.isEmpty()) {
             messages = latest
             hasOlderMessages = latest.size >= 50
+            messageListChanged = true
         } else {
             // Reconcile messages outside the newest server page as well. A union-only
             // merge resurrected deleted bubbles forever, even after the database RPC
@@ -399,7 +422,10 @@ fun MessengerChatScreen(
             }
             val merged = (retainedOlder + latest).distinctBy { it.id }
                 .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
-            if (messages != merged) messages = merged
+            if (messages != merged) {
+                messages = merged
+                messageListChanged = true
+            }
         }
         // Keep the optimistic bubble visible until the persisted row is actually
         // present in the refreshed server snapshot. This avoids a blank-frame flash
@@ -411,12 +437,15 @@ fun MessengerChatScreen(
             }
         }
 
-        // Cache I/O is best-effort and must not cancel the chat refresh.
-        runCatching {
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                encryptedMessageCache.write(userId, item.conversation.id, latest)
-            }
-        }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        // Persist only changed snapshots; repeated receipt/presence refreshes
+        // must not re-encode the same encrypted message history.
+        if (messageListChanged) {
+            runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    encryptedMessageCache.write(userId, item.conversation.id, messages)
+                }
+            }.onFailure { Log.w("AMZ-Chat", "Could not persist message cache", it) }
+        }
 
         runCatching { repository.getMessagesByIds(latest.mapNotNull { it.replyTo }.distinct(), userId) }
             .onSuccess { replyPreviews = it }
@@ -545,9 +574,13 @@ fun MessengerChatScreen(
                 index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
             val topicHeader = if (activeTopicName != null) 1 else 0
-            listState.animateScrollToItem(
-                (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
-            )
+            val targetIndex = (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
+            if (!hasPerformedInitialScroll) {
+                listState.scrollToItem(targetIndex)
+                hasPerformedInitialScroll = true
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
             autoScrollToLatest = false
         }
     }
@@ -686,6 +719,16 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(item.conversation.id) {
+        // Paint the last encrypted local window immediately; the network refresh
+        // reconciles it in the background without making offline launch wait.
+        val cachedMessages = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            encryptedMessageCache.read(userId, item.conversation.id)
+        }
+        if (cachedMessages.isNotEmpty() && messages.isEmpty()) {
+            messages = cachedMessages
+            hasOlderMessages = cachedMessages.size >= 250
+            autoScrollToLatest = true
+        }
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         val events = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -828,15 +871,24 @@ fun MessengerChatScreen(
             }
             // Realtime is the instant path; short REST fallback keeps chats live on weak networks.
             var lastMessagePoll = System.currentTimeMillis()
+            var lastTypingPoll = System.currentTimeMillis()
             while (isActive) {
-                delay(1_500)
-                runCatching {
-                    fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
-                }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
-                if (System.currentTimeMillis() - lastMessagePoll >= 3_000) {
+                delay(1_000)
+                val now = System.currentTimeMillis()
+                if (!MessengerNetworkState.hasValidatedInternet(context)) continue
+                if (!presenceSubscribed && now - lastTypingPoll >= 3_500) {
+                    runCatching {
+                        fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
+                    }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
+                    lastTypingPoll = now
+                }
+                // A healthy Realtime subscription is the instant path. REST polling
+                // is only a safety net, not a second high-frequency refresh loop.
+                val fallbackInterval = if (presenceSubscribed) 12_000L else 4_000L
+                if (now - lastMessagePoll >= fallbackInterval) {
                     runCatching { refresh() }
                         .onFailure { Log.w("AMZ-Chat", "Live message fallback refresh failed", it) }
-                    lastMessagePoll = System.currentTimeMillis()
+                    lastMessagePoll = now
                 }
             }
         } finally {
