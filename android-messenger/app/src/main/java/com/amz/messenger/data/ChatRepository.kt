@@ -151,6 +151,14 @@ class ChatRepository(context: Context) {
         }).decodeList()
     }
 
+    suspend fun searchPublicGroups(query: String, pageSize: Int = 30): List<Conversation> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        return client.postgrest.rpc("search_public_groups_for_preview", buildJsonObject {
+            put("p_query", clean); put("p_limit", pageSize.coerceIn(1, 50))
+        }).decodeList()
+    }
+
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
         try {
         val memberships = db["conversation_members"].select {
@@ -300,6 +308,11 @@ class ChatRepository(context: Context) {
         }).decodeAs<Boolean>()
         check(joined) { "پیوستن به کانال انجام نشد." }
     }
+
+    suspend fun joinPublicGroup(conversationId: String): String =
+        client.postgrest.rpc("join_public_group", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeAs<String>()
 
     suspend fun createInvite(conversationId: String, expiresInHours: Int = 168, maxUses: Int? = null): String {
         val params = buildJsonObject {
