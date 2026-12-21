@@ -446,10 +446,13 @@ fun MessengerChatScreen(
             item = item,
             canEdit = if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId else item.myRole == "owner" || item.myRole == "admin",
             onDismiss = { showConversationSettings = false },
-            onSave = { title, description, slowMode ->
+            onSave = { title, description, slowMode, isPublic ->
                 scope.launch {
                     runCatching {
                         repository.updateConversationMetadata(item.conversation.id, title, description, slowMode)
+                        if (item.conversation.conversationType == "group" && isPublic != item.conversation.isPublic) {
+                            repository.setGroupVisibility(item.conversation.id, isPublic)
+                        }
                     }.onSuccess {
                         showConversationSettings = false
                         onChanged()
@@ -1519,11 +1522,12 @@ private fun ConversationSettingsDialog(
     item: ConversationItem,
     canEdit: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int) -> Unit
+    onSave: (String, String, Int, Boolean) -> Unit
 ) {
     var title by remember(item.conversation.id) { mutableStateOf(item.conversation.title.orEmpty()) }
     var description by remember(item.conversation.id) { mutableStateOf(item.conversation.description.orEmpty()) }
     var slowMode by remember(item.conversation.id) { mutableStateOf(item.conversation.slowModeSeconds.toString()) }
+    var isPublic by remember(item.conversation.id) { mutableStateOf(item.conversation.isPublic) }
     val slowModeValue = slowMode.toIntOrNull()?.coerceIn(0, 3600) ?: 0
     val validSlowMode = slowMode.toIntOrNull()?.let { it in 0..3600 } == true
 
@@ -1568,10 +1572,20 @@ private fun ConversationSettingsDialog(
                     singleLine = true,
                     readOnly = !canEdit
                 )
+                if (item.conversation.conversationType == "group") {
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("گروه عمومی", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("گروه عمومی در جستجو نمایش داده می‌شود؛ گروه خصوصی فقط با دعوت قابل دسترسی است.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = isPublic, onCheckedChange = { isPublic = it }, enabled = canEdit)
+                    }
+                }
                 if (!canEdit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "فقط سازنده یا مدیر می‌تواند این تنظیمات را تغییر دهد.",
+                        "فقط سازنده یا مدیر دارای مجوز می‌تواند این تنظیمات را تغییر دهد.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1582,7 +1596,7 @@ private fun ConversationSettingsDialog(
             if (canEdit) {
                 TextButton(
                     enabled = title.trim().length in 2..60 && description.length <= 500 && validSlowMode,
-                    onClick = { onSave(title.trim(), description.trim(), slowModeValue) }
+                    onClick = { onSave(title.trim(), description.trim(), slowModeValue, isPublic) }
                 ) { Text("ذخیره") }
             } else {
                 TextButton(onClick = onDismiss) { Text("تمام") }
