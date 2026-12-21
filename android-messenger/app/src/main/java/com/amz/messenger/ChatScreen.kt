@@ -70,6 +70,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
@@ -207,7 +208,7 @@ fun MessengerChatScreen(
     LaunchedEffect(item.conversation.id) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
-            .collectLatest { firstVisible ->
+            .collect { firstVisible ->
                 if (initialScrollCompleted && firstVisible <= 2 && listState.canScrollForward && messages.isNotEmpty() && hasMoreOlderMessages && !loadingOlderMessages) {
                     val oldest = messages.firstOrNull()?.createdAt ?: return@collectLatest
                     loadingOlderMessages = true
