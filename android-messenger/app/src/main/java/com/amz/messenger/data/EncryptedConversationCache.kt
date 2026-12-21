@@ -57,6 +57,9 @@ class EncryptedConversationCache(context: Context) {
         preferences.edit().remove(cacheKey(userId)).apply()
     }
 
+    /** Removes every account's locally cached conversation-list snapshot. */
+    fun clearAll(): Boolean = preferences.edit().clear().commit()
+
     private fun cacheKey(userId: String) = "user:$userId"
 
     private fun getOrCreateKey(): SecretKey {
