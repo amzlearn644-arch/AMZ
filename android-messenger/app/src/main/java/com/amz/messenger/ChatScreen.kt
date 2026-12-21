@@ -136,6 +136,7 @@ fun MessengerChatScreen(
     var forwardingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMembers by remember { mutableStateOf(false) }
     var showConversationSettings by remember(item.conversation.id) { mutableStateOf(false) }
+    var confirmDeleteDirectChat by remember(item.conversation.id) { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -479,6 +480,25 @@ fun MessengerChatScreen(
         ConversationMembersDialog(item, repository, userId, { showMembers = false }, onError, onChanged)
     }
 
+    if (confirmDeleteDirectChat) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDirectChat = false },
+            title = { Text("حذف گفتگو برای هر دو طرف؟") },
+            text = { Text("تمام پیام‌ها و فایل‌های این گفتگوی خصوصی برای هر دو طرف حذف می‌شوند. این کار قابل بازگشت نیست.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteDirectChat = false
+                    scope.launch {
+                        runCatching { repository.deleteDirectChatForEveryone(item.conversation.id) }
+                            .onSuccess { onBack() }
+                            .onFailure { onError(it.message ?: "حذف گفتگو برای هر دو طرف ناموفق بود.") }
+                    }
+                }) { Text("حذف برای هر دو طرف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteDirectChat = false }) { Text("انصراف") } }
+        )
+    }
+
     if (showConversationSettings) {
         ConversationSettingsDialog(
             item = item,
@@ -669,6 +689,14 @@ fun MessengerChatScreen(
                                             .onFailure { onError(it.message ?: "مسدودسازی ناموفق بود.") }
                                         onBack()
                                     }
+                                }
+                            )
+                            if (item.conversation.conversationType == "direct") DropdownMenuItem(
+                                text = { Text("حذف گفتگو برای هر دو طرف", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    menu = false
+                                    confirmDeleteDirectChat = true
                                 }
                             )
                             DropdownMenuItem(
