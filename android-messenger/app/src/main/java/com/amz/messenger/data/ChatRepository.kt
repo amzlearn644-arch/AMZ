@@ -110,13 +110,15 @@ class ChatRepository(context: Context) {
     suspend fun searchPublicChannels(query: String, pageSize: Int = 30): List<Conversation> {
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
-        return client.postgrest.rpc(
-            "search_public_channels_for_preview",
-            buildJsonObject {
-                put("p_query", clean)
-                put("p_limit", pageSize.coerceIn(1, 50))
+        return db["conversations"].select {
+            filter {
+                eq("conversation_type", "channel")
+                eq("is_public", true)
+                ilike("title", "%$clean%")
             }
-        ).decodeList()
+            order("updated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(pageSize.coerceIn(1, 50).toLong())
+        }.decodeList()
     }
 
     suspend fun getConversations(userId: String, includeArchived: Boolean = false): List<ConversationItem> {
@@ -263,14 +265,9 @@ class ChatRepository(context: Context) {
     }
 
     suspend fun joinPublicChannel(conversationId: String, userId: String) {
-        // Membership is granted by a server-side RPC which validates that the
-        // target is an existing public channel and uses auth.uid() as the actor.
-        require(userId.isNotBlank()) { "برای پیوستن باید وارد حساب شوی." }
-        val joined = client.postgrest.rpc(
-            "join_public_channel",
-            buildJsonObject { put("p_conversation_id", conversationId) }
-        ).decodeAs<Boolean>()
-        check(joined) { "پیوستن به کانال انجام نشد." }
+        db["conversation_members"].insert(buildJsonObject {
+            put("conversation_id", conversationId); put("user_id", userId); put("role", "member")
+        })
     }
 
     suspend fun createInvite(conversationId: String, expiresInHours: Int = 168, maxUses: Int? = null): String {
