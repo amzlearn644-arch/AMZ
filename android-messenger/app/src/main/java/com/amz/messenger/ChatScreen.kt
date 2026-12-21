@@ -70,6 +70,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -97,6 +100,7 @@ fun MessengerChatScreen(
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    val refreshMutex = remember(item.conversation.id) { Mutex() }
     val directPeerId = item.peerId.takeIf { item.conversation.conversationType == "direct" }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
     var showPeerProfile by remember { mutableStateOf(false) }
@@ -154,7 +158,7 @@ fun MessengerChatScreen(
         else onError("برای ضبط پیام صوتی، مجوز میکروفون لازم است.")
     }
 
-    suspend fun refresh() {
+    suspend fun refresh() = refreshMutex.withLock {
         val latest = runCatching { repository.getMessages(item.conversation.id, userId) }.getOrNull() ?: return
         val refreshedPolls = mutableMapOf<String, PollUiState>()
         latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
@@ -169,7 +173,10 @@ fun MessengerChatScreen(
             runCatching { repository.markRead(item.conversation.id, userId) }
             lastMarkedIncomingMessageId = newestIncomingId
         }
-        readIds = runCatching { repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id }) }.getOrDefault(emptySet())
+        val refreshedReadIds = runCatching {
+            repository.getReadMessageIds(latest.filter { it.senderId == userId }.map { it.id })
+        }.getOrDefault(emptySet())
+        if (refreshedReadIds != readIds) readIds = refreshedReadIds
         if (shouldFollow && latest.isNotEmpty()) autoScrollToLatest = true
     }
 
@@ -252,7 +259,7 @@ fun MessengerChatScreen(
             filter("conversation_id", FilterOperator.EQ, item.conversation.id)
         }
         val presenceEvents = channel.presenceChangeFlow()
-        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh() } }
+        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collectLatest { delay(120); refresh() } }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
