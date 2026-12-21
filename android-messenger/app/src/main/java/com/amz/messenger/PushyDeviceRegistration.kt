@@ -1,7 +1,6 @@
 package com.amz.messenger
 
 import android.app.Activity
-import android.content.Context
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -42,15 +41,15 @@ object PushyDeviceRegistration {
         var lastError: Exception? = null
         repeat(3) { attempt ->
             val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/register-device")
-                .openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 12_000
-                    readTimeout = 15_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    setRequestProperty("Authorization", "Bearer $accessToken")
-                }
+                .openConnection() as HttpURLConnection)
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 12_000
+                connection.readTimeout = 15_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                connection.setRequestProperty("Authorization", "Bearer $accessToken")
 
                 connection.outputStream.use {
                     it.write(payload.toString().toByteArray(Charsets.UTF_8))
@@ -64,9 +63,7 @@ object PushyDeviceRegistration {
 
                 val response = (if (status >= 400) connection.errorStream else connection.inputStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty().take(240)
-                val error = IOException("Pushy registration failed (HTTP $status): $response")
-                if (status in 400..499 && status != 408 && status != 429) throw error
-                lastError = error
+                lastError = IOException("Pushy registration failed (HTTP $status): $response")
             } catch (error: Exception) {
                 lastError = error
             } finally {
