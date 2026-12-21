@@ -1,141 +1,200 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { GoogleAuth } from "npm:google-auth-library@9";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const token = authHeader.replace(/^Bearer\s+/i, "");
-  const admin = createClient(url, serviceKey);
-  const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY") ?? "", { global: { headers: { Authorization: `Bearer ${token}` } } });
-  const { data: userData, error: authError } = await userClient.auth.getUser(token);
-  if (authError || !userData.user) return new Response("Unauthorized", { status: 401, headers: cors });
-  const { message_id } = await req.json();
-  if (!message_id) return new Response("message_id required", { status: 400, headers: cors });
 
-  // A freshly committed message can take a short moment to become visible
-  // through a separate PostgREST request. Retry briefly before declaring it missing.
-  let message: { id: string; conversation_id: string; sender_id: string; body: string; message_type: string; is_silent: boolean } | null = null;
-  let messageError: unknown = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const result = await admin.from("messages")
-      .select("id,conversation_id,sender_id,body,message_type,is_silent")
-      .eq("id", message_id).maybeSingle();
-    message = result.data;
-    messageError = result.error;
-    if (message || messageError) break;
-    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 180 * (attempt + 1)));
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const secretApiKey = Deno.env.get("PUSHY_SECRET_API_KEY");
+  if (!url || !serviceKey || !anonKey) {
+    console.error("notify-message: server environment is incomplete");
+    return new Response("Notification service unavailable", { status: 503, headers: cors });
   }
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return new Response("Unauthorized", { status: 401, headers: cors });
+
+  const userClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const { data: userData, error: authError } = await userClient.auth.getUser(token);
+  if (authError || !userData.user) {
+    return new Response("Unauthorized", { status: 401, headers: cors });
+  }
+
+  let requestBody: { message_id?: string };
+  try {
+    requestBody = await req.json();
+  } catch {
+    return new Response("Invalid JSON body", { status: 400, headers: cors });
+  }
+  const messageId = String(requestBody.message_id ?? "").trim();
+  if (!messageId) return new Response("message_id required", { status: 400, headers: cors });
+
+  const admin = createClient(url, serviceKey);
+  const { data: message, error: messageError } = await admin.from("messages")
+    .select("id,conversation_id,sender_id,body,is_silent")
+    .eq("id", messageId)
+    .maybeSingle();
+
   if (messageError) {
     console.error("notify-message: message lookup failed", messageError);
     return new Response("Message lookup failed", { status: 500, headers: cors });
   }
-  if (!message) {
-    console.warn("notify-message: committed message not visible yet", message_id);
-    return new Response("Message not found", { status: 404, headers: cors });
-  }
-  if (message.sender_id !== userData.user.id) {
-    console.warn("notify-message: sender does not match authenticated user", message_id);
-    return new Response("Forbidden", { status: 403, headers: cors });
+  if (!message) return new Response("Message not found", { status: 404, headers: cors });
+  if (message.sender_id !== userData.user.id) return new Response("Forbidden", { status: 403, headers: cors });
+  if (message.is_silent) return Response.json({ sent: 0, silent: true }, { headers: cors });
+  if (!secretApiKey) {
+    console.warn("notify-message: PUSHY_SECRET_API_KEY is not configured");
+    return new Response("Pushy is not configured yet", { status: 503, headers: cors });
   }
 
-  if (message.is_silent) return Response.json({ sent: 0, silent: true }, { headers: cors });
-  const { data: members } = await admin.from("conversation_members").select("user_id")
-    .eq("conversation_id", message.conversation_id).neq("user_id", message.sender_id);
-  const recipientIds = (members ?? []).map((m) => m.user_id);
+  // Independent lookups run together to reduce the server-side notification path.
+  const [
+    { data: members, error: membersError },
+    { data: conversation, error: conversationError },
+    { data: senderProfile, error: senderProfileError },
+  ] = await Promise.all([
+    admin.from("conversation_members")
+      .select("user_id,is_muted")
+      .eq("conversation_id", message.conversation_id)
+      .neq("user_id", message.sender_id),
+    admin.from("conversations")
+      .select("conversation_type,title")
+      .eq("id", message.conversation_id)
+      .maybeSingle(),
+    admin.from("profiles")
+      .select("display_name,username")
+      .eq("id", message.sender_id)
+      .maybeSingle(),
+  ]);
+
+  if (membersError || conversationError || senderProfileError) {
+    console.error("notify-message: recipient metadata lookup failed",
+      membersError ?? conversationError ?? senderProfileError);
+    return new Response("Recipient lookup failed", { status: 500, headers: cors });
+  }
+
+  const recipientIds = (members ?? []).map((member) => member.user_id);
   if (!recipientIds.length) return Response.json({ sent: 0 }, { headers: cors });
 
-  const { data: blocked } = await admin.from("user_blocks").select("blocker_id,blocked_id")
-    .in("blocker_id", [message.sender_id, ...recipientIds]).in("blocked_id", [message.sender_id, ...recipientIds]);
-  const blockedPairs = new Set((blocked ?? []).map((b) => `${b.blocker_id}:${b.blocked_id}`));
-  const allowedRecipients = recipientIds.filter((id) => !blockedPairs.has(`${id}:${message.sender_id}`) && !blockedPairs.has(`${message.sender_id}:${id}`));
-  if (!allowedRecipients.length) return Response.json({ sent: 0 }, { headers: cors });
-
-  const [{ data: devices }, { data: prefs }] = await Promise.all([
-    admin.from("device_registrations").select("user_id,push_token").in("user_id", allowedRecipients).is("revoked_at", null).not("push_token", "is", null),
-    admin.from("push_notification_preferences").select("user_id,messages_enabled,groups_enabled,channels_enabled,preview_enabled").in("user_id", allowedRecipients),
+  const [
+    { data: blocked, error: blockedError },
+    { data: devices, error: devicesError },
+    { data: prefs, error: prefsError },
+    { data: activeSessions, error: activeError },
+  ] = await Promise.all([
+    admin.from("user_blocks")
+      .select("blocker_id,blocked_id")
+      .in("blocker_id", [message.sender_id, ...recipientIds])
+      .in("blocked_id", [message.sender_id, ...recipientIds]),
+    admin.from("device_registrations")
+      .select("user_id,device_id,push_token")
+      .in("user_id", recipientIds)
+      .is("revoked_at", null)
+      .not("push_token", "is", null),
+    admin.from("push_notification_preferences")
+      .select("user_id,messages_enabled,groups_enabled,channels_enabled,preview_enabled")
+      .in("user_id", recipientIds),
+    admin.from("active_chat_sessions")
+      .select("device_id")
+      .eq("conversation_id", message.conversation_id)
+      .gt("updated_at", new Date(Date.now() - 60_000).toISOString()),
   ]);
-  const prefMap = new Map((prefs ?? []).map((p) => [p.user_id, p]));
-  const [{ data: conversation }, { data: senderProfile }] = await Promise.all([
-    admin.from("conversations").select("conversation_type,title").eq("id", message.conversation_id).maybeSingle(),
-    admin.from("profiles").select("display_name,username").eq("id", message.sender_id).maybeSingle(),
-  ]);
-  const projectId = Deno.env.get("FCM_PROJECT_ID");
-  const clientEmail = Deno.env.get("FCM_CLIENT_EMAIL");
-  const privateKey = Deno.env.get("FCM_PRIVATE_KEY")?.replace(/\\n/g, "\n");
-  if (!projectId || !clientEmail || !privateKey) return new Response("FCM service account secrets are not configured", { status: 503, headers: cors });
 
-  const auth = new GoogleAuth({ credentials: { client_email: clientEmail, private_key: privateKey }, scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
-  const accessToken = await auth.getAccessToken();
-  const title = conversation?.conversation_type === "direct"
-    ? (senderProfile?.display_name || senderProfile?.username || "Rozhinagram")
-    : (conversation?.title || "Rozhinagram");
-  const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+  if (blockedError || devicesError || prefsError) {
+    console.error("notify-message: device/privacy lookup failed",
+      blockedError ?? devicesError ?? prefsError);
+    return new Response("Notification settings lookup failed", { status: 500, headers: cors });
+  }
+  if (activeError) {
+    // This optimization is optional: the Android receiver also suppresses the
+    // notification when that exact chat is visible in the foreground.
+    console.warn("notify-message: active-chat lookup unavailable", activeError);
+  }
 
-  // Send to devices concurrently; sequential FCM calls made notification latency
-  // grow linearly with the number of registered devices.
-  const deliveries = await Promise.all((devices ?? []).map(async (device) => {
+  const blockedPairs = new Set((blocked ?? []).map((row) => `${row.blocker_id}:${row.blocked_id}`));
+  const mutedRecipientIds = new Set(
+    (members ?? []).filter((member) => member.is_muted === true).map((member) => member.user_id),
+  );
+  const activeDeviceIds = new Set((activeSessions ?? []).map((session) => session.device_id));
+  const prefMap = new Map((prefs ?? []).map((pref) => [pref.user_id, pref]));
+  const senderName = String(senderProfile?.display_name || senderProfile?.username || "کاربر").trim() || "کاربر";
+  const type = conversation?.conversation_type;
+
+  const groups = new Map<string, string[]>();
+  for (const device of devices ?? []) {
+    if (!device.push_token || activeDeviceIds.has(device.device_id) || mutedRecipientIds.has(device.user_id)) continue;
+    if (
+      blockedPairs.has(`${device.user_id}:${message.sender_id}`) ||
+      blockedPairs.has(`${message.sender_id}:${device.user_id}`)
+    ) continue;
+
     const pref = prefMap.get(device.user_id);
-    const type = conversation?.conversation_type;
-    if (pref && ((type === "group" && !pref.groups_enabled) || (type === "channel" && !pref.channels_enabled) || (type === "direct" && !pref.messages_enabled))) {
-      return { sent: false, skipped: true };
-    }
-    if (!device.push_token) return { sent: false, skipped: true };
+    if (pref && (
+      (type === "group" && !pref.groups_enabled) ||
+      (type === "channel" && !pref.channels_enabled) ||
+      (type === "direct" && !pref.messages_enabled)
+    )) continue;
 
-    const payload = {
-      message: {
-        token: device.push_token,
-        data: {
-          title,
-          body: pref?.preview_enabled === false ? "پیام جدید" : String(message.body).slice(0, 300),
-          conversation_id: message.conversation_id,
-          message_id: message.id,
-        },
-        // Data-only high-priority messages ensure the app can suppress alerts
-        // for the chat currently open while still notifying in every other state.
-        android: { priority: "high", ttl: "86400s" },
-      },
-    };
+    const body = pref?.preview_enabled === false
+      ? "پیام جدید"
+      : String(message.body ?? "").slice(0, 300);
+    const tokens = groups.get(body) ?? [];
+    tokens.push(device.push_token);
+    groups.set(body, tokens);
+  }
 
+  if (!groups.size) return Response.json({ sent: 0 }, { headers: cors });
+
+  const results = await Promise.all([...groups.entries()].map(async ([body, tokens]) => {
+    let lastFailure: unknown = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (response.ok) return { sent: true, skipped: false };
-        const details = await response.text().catch(() => "");
-        // Retry transient quota/server errors once; invalid tokens and other
-        // permanent 4xx responses are not retried.
-        if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
-          await new Promise((resolve) => setTimeout(resolve, 180));
-          continue;
+        const response = await fetch(
+          `https://api.pushy.me/push?api_key=${encodeURIComponent(secretApiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: tokens,
+              data: {
+                title: senderName,
+                body,
+                message: body,
+                conversation_id: message.conversation_id,
+                message_id: message.id,
+              },
+              time_to_live: 86400,
+            }),
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.success === true) {
+          const deliveredTo = Number(result.info?.devices ?? tokens.length);
+          return { sent: Number.isFinite(deliveredTo) ? deliveredTo : tokens.length, failed: false };
         }
-        console.error("notify-message: FCM rejected device", {
-          status: response.status,
-          user_id: device.user_id,
-          details: details.slice(0, 240),
-        });
-        return { sent: false, skipped: false };
+        lastFailure = { status: response.status, code: result.code, error: result.error };
       } catch (error) {
-        if (attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 180));
-          continue;
-        }
-        console.error("notify-message: FCM request failed", { user_id: device.user_id, error });
-        return { sent: false, skipped: false };
+        lastFailure = error;
       }
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    return { sent: false, skipped: false };
+    console.error("notify-message: Pushy delivery failed after retry", lastFailure);
+    return { sent: 0, failed: true };
   }));
 
-  const sent = deliveries.filter((result) => result.sent).length;
-  const failed = deliveries.filter((result) => !result.sent && !result.skipped).length;
-  return Response.json({ sent, failed }, { headers: cors });
+  const sent = results.reduce((total, result) => total + result.sent, 0);
+  const failedGroups = results.filter((result) => result.failed).length;
+  return Response.json({ sent, failed_groups: failedGroups }, { headers: cors });
 });
