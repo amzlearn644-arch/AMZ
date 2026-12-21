@@ -148,6 +148,19 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val notificationRuntimePreferences = remember(context) {
+        context.getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
+    }
+    DisposableEffect(item.conversation.id) {
+        notificationRuntimePreferences.edit()
+            .putString("active_conversation_id", item.conversation.id)
+            .apply()
+        onDispose {
+            if (notificationRuntimePreferences.getString("active_conversation_id", null) == item.conversation.id) {
+                notificationRuntimePreferences.edit().remove("active_conversation_id").apply()
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
