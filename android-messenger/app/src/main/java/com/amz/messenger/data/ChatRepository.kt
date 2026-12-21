@@ -458,14 +458,14 @@ class ChatRepository(context: Context) {
         client.postgrest.rpc("delete_message_for_me", buildJsonObject { put("p_message_id", messageId) })
     }
 
-    suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String) {
-        db["messages"].insert(NewMessage(
+    suspend fun forwardMessage(message: ChatMessage, targetConversationId: String, senderId: String): ChatMessage {
+        return db["messages"].insert(NewMessage(
             conversationId = targetConversationId, senderId = senderId,
             body = message.body, messageType = message.messageType,
             attachmentPath = message.attachmentPath, attachmentName = message.attachmentName,
             attachmentMime = message.attachmentMime, attachmentSize = message.attachmentSize,
             forwardedFrom = message.id
-        ))
+        )).decodeSingle()
     }
 
     suspend fun pinMessage(messageId: String, pinned: Boolean) {
