@@ -161,6 +161,9 @@ fun MessengerChatScreen(
         }
     }
     val context = LocalContext.current
+    val notificationRuntimePreferences = remember(context) {
+        context.getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var chatInForeground by remember(item.conversation.id) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -176,6 +179,19 @@ fun MessengerChatScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(item.conversation.id, chatInForeground) {
+        if (chatInForeground) {
+            notificationRuntimePreferences.edit()
+                .putString("active_conversation_id", item.conversation.id)
+                .apply()
+        }
+        onDispose {
+            if (notificationRuntimePreferences.getString("active_conversation_id", null) == item.conversation.id) {
+                notificationRuntimePreferences.edit().remove("active_conversation_id").apply()
+            }
+        }
     }
 
     // Tell the backend which conversation this installation is actively showing.
