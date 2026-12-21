@@ -140,27 +140,22 @@ private fun MessengerRoot(notificationConversationId: String? = null, notificati
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current as? Activity
 
-    var showNotificationPermissionPage by rememberSaveable { mutableStateOf(false) }
-
-    suspend fun registerPushDevice() {
-        val currentActivity = activity ?: return
-        val accessToken = auth.accessToken() ?: return
-        runCatching {
-            PushyDeviceRegistration.register(currentActivity, accessToken)
-        }.onFailure {
-            Log.e("Pushy", "Device registration failed", it)
-        }
-    }
-
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            showNotificationPermissionPage = false
-            scope.launch { registerPushDevice() }
+            val currentActivity = activity
+            val accessToken = auth.accessToken()
+            if (currentActivity != null && accessToken != null) {
+                scope.launch {
+                    runCatching {
+                        PushyDeviceRegistration.register(currentActivity, accessToken)
+                    }.onFailure {
+                        Log.e("Pushy", "Device registration failed", it)
+                    }
+                }
+            }
         }
-        // Keep the in-app explanation visible after a denial so the user can
-        // open Android settings instead of silently losing notifications.
     }
 
     LaunchedEffect(userId) {
@@ -173,15 +168,15 @@ private fun MessengerRoot(notificationConversationId: String? = null, notificati
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                // This runs for every authenticated session, whether it began
-                // with registration, a fresh login, or a restored session.
-                showNotificationPermissionPage = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                showNotificationPermissionPage = false
-                registerPushDevice()
+                val accessToken = auth.accessToken() ?: return@LaunchedEffect
+                runCatching {
+                    PushyDeviceRegistration.register(currentActivity, accessToken)
+                }.onFailure {
+                    Log.e("Pushy", "Device registration failed", it)
+                }
             }
-        } else {
-            showNotificationPermissionPage = false
         }
     }
 
@@ -246,34 +241,6 @@ private fun MessengerRoot(notificationConversationId: String? = null, notificati
             onThemeToggle = { AMZThemeState.setDark(!AMZThemeState.dark) },
             notificationConversationId = notificationConversationId,
             notificationMessageId = notificationMessageId
-        )
-    }
-
-    if (showNotificationPermissionPage && userId != null && Build.VERSION.SDK_INT >= 33) {
-        AlertDialog(
-            onDismissRequest = { showNotificationPermissionPage = false },
-            title = { Text("فعال‌کردن اعلان‌های روژیناگرام") },
-            text = {
-                Text("برای دریافت پیام‌های جدید حتی وقتی برنامه بسته است، اجازهٔ ارسال اعلان‌ها را فعال کن.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }) { Text("اجازه می‌دهم") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        showNotificationPermissionPage = false
-                        val settingsIntent = Intent(
-                            android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                        ).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, appContext.packageName)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        appContext.startActivity(settingsIntent)
-                    }) { Text("تنظیمات اعلان‌ها") }
-                    TextButton(onClick = { showNotificationPermissionPage = false }) { Text("بعداً") }
-                }
-            }
         )
     }
 }
