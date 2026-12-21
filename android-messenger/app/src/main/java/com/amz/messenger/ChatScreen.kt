@@ -1346,12 +1346,17 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                             Text(person.displayName, fontSize = 13.sp)
                             Text(when (member.role) { "owner" -> "سازنده"; "admin" -> "مدیر"; else -> "@".plus(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if ((if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId else item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
+                        val canManageThisMember = if (item.conversation.conversationType == "channel") {
+                            item.conversation.createdBy == userId && member.role == "member"
+                        } else {
+                            item.myRole == "owner" || (item.myRole == "admin" && item.adminPermissions["manage_members"]?.toString() == "true")
+                        }
+                        if (canManageThisMember && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو") }
                                 DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(text = { Text("حذف از گروه") }, onClick = {
+                                    DropdownMenuItem(text = { Text(if (item.conversation.conversationType == "channel") "حذف از کانال" else "حذف از گروه") }, onClick = {
                                         menu = false
                                         scope.launch {
                                             runCatching { repo.manageMember(item.conversation.id, person.id, "remove") }
