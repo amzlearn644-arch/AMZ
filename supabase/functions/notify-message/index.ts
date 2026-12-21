@@ -103,18 +103,6 @@ Deno.serve(async (req) => {
     return new Response("Pushy is not configured yet", { status: 503, headers: cors });
   }
 
-  // Suppress pushes only for installations actively viewing this exact chat.
-  // A 60-second freshness window covers brief network hiccups; the app heartbeats every 20 seconds.
-  const { data: activeSessions, error: activeError } = await admin.from("active_chat_sessions")
-    .select("device_id")
-    .eq("conversation_id", message.conversation_id)
-    .gt("updated_at", new Date(Date.now() - 60_000).toISOString());
-  if (activeError) {
-    console.error("notify-message: active-chat lookup failed", activeError);
-    return new Response("Active chat lookup failed", { status: 500, headers: cors });
-  }
-  const activeDeviceIds = new Set((activeSessions ?? []).map((session) => session.device_id));
-
   const prefMap = new Map((prefs ?? []).map((pref) => [pref.user_id, pref]));
   const { data: conversation } = await admin.from("conversations")
     .select("conversation_type,title")
@@ -125,7 +113,9 @@ Deno.serve(async (req) => {
   // target multiple devices without leaking a recipient's private preview setting.
   const groups = new Map<string, string[]>();
   for (const device of devices ?? []) {
-    if (!device.push_token || activeDeviceIds.has(device.device_id)) continue;
+    // Send to every registered device; each Android receiver suppresses only
+    // when this exact conversation is visible in the foreground on that device.
+    if (!device.push_token) continue;
     const pref = prefMap.get(device.user_id);
     const type = conversation?.conversation_type;
     if (pref && (
