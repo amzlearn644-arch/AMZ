@@ -46,6 +46,8 @@ class EncryptedMessageCache(context: Context) {
         json.decodeFromString(ListSerializer(ChatMessage.serializer()), plain)
     }.getOrDefault(emptyList())
 
+    fun clearAll(): Boolean = preferences.edit().clear().commit()
+
     fun clear(userId: String, conversationId: String) {
         preferences.edit().remove(cacheKey(userId, conversationId)).apply()
     }
