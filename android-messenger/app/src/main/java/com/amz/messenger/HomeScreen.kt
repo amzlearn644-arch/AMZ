@@ -87,6 +87,7 @@ fun MessengerHome(
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var previewChannel by remember { mutableStateOf<Conversation?>(null) }
+    var previewGroup by remember { mutableStateOf<Conversation?>(null) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
 
@@ -407,6 +408,39 @@ fun MessengerHome(
         )
     }
 
+    if (previewGroup != null) {
+        val group = previewGroup!!
+        AlertDialog(
+            onDismissRequest = { previewGroup = null },
+            title = { Text(group.title ?: "گروه عمومی") },
+            text = {
+                Column {
+                    Text(group.description.orEmpty().ifBlank { "توضیحی برای این گروه ثبت نشده است." })
+                    Spacer(Modifier.height(8.dp))
+                    Text("گروه عمومی • عضویت از طریق جستجو", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { repository.joinPublicGroup(group.id) }
+                            .onSuccess { joined ->
+                                if (joined) {
+                                    val refreshed = repository.getConversations(userId, includeArchived = true)
+                                    conversations = refreshed
+                                    selected = refreshed.firstOrNull { it.conversation.id == group.id }
+                                    if (selected == null) onError("عضویت انجام شد اما گروه در فهرست بارگذاری نشد.")
+                                } else onError("درخواست عضویت برای تأیید مدیر ارسال شد.")
+                                previewGroup = null
+                            }
+                            .onFailure { onError(it.message ?: "عضویت در گروه ناموفق بود.") }
+                    }
+                }) { Text("عضویت در گروه") }
+            },
+            dismissButton = { TextButton(onClick = { previewGroup = null }) { Text("بستن") } }
+        )
+    }
+
     if (showSearch) MessengerSearchDialog(
         repo = repository,
         conversations = conversations,
@@ -432,6 +466,10 @@ fun MessengerHome(
             // Opening a search result is a preview only; joining is explicit.
             showSearch = false
             previewChannel = channel
+        },
+        onGroup = { group ->
+            showSearch = false
+            previewGroup = group
         }
     )
 }
