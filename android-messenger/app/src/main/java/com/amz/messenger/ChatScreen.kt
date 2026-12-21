@@ -645,6 +645,15 @@ fun MessengerChatScreen(
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 7.dp, vertical = 6.dp)) {
+                if (item.conversation.conversationType == "channel" && item.conversation.createdBy != userId) {
+                    Text(
+                        "فقط سازندهٔ کانال می‌تواند پیام منتشر کند.",
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                } else {
                 if (replyTo != null) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -815,6 +824,7 @@ fun MessengerChatScreen(
                     }, { emojiVisible = false })
                 }
                 if (recording) Text("در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                }
             }
         }
     ) { padding ->
