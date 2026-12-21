@@ -325,6 +325,23 @@ class ChatRepository(context: Context) {
         })
     }
 
+    suspend fun setConversationAdminRole(
+        conversationId: String,
+        userId: String,
+        role: String,
+        permissions: Map<String, Boolean> = emptyMap()
+    ) {
+        require(role in setOf("admin", "member"))
+        client.postgrest.rpc("set_conversation_admin_role", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_user_id", userId)
+            put("p_role", role)
+            put("p_permissions", buildJsonObject {
+                permissions.forEach { (key, enabled) -> put(key, enabled) }
+            })
+        })
+    }
+
     suspend fun getMembers(conversationId: String): List<Pair<Profile, MemberRow>> {
         val members = db["conversation_members"].select {
             filter { eq("conversation_id", conversationId) }
