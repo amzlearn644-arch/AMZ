@@ -780,6 +780,7 @@ private fun MessengerPrivacySettingsDialog(
     var photo by remember(profile.id) { mutableStateOf(profile.profilePhotoVisibility) }
     var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
     var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
+    var searchable by remember(profile.id) { mutableStateOf(profile.isSearchable) }
     var busy by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -802,6 +803,14 @@ private fun MessengerPrivacySettingsDialog(
                     }
                     Switch(checked = receipts, onCheckedChange = { receipts = it })
                 }
+                HorizontalDivider(Modifier.padding(vertical = 7.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("قابل جستجو بودن حساب", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("اگر خاموش باشد، حساب در جستجوی کاربران نمایش داده نمی‌شود.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = searchable, onCheckedChange = { searchable = it })
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.",
@@ -817,7 +826,7 @@ private fun MessengerPrivacySettingsDialog(
                     busy = true
                     scope.launch {
                         runCatching {
-                            repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts)
+                            repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts, searchable)
                             repository.getProfile(userId)
                         }.onSuccess(onSaved)
                             .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
