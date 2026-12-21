@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import android.os.Bundle
+import me.pushy.sdk.Pushy
 import android.util.Log
 import android.os.Build
 import android.graphics.Color as SystemBarColor
@@ -118,6 +119,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Re-establish Pushy's socket listener after a user force-stops and relaunches the app.
+        runCatching { Pushy.listen(this) }
+            .onFailure { Log.e("Rozhinagram-Push", "Could not restart Pushy listener", it) }
+
         // Keep both system bars visually integrated with the Telegram-like dark surface.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = SystemBarColor.rgb(14, 22, 33)
@@ -232,6 +237,7 @@ private fun MessengerRoot() {
     var busy by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = androidx.compose.ui.platform.LocalContext.current as? FragmentActivity
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     // Wait for Supabase Auth to finish loading the saved session from device storage.
@@ -246,7 +252,6 @@ private fun MessengerRoot() {
         val currentUserId = userId
         profileReady = false
         if (currentUserId != null) {
-            PushRegistration.initialize(appContext)
             val allowed = PushRegistration.registerCurrentDevice(appContext)
             if (!allowed) {
                 auth.signOut()
@@ -260,6 +265,25 @@ private fun MessengerRoot() {
                 }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
             }
         } else { profile = null; profileReady = false }
+    }
+
+    // Pushy registration is intentionally independent from the Android 13+
+    // notification permission result: Pushy.register(Activity) owns that prompt.
+    // Re-register on each authenticated cold start so stale/missing server tokens
+    // are repaired automatically without waiting for an FCM-style token callback.
+    LaunchedEffect(userId, profileReady, activity) {
+        if (userId != null && profileReady && activity != null) {
+            val accessToken = auth.accessToken()
+            if (!accessToken.isNullOrBlank()) {
+                runCatching {
+                    PushyDeviceRegistration.register(activity, accessToken)
+                }.onFailure {
+                    Log.e("Rozhinagram-Push", "Pushy device registration failed; it will retry on next app launch", it)
+                }
+            } else {
+                Log.w("Rozhinagram-Push", "Pushy registration skipped because the authenticated session has no access token")
+            }
+        }
     }
 
     LaunchedEffect(userId, lifecycleOwner, profile?.lastSeenVisibility, profile?.displayName) {
