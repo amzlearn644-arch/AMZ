@@ -202,6 +202,12 @@ class ChatRepository(context: Context) {
         userId: String
     ): List<ChatMessage> = localCache.loadMessages(userId, conversationId)
 
+    suspend fun saveCachedMessages(
+        userId: String,
+        conversationId: String,
+        messages: List<ChatMessage>
+    ) = localCache.saveMessages(userId, conversationId, messages, 100)
+
     suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 100): List<ChatMessage> {
         return try {
             val deletedForMe = runCatching {
@@ -334,28 +340,39 @@ class ChatRepository(context: Context) {
      */
     suspend fun notifyMessage(messageId: String, accessToken: String?) = withContext(Dispatchers.IO) {
         val token = accessToken?.takeIf { it.isNotBlank() } ?: return@withContext
-        val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/notify-message")
-            .openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 5_000
-            readTimeout = 7_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer $token")
-        }
-        try {
-            connection.outputStream.use {
-                it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8))
+        var lastFailure: Exception? = null
+        repeat(2) { attempt ->
+            val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/notify-message")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5_000
+                readTimeout = 7_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
             }
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IOException("Notification request failed (HTTP $status): ${response.take(180)}")
+            try {
+                connection.outputStream.use {
+                    it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8))
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    throw IOException("Notification request failed (HTTP $status): ${response.take(180)}")
+                }
+                val failedGroups = runCatching { JSONObject(response).optInt("failed_groups", 0) }.getOrDefault(0)
+                if (failedGroups == 0) return@withContext
+                lastFailure = IOException("Pushy could not deliver to $failedGroups device group(s).")
+            } catch (error: Exception) {
+                lastFailure = error
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
+            if (attempt == 0) kotlinx.coroutines.delay(250)
         }
+        throw lastFailure ?: IOException("Notification delivery failed.")
     }
 
     suspend fun createMessagePoll(
