@@ -340,39 +340,33 @@ class ChatRepository(context: Context) {
      */
     suspend fun notifyMessage(messageId: String, accessToken: String?) = withContext(Dispatchers.IO) {
         val token = accessToken?.takeIf { it.isNotBlank() } ?: return@withContext
-        var lastFailure: Exception? = null
-        repeat(2) { attempt ->
-            val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/notify-message")
-                .openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 5_000
-                readTimeout = 7_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                setRequestProperty("Authorization", "Bearer $token")
-            }
-            try {
-                connection.outputStream.use {
-                    it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8))
-                }
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) {
-                    throw IOException("Notification request failed (HTTP $status): ${response.take(180)}")
-                }
-                val failedGroups = runCatching { JSONObject(response).optInt("failed_groups", 0) }.getOrDefault(0)
-                if (failedGroups == 0) return@withContext
-                lastFailure = IOException("Pushy could not deliver to $failedGroups device group(s).")
-            } catch (error: Exception) {
-                lastFailure = error
-            } finally {
-                connection.disconnect()
-            }
-            if (attempt == 0) kotlinx.coroutines.delay(250)
+        val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/notify-message")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 9_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
         }
-        throw lastFailure ?: IOException("Notification delivery failed.")
+        try {
+            connection.outputStream.use {
+                it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                throw IOException("Notification request failed (HTTP $status): ${response.take(180)}")
+            }
+            val failedGroups = runCatching { JSONObject(response).optInt("failed_groups", 0) }.getOrDefault(0)
+            if (failedGroups > 0) {
+                throw IOException("Pushy could not deliver to $failedGroups device group(s) after server retry.")
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun createMessagePoll(
