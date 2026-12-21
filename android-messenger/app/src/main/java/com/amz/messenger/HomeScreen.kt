@@ -119,10 +119,9 @@ fun MessengerHome(
                             val cachedMessages = runCatching {
                                 repository.getCachedMessages(recentChat.conversation.id, userId)
                             }.getOrDefault(emptyList())
-                            if (cachedMessages.isEmpty()) {
-                                runCatching {
-                                    repository.getMessages(recentChat.conversation.id, userId, pageSize = 30)
-                                }
+                            // Refresh the recent window even when a cache exists; getMessages is bounded and non-blocking.
+                            runCatching {
+                                repository.getMessages(recentChat.conversation.id, userId, pageSize = 40)
                             }
                         }
                     }
@@ -325,7 +324,7 @@ fun MessengerHome(
                     MessengerTab.SAVED -> MessengerSaved(userId, repository) { message ->
                         conversations.firstOrNull { it.conversation.id == message.conversationId }?.let { selected = it }
                     }
-                    MessengerTab.SETTINGS -> MessengerSettings(profile, { showProfile = true }, { showPrivacySettings = true }, onThemeToggle, onSignOut)
+                    MessengerTab.SETTINGS -> MessengerSettings(userId, profile, repository, { showProfile = true }, { showPrivacySettings = true }, onThemeToggle, onSignOut)
                 }
             }
         }
@@ -778,7 +777,8 @@ private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (
 }
 
 @Composable
-private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
+private fun MessengerSettings(userId: String, profile: Profile?, repository: ChatRepository, onEdit: () -> Unit, onPrivacy: () -> Unit, onTheme: () -> Unit, onSignOut: () -> Unit) {
+    var showCacheManagement by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onEdit).padding(14.dp),
@@ -797,11 +797,73 @@ private fun MessengerSettings(profile: Profile?, onEdit: () -> Unit, onPrivacy: 
         MessengerSettingRow(Icons.Filled.DarkMode, "ظاهر برنامه", if (AMZThemeState.dark) "تیره" else "روشن", onTheme)
         MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy)
         MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه")
-        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها")
+        MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت کش پیام‌ها و فضای ذخیره‌شده") { showCacheManagement = true }
         MessengerSettingRow(Icons.Filled.Info, "درباره AMZ", "نسخهٔ ۰٫۴٫۲")
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
     }
+    if (showCacheManagement) MessengerCacheManagementDialog(
+        userId = userId,
+        repository = repository,
+        onDismiss = { showCacheManagement = false }
+    )
+}
+
+@Composable
+private fun MessengerCacheManagementDialog(
+    userId: String,
+    repository: ChatRepository,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var cacheBytes by remember { mutableStateOf<Long?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(userId) {
+        cacheBytes = runCatching { repository.localMessageCacheSize(userId) }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("داده و حافظه") },
+        text = {
+            Column {
+                Text("پیام‌های اخیر برای مشاهدهٔ آفلاین روی همین دستگاه نگهداری می‌شوند.")
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    cacheBytes?.let { "حجم تقریبی کش پیام‌ها: %.1f کیلوبایت".format(it / 1024.0) }
+                        ?: "در حال بررسی حجم کش…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("پاک‌کردن کش فقط نسخهٔ محلی پیام‌ها را حذف می‌کند؛ پیام‌های اصلی و گفتگوهای روی سرور دست‌نخورده می‌مانند.", fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = (cacheBytes ?: 0L) > 0L && !clearing,
+                onClick = { confirmClear = true }
+            ) { Text("پاک‌کردن کش", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("کش پیام‌ها پاک شود؟") },
+        text = { Text("فقط نسخهٔ آفلاین پیام‌ها حذف می‌شود. با اتصال دوباره، پیام‌های اخیر مجدداً از سرور دریافت می‌شوند.") },
+        confirmButton = {
+            TextButton(enabled = !clearing, onClick = {
+                confirmClear = false
+                scope.launch {
+                    clearing = true
+                    runCatching { repository.clearLocalMessageCache(userId) }
+                    cacheBytes = runCatching { repository.localMessageCacheSize(userId) }.getOrNull()
+                    clearing = false
+                }
+            }) { Text("پاک‌کردن", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("لغو") } }
+    )
 }
 
 @Composable
