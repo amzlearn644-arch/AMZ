@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,15 +27,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +92,8 @@ fun MessengerChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val messageFocusRequester = remember { FocusRequester() }
     val draftPreferences = remember(context) { context.getSharedPreferences("amz_messenger_drafts", android.content.Context.MODE_PRIVATE) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
@@ -95,13 +105,16 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
     var autoScrollToLatest by remember(item.conversation.id) { mutableStateOf(false) }
+    var initialScrollCompleted by remember(item.conversation.id) { mutableStateOf(false) }
     var messageTtlSeconds by remember(item.conversation.id) { mutableStateOf(0L) }
     var ttlMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember(item.conversation.id) { mutableStateOf(false) }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
-    var messageText by remember(item.conversation.id) {
-        mutableStateOf(draftPreferences.getString(draftKey, "").orEmpty())
+    var messageFieldValue by remember(item.conversation.id) {
+        val draft = draftPreferences.getString(draftKey, "").orEmpty()
+        mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length)))
     }
+    val messageText = messageFieldValue.text
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageIds by remember(item.conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -147,10 +160,10 @@ fun MessengerChatScreen(
         latest.filter { it.messageType == "poll" }.forEach { pollMessage ->
             runCatching { repository.getPollState(pollMessage.id, userId) }.getOrNull()?.let { refreshedPolls[pollMessage.id] = it }
         }
-        pollStates = refreshedPolls
+        if (refreshedPolls != pollStates) pollStates = refreshedPolls
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
         val shouldFollow = initialMessageId == null && (lastVisible == Int.MAX_VALUE || lastVisible >= (messages.lastIndex - 2).coerceAtLeast(0))
-        messages = latest
+        if (latest != messages) messages = latest
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (profile?.readReceiptsEnabled != false && newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
             runCatching { repository.markRead(item.conversation.id, userId) }
@@ -165,7 +178,13 @@ fun MessengerChatScreen(
             val dateSeparators = messages.indices.count { index ->
                 index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(messages[index].createdAt)
             }
-            listState.animateScrollToItem(messages.lastIndex + dateSeparators)
+            val lastItemIndex = messages.lastIndex + dateSeparators
+            if (!initialScrollCompleted) {
+                listState.scrollToItem(lastItemIndex)
+                initialScrollCompleted = true
+            } else {
+                listState.animateScrollToItem(lastItemIndex)
+            }
             autoScrollToLatest = false
         }
     }
@@ -183,9 +202,17 @@ fun MessengerChatScreen(
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
-            runCatching { repository.uploadAttachment(context, uri, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
-                .onFailure { onError(it.message ?: "ارسال فایل ناموفق بود.") }
-                .onSuccess { refresh(); onChanged() }
+            runCatching {
+                repository.uploadAttachment(context, uri, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L })
+            }.onFailure {
+                onError(it.message ?: "ارسال فایل ناموفق بود.")
+            }.onSuccess { sentMessage ->
+                messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                autoScrollToLatest = true
+                scope.launch {
+                    runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
+                }
+            }
         }
     }
 
@@ -208,6 +235,13 @@ fun MessengerChatScreen(
     }
 
     LaunchedEffect(item.conversation.id) {
+        val cachedMessages = runCatching {
+            repository.getCachedMessages(item.conversation.id, userId)
+        }.getOrDefault(emptyList())
+        if (cachedMessages.isNotEmpty()) {
+            messages = cachedMessages
+            autoScrollToLatest = true
+        }
         refresh()
         val channel = SupabaseProvider.client.channel("amz:chat:" + item.conversation.id) { isPrivate = true }
         auth.accessToken()?.let { channel.updateAuth(it) }
@@ -216,7 +250,7 @@ fun MessengerChatScreen(
             filter("conversation_id", FilterOperator.EQ, item.conversation.id)
         }
         val presenceEvents = channel.presenceChangeFlow()
-        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh(); onChanged() } }
+        val messageJob = launch(start = CoroutineStart.UNDISPATCHED) { events.collect { refresh() } }
         val presenceJob = launch(start = CoroutineStart.UNDISPATCHED) {
             presenceEvents.collect { action ->
                 val joins = runCatching { action.decodeJoinsAs<ChatPresence>() }.getOrDefault(emptyList())
@@ -229,7 +263,7 @@ fun MessengerChatScreen(
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
             updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(12_000); refresh() }
+            while (isActive) { delay(30_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
@@ -654,16 +688,32 @@ fun MessengerChatScreen(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { emojiVisible = !emojiVisible }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
+                    IconButton(onClick = {
+                        if (emojiVisible) {
+                            emojiVisible = false
+                            messageFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        } else {
+                            emojiVisible = true
+                            keyboardController?.hide()
+                        }
+                    }) { Icon(Icons.Filled.Mood, "ایموجی", tint = Color(0xFF6ABBEF)) }
                     IconButton(onClick = { attachmentPicker.launch("*/*") }) { Icon(Icons.Filled.AttachFile, "پیوست") }
                     IconButton(onClick = { attachmentPicker.launch("image/*") }) { Icon(Icons.Filled.Image, "تصویر") }
                     OutlinedTextField(
-                        messageText,
-                        { messageText = it },
-                        modifier = Modifier.weight(1f),
+                        value = messageFieldValue,
+                        onValueChange = { messageFieldValue = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(messageFocusRequester)
+                            .onFocusChanged { if (it.isFocused) emojiVisible = false },
                         placeholder = { Text("پیام...", fontSize = 14.sp) },
                         maxLines = 4,
                         shape = RoundedCornerShape(24.dp),
+                        textStyle = TextStyle(
+                            textAlign = TextAlign.Start,
+                            textDirection = TextDirection.ContentOrRtl
+                        ),
                         visualTransformation = RtlEmojiVisualTransformation
                     )
                     if (messageText.isNotBlank()) {
@@ -671,7 +721,7 @@ fun MessengerChatScreen(
                             enabled = !busy,
                             onClick = {
                                 val text = messageText
-                                messageText = ""
+                                messageFieldValue = TextFieldValue("")
                                 busy = true
                                 scope.launch {
                                     val sent = runCatching {
@@ -683,12 +733,20 @@ fun MessengerChatScreen(
                                             ttlSeconds = messageTtlSeconds.takeIf { it > 0L }
                                         )
                                     }
-                                    sent.onFailure { onError(it.message ?: "ارسال پیام ناموفق بود."); messageText = text }
+                                    sent.onFailure {
+                                        onError(it.message ?: "ارسال پیام ناموفق بود.")
+                                        messageFieldValue = TextFieldValue(text, selection = TextRange(text.length))
+                                    }
+                                    sent.onSuccess { sentMessage ->
+                                        messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        autoScrollToLatest = true
+                                        scope.launch {
+                                            runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
+                                        }
+                                    }
                                     if (sent.isSuccess) {
                                         replyTo = null
                                         draftPreferences.edit().remove(draftKey).apply()
-                                        refresh()
-                                        onChanged()
                                     }
                                     busy = false
                                 }
@@ -707,9 +765,17 @@ fun MessengerChatScreen(
                                 voiceRecorder = null
                                 recording = false
                                 if (file != null) scope.launch {
-                                    runCatching { repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L }) }
-                                        .onFailure { onError(it.message ?: "ارسال پیام صوتی ناموفق بود.") }
-                                        .onSuccess { refresh(); onChanged() }
+                                    runCatching {
+                                        repository.uploadVoiceFile(file, item.conversation.id, userId, messageTtlSeconds.takeIf { it > 0L })
+                                    }.onFailure {
+                                        onError(it.message ?: "ارسال پیام صوتی ناموفق بود.")
+                                    }.onSuccess { sentMessage ->
+                                        messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        autoScrollToLatest = true
+                                        scope.launch {
+                                            runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
+                                        }
+                                    }
                                     file.delete()
                                 }
                             }
@@ -718,8 +784,15 @@ fun MessengerChatScreen(
                         }
                     }
                 }
-                AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ messageText += it; emojiVisible = false }, { emojiVisible = false })
+                if (emojiVisible) {
+                    MessengerEmojiPicker({ emoji ->
+                        val current = messageFieldValue
+                        val start = current.selection.min.coerceIn(0, current.text.length)
+                        val end = current.selection.max.coerceIn(start, current.text.length)
+                        val updated = current.text.replaceRange(start, end, emoji)
+                        val cursor = start + emoji.length
+                        messageFieldValue = TextFieldValue(updated, selection = TextRange(cursor))
+                    }, { emojiVisible = false })
                 }
                 if (recording) Text("در حال ضبط پیام صوتی؛ برای پایان و ارسال دوباره لمس کن.", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
             }
@@ -727,7 +800,7 @@ fun MessengerChatScreen(
     ) { padding ->
         if (messages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding)) { MessengerEmpty("گفتگو شروع نشده", "اولین پیام را بفرست.") }
         else LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 9.dp)) {
-            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+            itemsIndexed(messages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, message ->
                 if (index == 0 || messengerDateKey(messages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
@@ -1510,7 +1583,6 @@ fun MessengerEmpty(title: String, subtitle: String) {
  */
 private fun rtlEmojiDisplayText(value: String): String {
     if (value.isEmpty()) return value
-
     val hasRtlText = value.any { char ->
         when (Character.getDirectionality(char)) {
             Character.DIRECTIONALITY_RIGHT_TO_LEFT,
@@ -1520,8 +1592,16 @@ private fun rtlEmojiDisplayText(value: String): String {
             else -> false
         }
     }
-    if (!hasRtlText || !endsWithEmoji(value)) return value
-    return if (value.endsWith("\u200F")) value else value + "\u200F"
+    if (!hasRtlText) return value
+
+    val normalized = buildString(value.length + value.count { it == '\n' } + 1) {
+        value.forEach { char ->
+            append(char)
+            // Give every new paragraph an explicit RTL base direction.
+            if (char == '\n') append('\u200F')
+        }
+    }
+    return if (endsWithEmoji(value)) normalized + '\u200F' else normalized
 }
 
 private fun endsWithEmoji(value: String): Boolean {
@@ -1542,15 +1622,31 @@ private fun endsWithEmoji(value: String): Boolean {
 
 private object RtlEmojiVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val transformed = rtlEmojiDisplayText(text.text)
-        if (transformed == text.text) return TransformedText(text, OffsetMapping.Identity)
+        val original = text.text
+        val transformed = rtlEmojiDisplayText(original)
+        if (transformed == original) return TransformedText(text, OffsetMapping.Identity)
 
-        val originalLength = text.length
+        val originalLength = original.length
+        val hasRtlText = original.any { char ->
+            Character.getDirectionality(char) == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+                Character.getDirectionality(char) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        }
+        val hasTrailingEmojiMarker = hasRtlText && endsWithEmoji(original)
         return TransformedText(
             AnnotatedString(transformed),
             object : OffsetMapping {
-                override fun originalToTransformed(offset: Int): Int = offset.coerceIn(0, originalLength)
-                override fun transformedToOriginal(offset: Int): Int = offset.coerceIn(0, originalLength)
+                override fun originalToTransformed(offset: Int): Int {
+                    val safe = offset.coerceIn(0, originalLength)
+                    val paragraphMarks = original.take(safe).count { it == '\n' }
+                    val trailingMark = if (safe == originalLength && hasTrailingEmojiMarker) 1 else 0
+                    return (safe + paragraphMarks + trailingMark).coerceIn(0, transformed.length)
+                }
+
+                override fun transformedToOriginal(offset: Int): Int {
+                    val safe = offset.coerceIn(0, transformed.length)
+                    val insertedMarks = transformed.take(safe).count { it == '\u200F' }
+                    return (safe - insertedMarks).coerceIn(0, originalLength)
+                }
             }
         )
     }
