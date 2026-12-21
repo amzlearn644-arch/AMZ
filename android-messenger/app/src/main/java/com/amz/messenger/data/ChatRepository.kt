@@ -44,6 +44,12 @@ import java.net.URL
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.minutes
 
+@kotlinx.serialization.Serializable
+private data class MessageIdOnly(val id: String)
+
+@kotlinx.serialization.Serializable
+private data class MessageDeletionIdOnly(@kotlinx.serialization.SerialName("message_id") val messageId: String)
+
 private fun persianDigits(value: String): String = value.map { ch ->
     if (ch in '0'..'9') ('۰'.code + (ch.code - '0'.code)).toChar() else ch
 }.joinToString("")
@@ -531,6 +537,23 @@ class ChatRepository {
             offset += batchSize
         }
         return visible.take(requested).asReversed()
+    }
+
+    suspend fun getExistingMessageIds(messageIds: List<String>, userId: String): Set<String> {
+        val ids = messageIds.distinct()
+        if (ids.isEmpty()) return emptySet()
+        val existing = ids.chunked(200).flatMap { batch ->
+            db["messages"].select(columns = Columns.raw("id")) {
+                filter { isIn("id", batch) }
+                limit(batch.size.toLong())
+            }.decodeList<MessageIdOnly>()
+        }.map { it.id }.toSet()
+        if (existing.isEmpty()) return emptySet()
+        val hidden = db["message_deletions"].select(columns = Columns.raw("message_id")) {
+            filter { eq("user_id", userId); isIn("message_id", existing.toList()) }
+            limit(existing.size.toLong())
+        }.decodeList<MessageDeletionIdOnly>().map { it.messageId }.toSet()
+        return existing - hidden
     }
 
     suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
