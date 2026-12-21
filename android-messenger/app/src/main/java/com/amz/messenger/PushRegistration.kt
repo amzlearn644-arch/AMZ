@@ -28,7 +28,21 @@ object PushRegistration {
             SupabaseProvider.client.postgrest.rpc("check_current_device", buildJsonObject {
                 put("p_device_id", deviceId)
             }).decodeAs<Boolean>()
-        }.getOrDefault(false)
+        }.getOrDefault(false).also { allowed ->
+            if (allowed) markSignedIn(context)
+        }
+    }
+
+    fun markSignedIn(context: Context) {
+        context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, true).apply()
+    }
+
+    fun markSignedOut(context: Context) {
+        context.getSharedPreferences(PUSH_PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ACCOUNT_SIGNED_IN_KEY, false).apply()
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+            ?.cancelAll()
     }
 
     fun currentDeviceId(context: Context): String {
@@ -37,4 +51,7 @@ object PushRegistration {
             prefs.edit().putString("device_id", it).apply()
         }
     }
+
+    private const val PUSH_PREFERENCES = "amz_push_preferences"
+    const val ACCOUNT_SIGNED_IN_KEY = "account_signed_in"
 }
