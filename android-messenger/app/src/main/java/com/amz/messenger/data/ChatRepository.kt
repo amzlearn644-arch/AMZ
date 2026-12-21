@@ -229,7 +229,8 @@ class ChatRepository(context: Context) {
                 archived = member.isArchived,
                 muted = member.isMuted,
                 myRole = member.role,
-                peerId = peer?.userId
+                peerId = peer?.userId,
+                adminPermissions = member.adminPermissions
             )
         }
         val sorted = items.sortedWith(compareByDescending<ConversationItem> { it.lastMessage?.createdAt ?: it.conversation.createdAt })
