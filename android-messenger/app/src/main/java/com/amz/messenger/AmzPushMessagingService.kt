@@ -30,6 +30,12 @@ class AmzPushMessagingService : FirebaseMessagingService() {
         val channelId = if (isEnglish) "rozhinagram_messages_en" else "rozhinagram_messages_fa"
         val channelName = if (isEnglish) "Messages" else "پیام‌های Rozhinagram"
         val conversationId = message.data["conversation_id"]
+        val runtime = getSharedPreferences("rozhinagram_notification_runtime", Context.MODE_PRIVATE)
+        val appIsForeground = runtime.getBoolean("app_in_foreground", false)
+        val activeConversationId = runtime.getString("active_conversation_id", null)
+        // Suppress only the conversation currently open on screen. The same
+        // incoming message must notify while the app is backgrounded or in another tab.
+        if (appIsForeground && !conversationId.isNullOrBlank() && activeConversationId == conversationId) return
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("conversation_id", conversationId)
