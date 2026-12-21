@@ -24,6 +24,7 @@
         <receiver android:name=".PushReceiver" android:exported="false">
             <intent-filter><action android:name="pushy.me" /></intent-filter>
         </receiver>
+        <receiver android:name=".NotificationActionReceiver" android:exported="false" />
         <receiver android:name="me.pushy.sdk.receivers.PushyUpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
