@@ -49,9 +49,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     else -> return@launch
                 }
 
-                intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1).takeIf { it >= 0 }?.let {
-                    (appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
-                        ?.cancel(it)
+                val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as? android.app.NotificationManager
+                // Mark-as-read and reply both acknowledge the conversation, so clear
+                // every visible notification belonging to this chat, not other chats.
+                val tagged = runCatching {
+                    notificationManager?.activeNotifications
+                        ?.filter { it.tag == conversationId }
+                        ?.forEach { notificationManager.cancel(it.tag, it.id) }
+                }.isSuccess
+                if (!tagged) {
+                    intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1).takeIf { it >= 0 }?.let {
+                        notificationManager?.cancel(it)
+                    }
                 }
             } catch (error: Throwable) {
                 Log.w("Rozhinagram-Push", "Notification action could not be completed", error)
