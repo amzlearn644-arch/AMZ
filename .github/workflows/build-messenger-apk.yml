@@ -104,7 +104,7 @@ jobs:
         with:
           tag_name: rozhinagram-build-${{ github.run_number }}
           name: Rozhinagram build ${{ github.run_number }}
-          prerelease: true
+          prerelease: false
           generate_release_notes: true
           files: android-messenger/app/build/outputs/apk/${{ env.SIGNING_KEY_PRESENT == 'true' && 'release' || 'debug' }}/Rozhinagram.apk
         env:
