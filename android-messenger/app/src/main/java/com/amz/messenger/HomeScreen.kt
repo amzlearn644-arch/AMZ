@@ -84,6 +84,7 @@ fun MessengerHome(
                 selected = selected?.let { current ->
                     cached.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
+                loading = false
             } else {
                 loading = true
             }
