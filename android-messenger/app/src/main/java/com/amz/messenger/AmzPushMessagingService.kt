@@ -53,6 +53,8 @@ class AmzPushMessagingService : FirebaseMessagingService() {
             .setContentTitle(title)
             .setContentText(if (preview) body else hiddenPreview)
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (preview) body else hiddenPreview))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true).setContentIntent(pending).build()
         manager.notify(conversationId?.hashCode() ?: System.currentTimeMillis().toInt(), notification)
     }
