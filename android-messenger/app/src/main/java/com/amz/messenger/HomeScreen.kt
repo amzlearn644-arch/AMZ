@@ -1069,13 +1069,15 @@ private fun MessengerSearchDialog(
     onDismiss: () -> Unit,
     onUser: (Profile) -> Unit,
     onMessage: (ChatMessage) -> Unit,
-    onChannel: (Conversation) -> Unit
+    onChannel: (Conversation) -> Unit,
+    onGroup: (Conversation) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(0) }
     var users by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var channels by remember { mutableStateOf<List<Conversation>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<Conversation>>(emptyList()) }
 
     LaunchedEffect(query, selectedTab) {
         val clean = query.trim()
@@ -1083,12 +1085,14 @@ private fun MessengerSearchDialog(
             users = emptyList()
             messages = emptyList()
             channels = emptyList()
+            groups = emptyList()
         } else {
             delay(250)
             when (selectedTab) {
                 0 -> users = runCatching { repo.searchUsers(clean, 50) }.getOrDefault(emptyList())
                 1 -> messages = runCatching { repo.searchAllMessages(clean, 60) }.getOrDefault(emptyList())
                 2 -> channels = runCatching { repo.searchPublicChannels(clean, 40) }.getOrDefault(emptyList())
+                3 -> groups = runCatching { repo.searchPublicGroups(clean, 40) }.getOrDefault(emptyList())
             }
         }
     }
@@ -1107,7 +1111,7 @@ private fun MessengerSearchDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 TabRow(selectedTabIndex = selectedTab) {
-                    listOf("کاربران", "پیام‌ها", "کانال‌ها").forEachIndexed { index, label ->
+                    listOf("کاربران", "پیام‌ها", "کانال‌ها", "گروه‌ها").forEachIndexed { index, label ->
                         Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(label) })
                     }
                 }
@@ -1145,7 +1149,7 @@ private fun MessengerSearchDialog(
                             }
                         }
                     }
-                    else -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                    2 -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
                         items(channels, key = { it.id }) { channel ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { onChannel(channel) }.padding(vertical = 8.dp),
@@ -1162,6 +1166,22 @@ private fun MessengerSearchDialog(
                                     color = messengerAccent,
                                     fontSize = 11.sp
                                 )
+                            }
+                        }
+                    }
+                    3 -> LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                        items(groups, key = { it.id }) { group ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onGroup(group) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Groups, null, tint = messengerAccent)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.title ?: "گروه عمومی", fontWeight = FontWeight.SemiBold)
+                                    Text(group.description.orEmpty().ifBlank { "گروه عمومی" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                }
+                                Text("مشاهده", color = messengerAccent, fontSize = 11.sp)
                             }
                         }
                     }
