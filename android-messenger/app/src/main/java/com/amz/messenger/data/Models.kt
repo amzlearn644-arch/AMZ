@@ -69,7 +69,8 @@ data class ConversationItem(
     val archived: Boolean = false,
     val muted: Boolean = false,
     val myRole: String = "member",
-    val peerId: String? = null
+    val peerId: String? = null,
+    val adminPermissions: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())
 )
 
 @Serializable
