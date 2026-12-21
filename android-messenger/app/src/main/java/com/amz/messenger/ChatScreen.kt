@@ -444,7 +444,7 @@ fun MessengerChatScreen(
     if (showConversationSettings) {
         ConversationSettingsDialog(
             item = item,
-            canEdit = item.myRole == "owner" || item.myRole == "admin",
+            canEdit = if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId else item.myRole == "owner" || item.myRole == "admin",
             onDismiss = { showConversationSettings = false },
             onSave = { title, description, slowMode ->
                 scope.launch {
@@ -1242,7 +1242,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                             Text(person.displayName, fontSize = 13.sp)
                             Text(when (member.role) { "owner" -> "سازنده"; "admin" -> "مدیر"; else -> "@".plus(person.username) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if ((item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
+                        if ((if (item.conversation.conversationType == "channel") item.conversation.createdBy == userId else item.myRole == "owner" || item.myRole == "admin") && person.id != userId && member.role != "owner") {
                             var menu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "مدیریت عضو") }
@@ -1255,7 +1255,7 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                                                 .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                         }
                                     })
-                                    if (item.myRole == "owner") DropdownMenuItem(
+                                    if (item.conversation.conversationType != "channel" && item.myRole == "owner") DropdownMenuItem(
                                         text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
                                         onClick = {
                                             menu = false
