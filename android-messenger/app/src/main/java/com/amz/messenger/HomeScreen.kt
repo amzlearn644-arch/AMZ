@@ -85,6 +85,7 @@ fun MessengerHome(
     var showProfile by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var previewChannel by remember { mutableStateOf<Conversation?>(null) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
 
@@ -366,6 +367,45 @@ fun MessengerHome(
         onSaved = { onProfileChanged(it); showPrivacySettings = false },
         onError = onError
     )
+    if (previewChannel != null) {
+        val channel = previewChannel!!
+        AlertDialog(
+            onDismissRequest = { previewChannel = null },
+            title = { Text(channel.title ?: "کانال") },
+            text = {
+                Column {
+                    Text(channel.description.orEmpty().ifBlank { "توضیحی برای این کانال ثبت نشده است." })
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (conversations.any { it.conversation.id == channel.id }) "عضو این کانال هستی." else "برای دیدن پیام‌ها ابتدا عضو کانال شو.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                if (conversations.any { it.conversation.id == channel.id }) {
+                    TextButton(onClick = {
+                        selected = conversations.first { it.conversation.id == channel.id }
+                        previewChannel = null
+                    }) { Text("بازکردن کانال") }
+                } else {
+                    TextButton(onClick = {
+                        val target = channel
+                        scope.launch {
+                            runCatching { repository.joinPublicChannel(target.id, userId) }
+                                .onSuccess {
+                                    val refreshed = repository.getConversations(userId, includeArchived = true)
+                                    conversations = refreshed
+                                    selected = refreshed.firstOrNull { it.conversation.id == target.id }
+                                    if (selected == null) onError("عضویت انجام شد اما کانال در فهرست بارگذاری نشد.")
+                                    previewChannel = null
+                                }
+                                .onFailure { onError(it.message ?: "پیوستن به کانال ناموفق بود.") }
+                        }
+                    }) { Text("عضویت در کانال") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { previewChannel = null }) { Text("بستن") } }
+        )
+    }
+
     if (showSearch) MessengerSearchDialog(
         repo = repository,
         conversations = conversations,
@@ -388,18 +428,9 @@ fun MessengerHome(
             } ?: onError("گفتگوی مربوط به این پیام در فهرست فعلی پیدا نشد.")
         },
         onChannel = { channel ->
+            // Opening a search result is a preview only; joining is explicit.
             showSearch = false
-            scope.launch {
-                runCatching {
-                    if (conversations.none { it.conversation.id == channel.id }) {
-                        repository.joinPublicChannel(channel.id, userId)
-                    }
-                    val refreshed = repository.getConversations(userId, includeArchived = true)
-                    conversations = refreshed
-                    selected = refreshed.firstOrNull { it.conversation.id == channel.id }
-                        ?: error("عضویت در کانال تأیید نشد.")
-                }.onFailure { onError(it.message ?: "پیوستن به کانال ناموفق بود.") }
-            }
+            previewChannel = channel
         }
     )
 }
