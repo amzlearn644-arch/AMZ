@@ -935,11 +935,18 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     var bio by remember { mutableStateOf(profile.bio.orEmpty()) }
     var visibility by remember { mutableStateOf(profile.lastSeenVisibility) }
     var avatarUrl by remember { mutableStateOf(profile.avatarUrl) }
+    var photos by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(userId) {
+        photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(emptyList())
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { repo.updateAvatar(userId, uri, context) }
-                .onSuccess { avatarUrl = it }
+                .onSuccess {
+                    avatarUrl = it
+                    photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(photos)
+                }
                 .onFailure { onError(it.message ?: "آپلود تصویر ناموفق بود.") }
         }
     }
@@ -950,7 +957,42 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MessengerAvatar(avatarUrl, name, 56)
                     Spacer(Modifier.width(10.dp))
-                    OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, enabled = photos.size < 6) { Text("افزودن عکس") }
+                }
+                if (photos.isNotEmpty()) {
+                    Text("عکس‌های پروفایل • ${photos.size}/۶", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(photos, key = { it }) { photo ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box {
+                                    AsyncImage(
+                                        model = photo,
+                                        contentDescription = "عکس پروفایل",
+                                        modifier = Modifier.size(58.dp).clip(CircleShape).clickable {
+                                            scope.launch {
+                                                runCatching { repo.setPrimaryProfilePhoto(userId, photo); avatarUrl = photo }
+                                                    .onFailure { onError(it.message ?: "تغییر عکس اصلی ناموفق بود.") }
+                                            }
+                                        }
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repo.deleteProfilePhoto(userId, photo) }
+                                                    .onSuccess {
+                                                        photos = repo.getProfilePhotos(userId)
+                                                        avatarUrl = repo.getProfile(userId).avatarUrl
+                                                    }
+                                                    .onFailure { onError(it.message ?: "حذف عکس ناموفق بود.") }
+                                            }
+                                        },
+                                        modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+                                    ) { Icon(Icons.Filled.Close, "حذف عکس", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp)) }
+                                }
+                                Text(if (photo == avatarUrl) "اصلی" else "انتخاب", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
                 OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("دربارهٔ من") }, minLines = 2)
