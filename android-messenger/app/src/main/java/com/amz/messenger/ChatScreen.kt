@@ -565,13 +565,13 @@ fun MessengerChatScreen(
                         IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب") }
                     } else {
                     IconButton(onClick = { showPinned = true }) { Icon(Icons.Filled.PushPin, "پیام‌های سنجاق‌شده") }
-                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو") }
+                    if (item.conversation.conversationType == "group") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گروه") }
                     IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو") }
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(
+                            if (item.conversation.conversationType != "direct") DropdownMenuItem(
                                 text = { Text("ساخت لینک دعوت") },
                                 leadingIcon = { Icon(Icons.Filled.Link, null) },
                                 onClick = {
