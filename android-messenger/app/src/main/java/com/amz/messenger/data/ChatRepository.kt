@@ -208,7 +208,7 @@ class ChatRepository(context: Context) {
         messages: List<ChatMessage>
     ) = localCache.saveMessages(userId, conversationId, messages, 100)
 
-    suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 100): List<ChatMessage> {
+    suspend fun getMessages(conversationId: String, userId: String, pageSize: Int = 200): List<ChatMessage> {
         return try {
             val deletedForMe = runCatching {
                 db["message_deletions"].select {
@@ -219,7 +219,7 @@ class ChatRepository(context: Context) {
             val latest = db["messages"].select {
                 filter { eq("conversation_id", conversationId) }
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-                limit(pageSize.coerceIn(1, 100).toLong())
+                limit(pageSize.coerceIn(1, 200).toLong())
             }.decodeList<ChatMessage>().asReversed().filterNot { it.id in deletedForMe }
             localCache.saveMessages(userId, conversationId, latest, 100)
             latest
