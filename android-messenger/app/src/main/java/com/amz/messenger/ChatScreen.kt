@@ -674,9 +674,10 @@ fun MessengerChatScreen(
                                 }
                             )
                             val canManageConversation = if (item.conversation.conversationType == "channel") {
-                                item.conversation.createdBy == userId || item.myRole == "owner"
+                                item.conversation.createdBy == userId && item.myRole == "owner"
                             } else {
-                                item.myRole == "owner" || item.myRole == "admin"
+                                item.myRole == "owner" ||
+                                    (item.myRole == "admin" && item.adminPermissions["manage_info"]?.toString() == "true")
                             }
                             if (item.conversation.conversationType != "direct" && canManageConversation) {
                                 DropdownMenuItem(
