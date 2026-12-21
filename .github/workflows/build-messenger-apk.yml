@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - rozhinagram-polish-2026-12
+      - rozhinagram-fixes-2026-12
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
       - "supabase/functions/delete-account/**"
+      - "supabase/functions/notify-message/**"
       - "supabase/migrations/**"
       - ".github/workflows/build-messenger-apk.yml"
   pull_request:
