@@ -103,6 +103,18 @@ object MessengerChatStyleState {
 }
 
 class MainActivity : FragmentActivity() {
+    override fun onStart() {
+        super.onStart()
+        getSharedPreferences("rozhinagram_notification_runtime", MODE_PRIVATE)
+            .edit().putBoolean("app_in_foreground", true).apply()
+    }
+
+    override fun onStop() {
+        getSharedPreferences("rozhinagram_notification_runtime", MODE_PRIVATE)
+            .edit().putBoolean("app_in_foreground", false).apply()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
