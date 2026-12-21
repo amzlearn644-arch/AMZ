@@ -72,6 +72,10 @@ class ChatRepository(context: Context) {
         require(mime in setOf("image/jpeg", "image/png", "image/webp", "image/avif")) {
             "فرمت تصویر پروفایل پشتیبانی نمی‌شود."
         }
+        val currentCount = db["profile_photos"].select {
+            filter { eq("user_id", userId) }
+        }.decodeList<ProfilePhotoRow>().size
+        require(currentCount < 6) { "حداکثر ۶ عکس پروفایل می‌توانی داشته باشی؛ ابتدا یکی را حذف کن." }
         val bytes = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("تصویر قابل خواندن نیست.")
@@ -87,14 +91,9 @@ class ChatRepository(context: Context) {
         client.storage.from("amz-avatars").upload(path, bytes)
         val publicUrl = "${com.amz.messenger.BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/$path"
         db["profiles"].update({ set("avatar_url", publicUrl) }) { filter { eq("id", userId) } }
-        val currentCount = runCatching {
-            db["profile_photos"].select { filter { eq("user_id", userId) } }.decodeList<ProfilePhotoRow>().size
-        }.getOrDefault(0)
-        if (currentCount < 6) {
-            db["profile_photos"].insert(buildJsonObject {
-                put("user_id", userId); put("storage_path", path); put("position", currentCount)
-            })
-        }
+        db["profile_photos"].insert(buildJsonObject {
+            put("user_id", userId); put("storage_path", path); put("position", currentCount)
+        })
         return publicUrl
     }
 
@@ -104,7 +103,9 @@ class ChatRepository(context: Context) {
             order("position", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(6)
         }.decodeList<ProfilePhotoRow>()
-        return rows.map { "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/${it.storagePath}" }
+        val stored = rows.map { "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/amz-avatars/${it.storagePath}" }
+        val primary = getProfile(userId).avatarUrl
+        return (listOfNotNull(primary) + stored).distinct().take(6)
     }
 
     suspend fun setPrimaryProfilePhoto(userId: String, photoUrl: String) {
