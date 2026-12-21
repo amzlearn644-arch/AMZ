@@ -334,10 +334,10 @@ fun MessengerHome(
         scope.launch {
             repository.getConversations(userId).firstOrNull { it.conversation.id == id }?.let { selected = it }
         }
-    }, { title, selectedPeople ->
+    }, { title, selectedPeople, isPublic ->
         showNewChat = false
         scope.launch {
-            runCatching { repository.createGroup(title, selectedPeople.map { it.id }) }
+            runCatching { repository.createGroup(title, selectedPeople.map { it.id }, isPublic) }
                 .onSuccess { reload(); onError("گروه ساخته شد.") }
                 .onFailure { onError(it.message ?: "ساخت گروه ناموفق بود.") }
         }
@@ -586,11 +586,12 @@ private fun MessengerNewChat(
     conversations: List<ConversationItem>,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
-    onGroup: (String, List<Profile>) -> Unit
+    onGroup: (String, List<Profile>, Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(false) }
+    var isPublic by remember { mutableStateOf(false) }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var selected by remember { mutableStateOf<List<Profile>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -602,6 +603,13 @@ private fun MessengerNewChat(
                 if (group) {
                     OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("نام گروه") })
                     Text("انتخاب اعضا: ".plus(selected.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("گروه عمومی", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("در جستجوی عمومی نمایش داده شود", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = isPublic, onCheckedChange = { isPublic = it })
+                    }
                 }
                 OutlinedTextField(query, {
                     query = it
@@ -627,7 +635,7 @@ private fun MessengerNewChat(
             }
         },
         confirmButton = {
-            if (group) TextButton(enabled = title.trim().length >= 2 && selected.isNotEmpty(), onClick = { onGroup(title, selected) }) { Text("ساخت گروه") }
+            if (group) TextButton(enabled = title.trim().length >= 2 && selected.isNotEmpty(), onClick = { onGroup(title, selected, isPublic) }) { Text("ساخت گروه") }
             else TextButton(onClick = { group = true }) { Text("ساخت گروه") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
