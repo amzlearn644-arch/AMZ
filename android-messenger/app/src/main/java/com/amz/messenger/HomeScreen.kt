@@ -113,7 +113,7 @@ fun MessengerHome(
                     refreshed.firstOrNull { it.conversation.id == current.conversation.id } ?: current
                 }
                 // Warm a small offline window for the most recent chats without blocking the UI.
-                if (hasValidatedInternet(context)) {
+                if (selected == null && hasValidatedInternet(context)) {
                     refreshed.take(5).forEach { recentChat ->
                         AMZBackgroundScope.scope.launch {
                             val cachedMessages = runCatching {
@@ -140,7 +140,9 @@ fun MessengerHome(
         reload()
         while (true) {
             delay(10_000)
-            if (selected == null) reload()
+            // Keep the conversation index fresh even while a chat is open. This is
+            // important when a brand-new incoming direct conversation is created.
+            reload()
         }
     }
 
@@ -475,10 +477,19 @@ fun MessengerHome(
 
 @Composable
 private fun MessengerDrawerHeader(profile: Profile?, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF234A68), Color(0xFF142638)))).clickable(onClick = onClick).padding(19.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Brush.linearGradient(
+                colors = listOf(Color(0xFF315D78), Color(0xFF23465F), Color(0xFF172B3B)),
+                start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f)
+            ))
+            .clickable(onClick = onClick)
+            .padding(19.dp)
+    ) {
         MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 60)
         Spacer(Modifier.height(10.dp))
-        Text(profile?.displayName ?: "حساب AMZ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(profile?.displayName ?: "حساب روژیناگرام", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text("@".plus(profile?.username.orEmpty()), color = Color(0xFFB6D1E5), fontSize = 12.sp)
         if (!profile?.bio.isNullOrBlank()) Text(profile?.bio.orEmpty(), color = Color(0xFFD6E5F0), fontSize = 12.sp)
     }
