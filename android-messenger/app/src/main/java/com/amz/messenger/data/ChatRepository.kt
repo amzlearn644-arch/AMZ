@@ -379,6 +379,13 @@ class ChatRepository(context: Context) {
         })
     }
 
+    suspend fun setGroupVisibility(conversationId: String, isPublic: Boolean) {
+        client.postgrest.rpc("set_group_visibility", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_is_public", isPublic)
+        })
+    }
+
     suspend fun sendText(
         conversationId: String,
         senderId: String,
