@@ -559,7 +559,7 @@ fun MessengerChatScreen(
                         val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
                         val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
                         val peerTyping = directPeerId != null && presenceByUser[directPeerId]?.typing == true
-                        val peerOnline = directPeerId != null && presenceByUser.containsKey(directPeerId)
+                        val peerOnline = directPeerId != null && (presenceByUser.containsKey(directPeerId) || messengerIsRecentlyOnline(peerProfile?.lastSeenAt))
                         Row(Modifier.clickable(enabled = directPeerId != null) { showPeerProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             MessengerAvatar(if (canShowPeerPhoto) item.avatarUrl else null, item.title, 38)
                             Spacer(Modifier.width(8.dp))
@@ -624,10 +624,15 @@ fun MessengerChatScreen(
                                     }
                                 }
                             )
-                            if (item.conversation.conversationType != "direct") {
+                            val canManageConversation = if (item.conversation.conversationType == "channel") {
+                                item.conversation.createdBy == userId || item.myRole == "owner"
+                            } else {
+                                item.myRole == "owner" || item.myRole == "admin"
+                            }
+                            if (item.conversation.conversationType != "direct" && canManageConversation) {
                                 DropdownMenuItem(
-                                    text = { Text("اطلاعات و تنظیمات گفتگو") },
-                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    text = { Text(if (item.conversation.conversationType == "channel") "مدیریت کانال" else "مدیریت گروه") },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, null) },
                                     onClick = {
                                         menu = false
                                         showConversationSettings = true
@@ -1661,6 +1666,15 @@ private fun messengerDateLabel(value: String): String = runCatching {
         else -> DateTimeFormatter.ofPattern("yyyy/MM/dd").format(date)
     }
 }.getOrDefault("")
+
+private fun messengerIsRecentlyOnline(value: String?): Boolean {
+    if (value.isNullOrBlank()) return false
+    return runCatching {
+        val seen = Instant.parse(value)
+        val ageSeconds = java.time.Duration.between(seen, Instant.now()).seconds
+        ageSeconds in 0..100
+    }.getOrDefault(false)
+}
 
 private fun messengerLastSeen(value: String?): String {
     if (value.isNullOrBlank()) return "آخرین بازدید نامشخص"
