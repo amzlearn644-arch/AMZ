@@ -177,6 +177,7 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     val listState = rememberLazyListState()
+    var hasPerformedInitialScroll by remember(item.conversation.id) { mutableStateOf(false) }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -329,7 +330,6 @@ fun MessengerChatScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var voiceUploadProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
 
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -536,9 +536,15 @@ fun MessengerChatScreen(
                 index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
             }
             val topicHeader = if (activeTopicName != null) 1 else 0
-            listState.animateScrollToItem(
-                (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
-            )
+            val targetIndex = (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
+            if (!hasPerformedInitialScroll) {
+                // Initial positioning is immediate: never paint the first frame at
+                // the top and then animate the whole history down.
+                listState.scrollToItem(targetIndex)
+                hasPerformedInitialScroll = true
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
             autoScrollToLatest = false
         }
     }
@@ -829,15 +835,23 @@ fun MessengerChatScreen(
             }
             // Realtime is the instant path; short REST fallback keeps chats live on weak networks.
             var lastMessagePoll = System.currentTimeMillis()
+            var lastTypingPoll = System.currentTimeMillis()
             while (isActive) {
-                delay(1_500)
-                runCatching {
-                    fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
-                }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
-                if (System.currentTimeMillis() - lastMessagePoll >= 3_000) {
+                delay(1_000)
+                val now = System.currentTimeMillis()
+                if (!presenceSubscribed && now - lastTypingPoll >= 3_500) {
+                    runCatching {
+                        fallbackTypingUsers = repository.getTypingUsers(item.conversation.id, userId)
+                    }.onFailure { Log.w("AMZ-Typing", "Typing fallback read failed", it) }
+                    lastTypingPoll = now
+                }
+                // A healthy Realtime subscription is the instant path. REST polling
+                // is only a safety net, not a second high-frequency refresh loop.
+                val fallbackInterval = if (presenceSubscribed) 12_000L else 4_000L
+                if (now - lastMessagePoll >= fallbackInterval) {
                     runCatching { refresh() }
                         .onFailure { Log.w("AMZ-Chat", "Live message fallback refresh failed", it) }
-                    lastMessagePoll = System.currentTimeMillis()
+                    lastMessagePoll = now
                 }
             }
         } finally {
