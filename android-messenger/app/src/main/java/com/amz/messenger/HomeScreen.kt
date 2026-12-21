@@ -139,7 +139,7 @@ fun MessengerHome(
     LaunchedEffect(userId, folder) {
         reload()
         while (true) {
-            delay(30_000)
+            delay(10_000)
             if (selected == null) reload()
         }
     }

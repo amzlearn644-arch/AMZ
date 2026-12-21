@@ -275,7 +275,7 @@ fun MessengerChatScreen(
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = false))
             updateTypingPresence = { typing -> channel.track(ChatPresence(userId = userId, displayName = profile?.displayName ?: "کاربر", typing = typing && mayShareTyping)) }
-            while (isActive) { delay(30_000); refresh() }
+            while (isActive) { delay(5_000); refresh() }
         } finally {
             updateTypingPresence = {}
             runCatching { channel.untrack() }
