@@ -17,7 +17,7 @@ import me.pushy.sdk.Pushy
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pushState = context.getSharedPreferences("amz_push_preferences", Context.MODE_PRIVATE)
-        if (!pushState.getBoolean(PushRegistration.ACCOUNT_SIGNED_IN_KEY, false)) return
+        if (pushState.getBoolean(PushRegistration.ACCOUNT_SIGNED_OUT_KEY, false)) return
         val notificationPrefs = context.getSharedPreferences(
             "amz_notification_preferences",
             Context.MODE_PRIVATE
