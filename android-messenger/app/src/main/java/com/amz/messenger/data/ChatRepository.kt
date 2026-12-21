@@ -309,10 +309,10 @@ class ChatRepository(context: Context) {
         check(joined) { "پیوستن به کانال انجام نشد." }
     }
 
-    suspend fun joinPublicGroup(conversationId: String): String =
+    suspend fun joinPublicGroup(conversationId: String): Boolean =
         client.postgrest.rpc("join_public_group", buildJsonObject {
             put("p_conversation_id", conversationId)
-        }).decodeAs<String>()
+        }).decodeAs<Boolean>()
 
     suspend fun createInvite(conversationId: String, expiresInHours: Int = 168, maxUses: Int? = null): String {
         val params = buildJsonObject {
