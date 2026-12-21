@@ -60,7 +60,10 @@ Deno.serve(async (req) => {
     admin.from("push_notification_preferences").select("user_id,messages_enabled,groups_enabled,channels_enabled,preview_enabled").in("user_id", allowedRecipients),
   ]);
   const prefMap = new Map((prefs ?? []).map((p) => [p.user_id, p]));
-  const { data: conversation } = await admin.from("conversations").select("conversation_type,title").eq("id", message.conversation_id).maybeSingle();
+  const [{ data: conversation }, { data: senderProfile }] = await Promise.all([
+    admin.from("conversations").select("conversation_type,title").eq("id", message.conversation_id).maybeSingle(),
+    admin.from("profiles").select("display_name,username").eq("id", message.sender_id).maybeSingle(),
+  ]);
   const projectId = Deno.env.get("FCM_PROJECT_ID");
   const clientEmail = Deno.env.get("FCM_CLIENT_EMAIL");
   const privateKey = Deno.env.get("FCM_PRIVATE_KEY")?.replace(/\\n/g, "\n");
@@ -68,30 +71,71 @@ Deno.serve(async (req) => {
 
   const auth = new GoogleAuth({ credentials: { client_email: clientEmail, private_key: privateKey }, scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
   const accessToken = await auth.getAccessToken();
-  let sent = 0;
-  for (const device of devices ?? []) {
+  const title = conversation?.conversation_type === "direct"
+    ? (senderProfile?.display_name || senderProfile?.username || "Rozhinagram")
+    : (conversation?.title || "Rozhinagram");
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+
+  // Send to devices concurrently; sequential FCM calls made notification latency
+  // grow linearly with the number of registered devices.
+  const deliveries = await Promise.all((devices ?? []).map(async (device) => {
     const pref = prefMap.get(device.user_id);
     const type = conversation?.conversation_type;
-    if (pref && ((type === "group" && !pref.groups_enabled) || (type === "channel" && !pref.channels_enabled) || (type === "direct" && !pref.messages_enabled))) continue;
-    if (!device.push_token) continue;
+    if (pref && ((type === "group" && !pref.groups_enabled) || (type === "channel" && !pref.channels_enabled) || (type === "direct" && !pref.messages_enabled))) {
+      return { sent: false, skipped: true };
+    }
+    if (!device.push_token) return { sent: false, skipped: true };
+
     const payload = {
       message: {
         token: device.push_token,
         data: {
-          title: conversation?.title || "AMZ",
+          title,
           body: pref?.preview_enabled === false ? "پیام جدید" : String(message.body).slice(0, 300),
           conversation_id: message.conversation_id,
           message_id: message.id,
         },
-        android: { priority: "high", collapse_key: message.conversation_id },
+        // Data-only high-priority messages ensure the app can suppress alerts
+        // for the chat currently open while still notifying in every other state.
+        android: { priority: "high", ttl: "86400s" },
       },
     };
-    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (response.ok) sent++;
-  }
-  return Response.json({ sent }, { headers: cors });
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (response.ok) return { sent: true, skipped: false };
+        const details = await response.text().catch(() => "");
+        // Retry transient quota/server errors once; invalid tokens and other
+        // permanent 4xx responses are not retried.
+        if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
+          await new Promise((resolve) => setTimeout(resolve, 180));
+          continue;
+        }
+        console.error("notify-message: FCM rejected device", {
+          status: response.status,
+          user_id: device.user_id,
+          details: details.slice(0, 240),
+        });
+        return { sent: false, skipped: false };
+      } catch (error) {
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 180));
+          continue;
+        }
+        console.error("notify-message: FCM request failed", { user_id: device.user_id, error });
+        return { sent: false, skipped: false };
+      }
+    }
+    return { sent: false, skipped: false };
+  }));
+
+  const sent = deliveries.filter((result) => result.sent).length;
+  const failed = deliveries.filter((result) => !result.sent && !result.skipped).length;
+  return Response.json({ sent, failed }, { headers: cors });
 });
