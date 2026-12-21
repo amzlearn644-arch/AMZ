@@ -55,6 +55,9 @@ import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import com.amz.messenger.data.ChatPresence
 import com.amz.messenger.data.SupabaseProvider
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeJoinsAs
 import io.github.jan.supabase.realtime.decodeLeavesAs
@@ -71,6 +74,21 @@ import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+
+private fun readCachedProfile(context: android.content.Context, userId: String): Profile? =
+    runCatching {
+        val raw = context.getSharedPreferences("rozhinagram_offline_profile", android.content.Context.MODE_PRIVATE)
+            .getString(userId, null) ?: return null
+        Json { ignoreUnknownKeys = true }.decodeFromString<Profile>(raw)
+    }.getOrNull()
+
+private fun writeCachedProfile(context: android.content.Context, profile: Profile) {
+    runCatching {
+        val raw = Json { encodeDefaults = true }.encodeToString(profile)
+        context.getSharedPreferences("rozhinagram_offline_profile", android.content.Context.MODE_PRIVATE)
+            .edit().putString(profile.id, raw).apply()
+    }.onFailure { Log.w("Rozhinagram-Offline", "Could not cache the signed-in profile", it) }
+}
 
 object GlobalRealtimeStatus {
     var connected by mutableStateOf(false)
@@ -262,19 +280,37 @@ private fun MessengerRoot() {
         val currentUserId = userId
         profileReady = false
         if (currentUserId != null) {
+            // Restore the last authorized profile immediately so a previously
+            // authenticated user can enter the app and see encrypted local data offline.
+            val cachedProfile = readCachedProfile(appContext, currentUserId)
+            if (cachedProfile != null) {
+                profile = cachedProfile
+                profileReady = true
+            }
+
             val allowed = PushRegistration.registerCurrentDevice(appContext)
             if (!allowed) {
                 auth.signOut(appContext)
                 userId = null
+                profile = null
+                profileReady = false
                 error = "دسترسی این دستگاه توسط حساب لغو شده است."
             } else {
                 runCatching {
-                    profile = repository.getProfile(currentUserId)
+                    val freshProfile = repository.getProfile(currentUserId)
+                    profile = freshProfile
+                    writeCachedProfile(appContext, freshProfile)
                     profileReady = true
                     runCatching { repository.cleanupExpiredMedia() }
-                }.onFailure { error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.") }
+                }.onFailure {
+                    if (!profileReady) error = safeUiError(it.message, "دریافت اطلاعات حساب انجام نشد.")
+                    else Log.w("Rozhinagram-Offline", "Using the previously cached profile while offline", it)
+                }
             }
-        } else { profile = null; profileReady = false }
+        } else {
+            profile = null
+            profileReady = false
+        }
     }
 
     // Pushy registration is intentionally independent from the Android 13+
