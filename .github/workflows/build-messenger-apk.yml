@@ -5,11 +5,13 @@ on:
     branches:
       - rozhinagram-polish-2026-12
       - rozhinagram-fixes-2026-12
+      - fix/rozhinagram-pushy-notifications-0.6.6
     paths:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
       - "supabase/functions/delete-account/**"
       - "supabase/functions/notify-message/**"
+      - "supabase/functions/register-device/**"
       - "supabase/migrations/**"
       - ".github/workflows/build-messenger-apk.yml"
   pull_request:
@@ -48,11 +50,11 @@ jobs:
           gradle-version: "8.13"
       - name: Run unit tests
         working-directory: android-messenger
-        run: gradle testDebugUnitTest --no-daemon --stacktrace -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK for pull requests
         if: github.event_name == 'pull_request' || env.SIGNING_KEY_PRESENT != 'true'
         working-directory: android-messenger
-        run: gradle assembleDebug --no-daemon --stacktrace -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
+        run: gradle assembleDebug --no-daemon --stacktrace
       - name: Prepare permanent release signing key
         if: github.event_name != 'pull_request' && env.SIGNING_KEY_PRESENT == 'true'
         env:
@@ -73,11 +75,7 @@ jobs:
             -PROZHINAGRAM_STORE_FILE=rozhinagram-upload-key.jks \
             -PROZHINAGRAM_STORE_PASSWORD="$ANDROID_SIGNING_STORE_PASSWORD" \
             -PROZHINAGRAM_KEY_ALIAS="$ANDROID_SIGNING_KEY_ALIAS" \
-            -PROZHINAGRAM_KEY_PASSWORD="$ANDROID_SIGNING_KEY_PASSWORD" \
-            -PFIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" \
-            -PFIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" \
-            -PFIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-            -PFIREBASE_SENDER_ID="${{ secrets.FIREBASE_SENDER_ID }}"
+            -PROZHINAGRAM_KEY_PASSWORD="$ANDROID_SIGNING_KEY_PASSWORD"
       - name: Rename APK
         working-directory: android-messenger
         run: |
