@@ -2,9 +2,15 @@ package com.amz.messenger
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,6 +65,14 @@ internal fun FirstRunPermissionsScreen(onFinish: () -> Unit) {
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    var batteryExemptionGranted by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
+    val batterySettingsLauncher = rememberLauncherForActivityResult(StartActivityForResult()) {
+        batteryExemptionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -109,6 +123,24 @@ internal fun FirstRunPermissionsScreen(onFinish: () -> Unit) {
                     notificationGranted = true
                 }
             }
+        )
+
+        Spacer(Modifier.height(12.dp))
+        PermissionRow(
+            icon = { Icon(Icons.Filled.Security, null, tint = MaterialTheme.colorScheme.primary) },
+            title = "فعالیت در پس‌زمینه",
+            description = "برای کاهش احتمال تأخیر اعلان‌ها؛ اختیاری است و ممکن است مصرف باتری را کمی افزایش دهد.",
+            granted = batteryExemptionGranted,
+            actionLabel = if (batteryExemptionGranted) "مجاز است" else "تنظیم محدودیت باتری",
+            onAction = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExemptionGranted) {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                    runCatching { batterySettingsLauncher.launch(intent) }
+                }
+            },
+            optional = true
         )
 
         Spacer(Modifier.height(12.dp))
