@@ -513,6 +513,12 @@ fun MessengerChatScreen(
                                     (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
                             }
                             messages = (distinct + messages).distinctBy { it.id }
+                            // Every older page extends the bounded encrypted offline window.
+                            runCatching {
+                                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    encryptedMessageCache.write(userId, item.conversation.id, messages)
+                                }
+                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline cache after history paging", it) }
                             withFrameNanos { }
                             runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
                             if (distinct.size < 50) hasOlderMessages = false
