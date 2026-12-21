@@ -320,11 +320,13 @@ fun MessengerChatScreen(
         )
     }
     val pendingTransferById = pendingAttachmentTransfers.associateBy { it.id }
-    val displayedMessages = (messages + localPendingMessages + localAttachmentMessages)
-        .distinctBy { it.id }
-        .filter { it.deletedAt == null }
-        .filter { activeTopicId == null || it.topicId == activeTopicId }
-        .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+    val displayedMessages = remember(messages, localPendingMessages, localAttachmentMessages, activeTopicId) {
+        (messages + localPendingMessages + localAttachmentMessages)
+            .distinctBy { it.id }
+            .filter { it.deletedAt == null }
+            .filter { activeTopicId == null || it.topicId == activeTopicId }
+            .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+    }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
     var pollStates by remember(item.conversation.id) { mutableStateOf<Map<String, PollUiState>>(emptyMap()) }
@@ -565,7 +567,7 @@ fun MessengerChatScreen(
         }
     }
 
-    LaunchedEffect(imeBottom, displayedMessages.size) {
+    LaunchedEffect(imeBottom > 0, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
             // Wait for the IME resize and LazyColumn's new layout before scrolling.
             kotlinx.coroutines.delay(140)
@@ -2102,7 +2104,7 @@ fun MessengerChatScreen(
                     TextButton(onClick = { activeTopicId = null; activeTopicName = null }) { Text("نمایش همه") }
                 }
             }
-            itemsIndexed(displayedMessages, key = { _, message -> message.id }) { index, message ->
+            itemsIndexed(displayedMessages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, message ->
                 if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
