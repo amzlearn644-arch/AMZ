@@ -26,6 +26,10 @@
             </intent-filter>
         </activity>
         <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".PushReceiver"
             android:exported="false">
             <intent-filter>
