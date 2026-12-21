@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -78,6 +79,8 @@ fun MessengerHome(
     var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
     var stories by remember { mutableStateOf<List<StoryFeedItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ConversationItem?>(null) }
+    var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDeleteSelectedChats by remember { mutableStateOf(false) }
     var jumpToMessageId by remember { mutableStateOf<String?>(null) }
     var handledNotificationKey by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
@@ -313,8 +316,33 @@ fun MessengerHome(
                         MessengerFolders(folder) { folder = it }
                         if (loading && visible.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         else if (visible.isEmpty()) MessengerEmpty(if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری", "با دکمه پیام جدید اولین گفتگو را شروع کن.")
-                        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 78.dp)) {
-                            items(visible, key = { it.conversation.id }) { row -> MessengerConversationRow(row) { selected = row } }
+                        else {
+                            if (selectedConversationIds.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${selectedConversationIds.size} گفتگو انتخاب شد", Modifier.weight(1f), fontSize = 12.sp)
+                                    TextButton(onClick = { confirmDeleteSelectedChats = true }) {
+                                        Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error)
+                                        Text("حذف برای هر دو طرف", color = MaterialTheme.colorScheme.error)
+                                    }
+                                    TextButton(onClick = { selectedConversationIds = emptySet() }) { Text("لغو") }
+                                }
+                            }
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 78.dp)) {
+                                items(visible, key = { it.conversation.id }) { row ->
+                                    MessengerConversationRow(
+                                        item = row,
+                                        selected = row.conversation.id in selectedConversationIds,
+                                        onClick = {
+                                            if (selectedConversationIds.isNotEmpty()) {
+                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                            } else selected = row
+                                        },
+                                        onLongClick = {
+                                            selectedConversationIds = selectedConversationIds + row.conversation.id
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                     MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
@@ -332,6 +360,33 @@ fun MessengerHome(
                 }
             }
         }
+    }
+
+    if (confirmDeleteSelectedChats) {
+        val selectedItems = conversations.filter { it.conversation.id in selectedConversationIds }
+        val directItems = selectedItems.filter { it.conversation.conversationType == "direct" }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelectedChats = false },
+            title = { Text("حذف گفتگوهای انتخاب‌شده؟") },
+            text = { Text("گفتگوهای خصوصی انتخاب‌شده برای هر دو طرف حذف می‌شوند. گروه‌ها و کانال‌ها از این عملیات مستثنا هستند.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteSelectedChats = false
+                    scope.launch {
+                        var failures = 0
+                        directItems.forEach { item ->
+                            runCatching { repository.deleteDirectChatForEveryone(item.conversation.id) }.onFailure { failures++ }
+                        }
+                        selectedConversationIds = emptySet()
+                        reload()
+                        if (directItems.isEmpty()) onError("فقط گفتگوهای شخصی را می‌توان از اینجا برای هر دو طرف حذف کرد.")
+                        else if (failures == 0) onError("گفتگوهای شخصی انتخاب‌شده برای هر دو طرف حذف شدند.")
+                        else onError("حذف بعضی گفتگوها ناموفق بود.")
+                    }
+                }) { Text("حذف برای هر دو طرف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelectedChats = false }) { Text("انصراف") } }
+        )
     }
 
     if (showNewChat) MessengerNewChat(repository, conversations, { showNewChat = false }, { id ->
@@ -587,8 +642,15 @@ private fun MessengerStoriesRail(stories: List<StoryFeedItem>, onAdd: () -> Unit
 }
 
 @Composable
-private fun MessengerConversationRow(item: ConversationItem, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun MessengerConversationRow(item: ConversationItem, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .12f) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         MessengerAvatar(item.avatarUrl, item.title, 52)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
