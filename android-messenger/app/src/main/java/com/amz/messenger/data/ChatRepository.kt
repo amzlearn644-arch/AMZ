@@ -888,7 +888,7 @@ class ChatRepository {
         }
     }
 
-    private suspend fun dispatchPushNotification(messageId: String) {
+    suspend fun dispatchPushNotification(messageId: String) {
         val token = client.auth.currentSessionOrNull()?.accessToken ?: return
         withContext(Dispatchers.IO) {
             val connection = URL("${com.amz.messenger.BuildConfig.SUPABASE_URL}/functions/v1/notify-message").openConnection() as HttpURLConnection
