@@ -663,21 +663,79 @@ private fun MessengerNewChannel(onDismiss: () -> Unit, onCreate: (String, String
 @Composable
 private fun MessengerSaved(userId: String, repository: ChatRepository, onOpen: (ChatMessage) -> Unit) {
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
-    LaunchedEffect(userId) { messages = runCatching { repository.getSavedMessages(userId) }.getOrDefault(emptyList()) }
-    if (messages.isEmpty()) MessengerEmpty("پیام ذخیره‌شده‌ای نیست", "از منوی پیام‌ها آن‌ها را ذخیره کن.")
-    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-        items(messages, key = { it.id }) { msg ->
-            Row(Modifier.fillMaxWidth().clickable { onOpen(msg) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Bookmark, null, tint = messengerAccent)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(msg.body, maxLines = 2)
-                    Text(messengerTime(msg.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun reloadSaved() {
+        messages = runCatching { repository.getSavedMessages(userId) }.getOrDefault(emptyList())
+        selectedIds = selectedIds.intersect(messages.map { it.id }.toSet())
+    }
+    LaunchedEffect(userId) { reloadSaved() }
+    Column(Modifier.fillMaxSize()) {
+        if (messages.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (selectedIds.isEmpty()) "${messages.size} پیام ذخیره‌شده" else "${selectedIds.size} انتخاب‌شده", modifier = Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (selectedIds.isNotEmpty()) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            selectedIds.forEach { id -> runCatching { repository.removeSavedMessage(userId, id) } }
+                            reloadSaved()
+                        }
+                    }) { Icon(Icons.Filled.DeleteOutline, null); Text("حذف انتخاب‌شده‌ها") }
+                    TextButton(onClick = { selectedIds = emptySet() }) { Text("لغو") }
+                } else {
+                    TextButton(onClick = { confirmClear = true }) { Text("پاک‌کردن همه") }
                 }
             }
-            HorizontalDivider()
+        }
+        if (messages.isEmpty()) MessengerEmpty("پیام ذخیره‌شده‌ای نیست", "از منوی پیام‌ها آن‌ها را ذخیره کن.")
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+            items(messages, key = { it.id }) { msg ->
+                val selected = msg.id in selectedIds
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .10f) else Color.Transparent)
+                        .clickable {
+                            if (selectedIds.isNotEmpty()) selectedIds = if (selected) selectedIds - msg.id else selectedIds + msg.id
+                            else onOpen(msg)
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedIds.isNotEmpty()) Checkbox(selected, { checked ->
+                        selectedIds = if (checked) selectedIds + msg.id else selectedIds - msg.id
+                    }) else Icon(Icons.Filled.Bookmark, null, tint = messengerAccent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f).combinedClickable(
+                        onClick = {
+                            if (selectedIds.isNotEmpty()) selectedIds = if (selected) selectedIds - msg.id else selectedIds + msg.id
+                            else onOpen(msg)
+                        },
+                        onLongClick = { selectedIds = selectedIds + msg.id }
+                    )) {
+                        Text(msg.body, maxLines = 2)
+                        Text(messengerTime(msg.createdAt), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = {
+                        scope.launch { runCatching { repository.removeSavedMessage(userId, msg.id) }; reloadSaved() }
+                    }) { Icon(Icons.Filled.DeleteOutline, "حذف از ذخیره‌ها", tint = MaterialTheme.colorScheme.error) }
+                }
+                HorizontalDivider()
+            }
         }
     }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("پاک‌کردن پیام‌های ذخیره‌شده؟") },
+        text = { Text("همهٔ پیام‌ها فقط از فهرست ذخیره‌های تو حذف می‌شوند؛ پیام اصلی در گفتگو باقی می‌ماند.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmClear = false
+                scope.launch { runCatching { repository.clearSavedMessages(userId) }; reloadSaved() }
+            }) { Text("پاک‌کردن همه", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("لغو") } }
+    )
 }
 
 @Composable
