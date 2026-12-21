@@ -1339,7 +1339,11 @@ class ChatRepository {
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ChatMessage {
         val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
-        if (existing != null) return existing
+        if (existing != null) {
+            runCatching { PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), existing.id) }
+                .onFailure { Log.w("Rozhinagram-Push", "Could not recover attachment notification", it) }
+            return existing
+        }
         val mime = (overrideMimeType ?: context.contentResolver.getType(uri) ?: "application/octet-stream").lowercase()
         val name = displayName?.take(100) ?: runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
