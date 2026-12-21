@@ -120,7 +120,7 @@ class PushReceiver : BroadcastReceiver() {
         runCatching {
             Pushy.setNotificationChannel(builder, context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(notificationId, builder.build())
+            manager.notify(conversationId, notificationId, builder.build())
         }.onFailure {
             Log.e("Rozhinagram-Push", "Could not display incoming Pushy notification", it)
         }
