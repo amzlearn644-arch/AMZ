@@ -1260,7 +1260,25 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                runCatching { repo.manageMember(item.conversation.id, person.id, "promote", if (member.role == "admin") "member" else "admin") }
+                                                runCatching {
+                                                    if (member.role == "admin") {
+                                                        repo.setConversationAdminRole(item.conversation.id, person.id, "member")
+                                                    } else {
+                                                        repo.setConversationAdminRole(
+                                                            item.conversation.id,
+                                                            person.id,
+                                                            "admin",
+                                                            mapOf(
+                                                                "manage_members" to true,
+                                                                "manage_topics" to true,
+                                                                "manage_invites" to true,
+                                                                "manage_info" to true,
+                                                                "manage_messages" to true,
+                                                                "delete_conversation" to false
+                                                            )
+                                                        )
+                                                    }
+                                                }
                                                     .onSuccess { members = repo.getMembers(item.conversation.id) }
                                                     .onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
                                             }
