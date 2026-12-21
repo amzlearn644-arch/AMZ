@@ -251,8 +251,15 @@ fun MessengerChatScreen(
                         .sortedByDescending { it.createdAt }
                 }
             }.getOrNull()
-            if (snapshot != null) conversationTransfers = snapshot
-            delay(650)
+            if (snapshot != null && snapshot != conversationTransfers) {
+                conversationTransfers = snapshot
+            }
+            val hasActiveTransfer = snapshot?.any {
+                it.status in setOf("queued", "uploading", "retrying", "paused")
+            } == true
+            // Poll quickly only while an upload is active; idle chats should not
+            // read SharedPreferences or trigger recomposition every 650 ms.
+            delay(if (hasActiveTransfer) 1_200 else 4_000)
         }
     }
     val persistedMessageIdsForTransfers = remember(messages) { messages.map { it.id }.toSet() }
