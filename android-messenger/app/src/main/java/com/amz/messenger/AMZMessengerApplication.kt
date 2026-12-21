@@ -22,8 +22,10 @@ object AMZBackgroundScope {
 class AMZMessengerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Keep Pushy's background/job delivery, but do not expose its permanent
+        // "Connecting to notification service" foreground notification.
         runCatching {
-            Pushy.toggleForegroundService(true, this)
+            Pushy.toggleForegroundService(false, this)
         }.onFailure {
             Log.e("Pushy", "Could not enable persistent notification service", it)
         }
