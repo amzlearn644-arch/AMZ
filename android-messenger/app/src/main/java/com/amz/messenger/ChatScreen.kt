@@ -217,7 +217,7 @@ fun MessengerChatScreen(
                 val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
                 messages = updatedMessages
                 autoScrollToLatest = true
-                scope.launch {
+                AMZBackgroundScope.scope.launch {
                     runCatching { repository.saveCachedMessages(userId, item.conversation.id, updatedMessages) }
                     runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
                 }
@@ -750,7 +750,7 @@ fun MessengerChatScreen(
                                         val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
                                         messages = updatedMessages
                                         autoScrollToLatest = true
-                                        scope.launch {
+                                        AMZBackgroundScope.scope.launch {
                                             runCatching { repository.saveCachedMessages(userId, item.conversation.id, updatedMessages) }
                                             runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
                                         }
@@ -781,9 +781,11 @@ fun MessengerChatScreen(
                                     }.onFailure {
                                         onError(it.message ?: "ارسال پیام صوتی ناموفق بود.")
                                     }.onSuccess { sentMessage ->
-                                        messages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        val updatedMessages = (messages.filterNot { it.id == sentMessage.id } + sentMessage).takeLast(100)
+                                        messages = updatedMessages
                                         autoScrollToLatest = true
-                                        scope.launch {
+                                        AMZBackgroundScope.scope.launch {
+                                            runCatching { repository.saveCachedMessages(userId, item.conversation.id, updatedMessages) }
                                             runCatching { repository.notifyMessage(sentMessage.id, auth.accessToken()) }
                                         }
                                     }
