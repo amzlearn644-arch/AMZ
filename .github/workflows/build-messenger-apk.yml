@@ -7,6 +7,11 @@ on:
       - "android-messenger/**"
       - "supabase/functions/register-username/**"
       - ".github/workflows/build-messenger-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-messenger/**"
+      - ".github/workflows/build-messenger-apk.yml"
   workflow_dispatch:
 
 permissions:
