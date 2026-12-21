@@ -1,4 +1,5 @@
 name: Build AMZ Messenger APK
+# Build 997 release trigger
 
 on:
   push:
