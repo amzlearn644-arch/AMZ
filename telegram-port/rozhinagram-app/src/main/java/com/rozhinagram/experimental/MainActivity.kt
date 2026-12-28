@@ -164,6 +164,7 @@ private fun RozhinagramPrototype() {
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var selected by remember { mutableStateOf<ChatSummary?>(null) }
+    var pendingOpenChatId by remember { mutableStateOf((activity?.intent?.getStringExtra("open_chat_id"))) }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -235,6 +236,14 @@ private fun RozhinagramPrototype() {
             }
         })
         return
+    }
+
+    LaunchedEffect(pendingOpenChatId, chats) {
+        val requestedId = pendingOpenChatId ?: return@LaunchedEffect
+        val chat = chats.firstOrNull { it.id == requestedId } ?: return@LaunchedEffect
+        selected = chat
+        tab = HomeTab.CHATS
+        pendingOpenChatId = null
     }
 
     LaunchedEffect(repository) {
