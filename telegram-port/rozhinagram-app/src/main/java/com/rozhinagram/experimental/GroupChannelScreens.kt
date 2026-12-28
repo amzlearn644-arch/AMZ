@@ -182,3 +182,110 @@ internal fun ChannelDiscoveryScreen(
         }
     }
 }
+
+
+@Composable
+internal fun ChatManagementDialog(
+    chat: ChatSummary,
+    repository: ApiMessagingRepository,
+    contactsRepository: ContactsRepository,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var members by remember { mutableStateOf(emptyList<ChatMember>()) }
+    var query by remember { mutableStateOf("") }
+    var contacts by remember { mutableStateOf(emptyList<Contact>()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    suspend fun refreshMembers() {
+        loading = true
+        when (val result = repository.loadMembers(chat.id)) {
+            is RepositoryResult.Success -> { members = result.value; status = null }
+            is RepositoryResult.Failure -> status = result.reason
+        }
+        loading = false
+    }
+
+    LaunchedEffect(chat.id) { refreshMembers() }
+    LaunchedEffect(query) {
+        if (query.trim().length < 3) {
+            contacts = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        when (val result = contactsRepository.search(query.trim())) {
+            is RepositoryResult.Success -> contacts = result.value.filter { candidate -> members.none { it.id == candidate.id } }
+            is RepositoryResult.Failure -> contacts = emptyList()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (chat.isChannel) "مدیریت کانال" else "مدیریت گروه") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اعضا: ${members.size}", color = ScreenMuted, fontSize = 12.sp)
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    items(members, key = { it.id }) { member ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("@${member.username}", fontWeight = FontWeight.Medium)
+                                Text(member.role, color = ScreenMuted, fontSize = 11.sp)
+                            }
+                            if (chat.isOwner && member.role != "owner") {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val nextRole = if (member.role == "admin") {
+                                            if (chat.isChannel) "subscriber" else "member"
+                                        } else "admin"
+                                        when (val result = repository.setMemberRole(chat.id, member.id, nextRole)) {
+                                            is RepositoryResult.Success -> refreshMembers()
+                                            is RepositoryResult.Failure -> status = result.reason
+                                        }
+                                    }
+                                }) { Text(if (member.role == "admin") "لغو مدیریت" else "مدیر") }
+                            }
+                            if ((chat.isOwner || chat.canPost) && member.role != "owner") {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        when (val result = repository.removeMember(chat.id, member.id)) {
+                                            is RepositoryResult.Success -> refreshMembers()
+                                            is RepositoryResult.Failure -> status = result.reason
+                                        }
+                                    }
+                                }) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+                if (chat.isOwner || chat.canPost) {
+                    HorizontalDivider(color = ScreenMuted.copy(alpha = .3f))
+                    OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("افزودن عضو با نام کاربری") }, singleLine = true)
+                    LazyColumn(Modifier.heightIn(max = 140.dp)) {
+                        items(contacts, key = { it.id }) { contact ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(contact.displayName)
+                                    Text("@${contact.username.orEmpty()}", color = ScreenMuted, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        when (val result = repository.addMembers(chat.id, listOf(contact.id))) {
+                                            is RepositoryResult.Success -> { query = ""; refreshMembers() }
+                                            is RepositoryResult.Failure -> status = result.reason
+                                        }
+                                    }
+                                }) { Text("افزودن") }
+                            }
+                        }
+                    }
+                }
+                status?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } }
+    )
+}
