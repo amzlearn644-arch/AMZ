@@ -202,6 +202,31 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         Unit
     }
 
+    suspend fun loadMembers(chatId: String): RepositoryResult<List<ChatMember>> = io {
+        val array = call("GET", "/v1/chats/$chatId/members").getJSONArray("members")
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(ChatMember(item.getString("id"), item.optString("username"), item.optString("role")))
+            }
+        }
+    }
+
+    suspend fun addMembers(chatId: String, userIds: List<String>): RepositoryResult<Unit> = io {
+        call("POST", "/v1/chats/$chatId/members", JSONObject().put("userIds", JSONArray(userIds)))
+        Unit
+    }
+
+    suspend fun setMemberRole(chatId: String, memberId: String, role: String): RepositoryResult<Unit> = io {
+        call("PATCH", "/v1/chats/$chatId/members/$memberId/role", JSONObject().put("role", role))
+        Unit
+    }
+
+    suspend fun removeMember(chatId: String, memberId: String): RepositoryResult<Unit> = io {
+        call("DELETE", "/v1/chats/$chatId/members/$memberId")
+        Unit
+    }
+
     suspend fun editMessage(chatId: String, messageId: String, text: String): RepositoryResult<Unit> = io {
         call("PUT", "/v1/chats/$chatId/messages/$messageId", JSONObject().put("text", text))
         Unit
