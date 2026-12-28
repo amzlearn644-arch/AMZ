@@ -33,3 +33,20 @@ jobs:
       - name: Build and run repository tests
         working-directory: telegram-port
         run: gradle --no-daemon :adapter-contract:test :rozhinagram-app:assembleDebug
+
+  backend-auth-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: telegram-port/backend
+    steps:
+      - name: Checkout experiment
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install backend dependencies
+        run: npm install
+      - name: Test backend validation and configuration
+        run: npm test
