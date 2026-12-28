@@ -1,0 +1,46 @@
+# Telegram-to-Rozhinagram Porting Matrix
+
+Status: discovery baseline for TGPORT-7K29. This is not a claim that features have been ported.
+
+## Reuse candidates
+
+| Area | Upstream starting points | Initial decision |
+|---|---|---|
+| Conversation UI and message cells | `TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java`, `org/telegram/ui/Cells/` | Reuse/adapt UI after tracing dependencies; message rendering must consume Rozhinagram models, not TLObjects. |
+| Dialog/chat list | `org/telegram/ui/DialogsActivity.java`, `org/telegram/ui/Cells/` | Reuse visual/interaction patterns; replace MessagesController data source. |
+| Media loading and viewer | `org/telegram/messenger/FileLoader.java`, `org/telegram/ui/PhotoViewer.java`, media components | Keep visual layer candidates; replace Telegram file references and transfer services with a Rozhinagram media repository. |
+| Localization and RTL | `org/telegram/messenger/LocaleController.java`, resources | Reuse localization concepts/resources selectively; verify Persian RTL independently. |
+| Notifications | `org/telegram/messenger/NotificationsController.java` | Do not reuse Firebase/Telegram delivery path. Implement Pushy-owned notification adapter. |
+| Sending and message state | `org/telegram/messenger/SendMessagesHelper.java`, `MessagesController.java` | Do not connect these directly to Supabase. Introduce repository/use-case boundary first. |
+| Profiles, settings, themes | `org/telegram/ui/` and theme/resource packages | Reuse/adapt after separating account and preference persistence. |
+
+## Upstream coupling discovered
+
+- `TMessagesProj` is an Android library, not a standalone UI toolkit.
+- Its Gradle build uses custom Telegram build plugins, native CMake targets, Android SDK 36, NDK 27.2.12479018 and CMake 3.22.1.
+- The current upstream project includes Firebase Messaging and Firebase PNV dependencies in the core module.
+- The app depends on additional included modules/submodules (Media3 fork, WebRTC, jlatexmath and native MTProto engine).
+- Telegram message/controller APIs are based on TL/MTProto types and Telegram service assumptions.
+
+## Hard boundaries
+
+1. No Telegram API ID/hash, production endpoint, or Telegram account flow in Rozhinagram.
+2. No production Supabase URL/key, migration, or data writes in this experiment.
+3. No Firebase delivery in the Rozhinagram product path; Pushy is the intended provider.
+4. App identity is Rozhinagram with a new experimental application ID; never use Telegram's app identity or standard logo.
+5. Every reused GPL-covered component must retain notices and be included in the corresponding source-code compliance plan.
+
+## Next engineering gates
+
+- [ ] Clone with recursive submodules and verify every submodule is present.
+- [ ] Establish whether upstream baseline builds with the installed Android toolchain; do not silently change SDK/NDK requirements.
+- [ ] Trace the minimum view-to-controller dependency chain for ChatActivity and DialogsActivity.
+- [ ] Define model mapping from Rozhinagram domain entities to presentation models.
+- [ ] Create a standalone app shell with unique application ID and Rozhinagram label.
+- [ ] Add fake repository implementations and UI preview/sample data.
+- [ ] Replace notification delivery with Pushy adapter only after isolated backend credentials are approved.
+- [ ] Add automated Persian RTL, message ordering, emoji placement and lifecycle tests.
+
+## Build compatibility note
+
+The upstream README at the pinned revision specifies Android Studio 2025.1.4, SDK 36 and NDK 27.2.12479018. The user's installed environment previously showed Android Studio JBR 21 and NDK 27.0.12077973, so an exact baseline build cannot be assumed. The required NDK/CMake components may need installation before a valid build test.
