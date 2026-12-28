@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import com.rozhinagram.port.data.LocalMockRepositories
+import com.rozhinagram.port.domain.AuthRepository
 import com.rozhinagram.port.domain.ChatMessage
 import com.rozhinagram.port.domain.ChatSummary
 import com.rozhinagram.port.domain.Contact
@@ -71,7 +73,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RozhinagramPrototype() {
+    val context = LocalContext.current
     val repository = remember { LocalMockRepositories() }
+    val authRepository: AuthRepository = remember {
+        if (BuildConfig.API_BASE_URL.isBlank()) repository
+        else ApiAuthRepository(context, BuildConfig.API_BASE_URL)
+    }
+    val remoteAuthEnabled = BuildConfig.API_BASE_URL.isNotBlank()
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
@@ -90,8 +98,8 @@ private fun RozhinagramPrototype() {
     if (registeredPhone == null || registeredUsername == null) {
         RegistrationScreen(authError = authError, onSubmit = { login, identifier, username, password ->
             scope.launch {
-                val result = if (login) repository.login(identifier, password)
-                    else repository.register(identifier, username, password)
+                val result = if (login) authRepository.login(identifier, password)
+                    else authRepository.register(identifier, username, password)
                 when (result) {
                     is RepositoryResult.Success -> {
                         registeredPhone = result.value.phone
@@ -276,7 +284,7 @@ private fun RozhinagramPrototype() {
                             }
                         }
                     }
-                    HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty())
+                    HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty(), remoteAuthEnabled)
                 }
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     NavigationBarItem(selected = tab == HomeTab.CHATS, onClick = { tab = HomeTab.CHATS; search = ""; searchOpen = false },
@@ -306,19 +314,19 @@ private fun EmptyState(message: String) {
 }
 
 @Composable
-private fun SettingsPanel(phone: String, username: String) {
+private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Boolean) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("حساب محلی", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(if (remoteAuthEnabled) "حساب سرور مستقل" else "حساب محلی آزمایشی", fontWeight = FontWeight.Bold, fontSize = 17.sp)
         StatusRow("نام کاربری", "@$username")
         StatusRow("شماره تلفن", phone)
         StatusRow("روش ثبت‌نام", "بدون پیامک؛ فقط شناسه شماره و نام کاربری")
         Text("وضعیت امکانات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        StatusRow("حساب کاربری", "دموی محلی؛ ورود واقعی فعال نیست")
+        StatusRow("حساب کاربری", if (remoteAuthEnabled) "ورود و ثبت‌نام از طریق API مستقل" else "دموی محلی؛ ورود واقعی فعال نیست")
         StatusRow("پیام‌رسانی", "فقط داخل همین دستگاه و حافظهٔ موقت")
         StatusRow("رسانه و فایل", "تا اتصال بک‌اند مستقل غیرفعال")
         StatusRow("اعلان Pushy", "راه‌اندازی نشده؛ هیچ توکنی ثبت نمی‌شود")
         StatusRow("همگام‌سازی", "غیرفعال؛ بدون اتصال اینترنت")
-        Text("این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
+        Text(if (remoteAuthEnabled) "احراز هویت از سرور مستقل انجام می‌شود؛ گفتگوها همچنان دادهٔ آزمایشی محلی هستند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
             color = Muted, fontSize = 12.sp)
     }
 }
@@ -374,7 +382,7 @@ private fun RegistrationScreen(authError: String?, onSubmit: (Boolean, String, S
                 authError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 TextButton(onClick = { login = !login }) { Text(if (login) "حساب نداری؟ ثبت‌نام" else "قبلاً ثبت‌نام کردی؟ ورود") }
                 Spacer(Modifier.height(8.dp))
-                Text("این نسخه هنوز حساب را فقط در حافظهٔ موقت نگه می‌دارد؛ اتصال سرور بعداً انجام می‌شود.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text(if (BuildConfig.API_BASE_URL.isBlank()) "حالت آزمایشی محلی فعال است؛ برای ورود واقعی باید آدرس سرور مستقل تنظیم شود." else "اتصال احراز هویت به سرور مستقل فعال است؛ پیام‌ها هنوز محلی هستند.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
     }
