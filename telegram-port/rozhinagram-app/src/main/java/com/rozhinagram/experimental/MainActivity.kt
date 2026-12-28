@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +84,12 @@ private fun RozhinagramPrototype() {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val messageListState = rememberLazyListState()
+    var registeredPhone by remember { mutableStateOf<String?>(null) }
+    var registeredUsername by remember { mutableStateOf<String?>(null) }
+    if (registeredPhone == null || registeredUsername == null) {
+        RegistrationScreen(onRegistered = { phone, username -> registeredPhone = phone; registeredUsername = username })
+        return
+    }
 
     LaunchedEffect(repository) {
         val subscription = repository.observeChats { chats = it }
@@ -318,6 +325,33 @@ private fun MessageBubble(message: ChatMessage) {
             Text(message.text, color = Color(0xFFE7EEF5), fontSize = 15.sp, textAlign = TextAlign.Start)
             Text(if (message.outgoing) "ارسال‌شده" else "نمونه", color = Muted,
                 fontSize = 10.sp, modifier = Modifier.align(Alignment.Start))
+        }
+    }
+}
+
+
+@Composable
+private fun RegistrationScreen(onRegistered: (String, String) -> Unit) {
+    var phone by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    Surface(Modifier.fillMaxSize(), color = Navy) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Avatar("R")
+                Spacer(Modifier.height(18.dp))
+                Text("به Rozhinagram خوش آمدی", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("شماره تلفن و نام کاربری را وارد کن. هیچ پیامکی ارسال نمی‌شود.", color = Muted, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(20.dp))
+                OutlinedTextField(value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(11); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره تلفن") }, placeholder = { Text("09123456789") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = username, onValueChange = { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(32); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, placeholder = { Text("amin_user") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { val normalized = username.trim().removePrefix("@"); error = when { !phone.matches(Regex("09[0-9]{9}")) -> "شماره باید ۱۱ رقم و با ۰۹ شروع شود."; normalized.length < 3 -> "نام کاربری باید حداقل ۳ نویسه داشته باشد."; else -> null }; if (error == null) onRegistered(phone, normalized) }, modifier = Modifier.fillMaxWidth()) { Text("ادامه بدون پیامک") }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(14.dp))
+                Text("این فعلاً ثبت‌نام نمایشی و محلی است؛ حساب واقعی و ورود از دستگاه دیگر هنوز فعال نیست.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+            }
         }
     }
 }
