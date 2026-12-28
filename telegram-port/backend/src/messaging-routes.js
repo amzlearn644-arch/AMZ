@@ -172,7 +172,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
       lastMessage: row.last_deleted ? "پیام حذف شد" : row.last_message,
       unreadCount: row.unread_count, isChannel: row.kind === "channel",
       isGroup: row.kind === "group", username: row.public_username,
-      isJoined: true, canPost: row.kind !== "channel" || ["owner","admin"].includes(row.role)
+      isJoined: true, canPost: row.kind !== "channel" || ["owner","admin"].includes(row.role), isOwner: row.role === "owner"
     })) });
   });
 
