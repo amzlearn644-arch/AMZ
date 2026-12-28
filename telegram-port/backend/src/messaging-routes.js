@@ -1,5 +1,37 @@
 import { verifyAccessToken } from "./tokens.js";
 
+async function sendPushyMessage(pool, config, chatId, senderId, messageId, messageText) {
+  if (!config.pushySecretApiKey) return;
+  const recipients = await pool.query(
+    `SELECT devices.device_token, sender.username AS sender_name
+       FROM chat_members members
+       JOIN push_devices devices ON devices.user_id=members.user_id
+       JOIN users sender ON sender.id=$2
+      WHERE members.chat_id=$1 AND members.user_id<>$2
+        AND NOT (devices.active_chat_id=$1 AND devices.last_active_at > NOW() - INTERVAL '10 seconds')`,
+    [chatId, senderId]
+  );
+  if (recipients.rows.length === 0) return;
+  const tokens = recipients.rows.map(row => row.device_token);
+  const senderName = recipients.rows[0].sender_name;
+  const endpoint = new URL("https://api.pushy.me/push");
+  endpoint.searchParams.set("api_key", config.pushySecretApiKey);
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      to: tokens,
+      data: { title: "Rozhinagram", senderName, message: String(messageText).slice(0, 1500), chatId, messageId },
+      time_to_live: 86400,
+      collapse_key: `chat_${chatId.slice(0, 20)}`
+    })
+  });
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error(`Pushy API returned HTTP ${response.status}: ${details.slice(0, 300)}`);
+  }
+}
+
 async function authenticatedUser(request, reply, config, pool) {
   const header = request.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -22,6 +54,37 @@ async function authenticatedUser(request, reply, config, pool) {
 }
 
 export async function registerMessagingRoutes(app, { pool, config }) {
+  app.post("/v1/push/devices", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
+    if (token.length < 10 || token.length > 256) return reply.code(400).send({ error: "INVALID_DEVICE_TOKEN", message: "توکن دستگاه معتبر نیست." });
+    await pool.query(`INSERT INTO push_devices(device_token,user_id) VALUES($1,$2)
+      ON CONFLICT(device_token) DO UPDATE SET user_id=EXCLUDED.user_id, active_chat_id=NULL,last_active_at=NULL,updated_at=NOW()`, [token,userId]);
+    return reply.code(204).send();
+  });
+  app.delete("/v1/push/devices", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
+    if (!token) return reply.code(400).send({ error: "INVALID_DEVICE_TOKEN", message: "توکن دستگاه معتبر نیست." });
+    await pool.query("DELETE FROM push_devices WHERE device_token=$1 AND user_id=$2", [token,userId]);
+    return reply.code(204).send();
+  });
+  app.post("/v1/push/presence", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
+    const activeChatId = request.body?.activeChatId == null ? null : String(request.body.activeChatId);
+    if (!token) return reply.code(400).send({ error: "INVALID_DEVICE_TOKEN", message: "توکن دستگاه معتبر نیست." });
+    if (activeChatId) {
+      const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [activeChatId,userId]);
+      if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    }
+    const updated = await pool.query("UPDATE push_devices SET active_chat_id=$3,last_active_at=NOW(),updated_at=NOW() WHERE device_token=$1 AND user_id=$2 RETURNING device_token", [token,userId,activeChatId]);
+    if (!updated.rows[0]) return reply.code(404).send({ error: "DEVICE_NOT_FOUND", message: "دستگاه ثبت‌شده پیدا نشد." });
+    return reply.code(204).send();
+  });
   app.get("/v1/contacts", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
@@ -125,6 +188,8 @@ export async function registerMessagingRoutes(app, { pool, config }) {
       [request.params.chatId, userId, body, replyToMessageId]
     );
     const row = result.rows[0];
+    void sendPushyMessage(pool, config, row.chat_id, userId, row.id, row.body)
+      .catch(error => request.log.warn({ err: error }, "Pushy notification delivery failed"));
     return reply.code(201).send({ message: {
       id: row.id, chatId: row.chat_id, senderId: row.sender_id, text: row.body,
       sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: true,
