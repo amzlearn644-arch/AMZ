@@ -3,6 +3,7 @@ import rateLimit from "@fastify/rate-limit";
 import pg from "pg";
 import { loadConfig } from "./config.js";
 import { registerAuthRoutes } from "./auth-routes.js";
+import { registerMessagingRoutes } from "./messaging-routes.js";
 
 const config = loadConfig();
 const pool = new pg.Pool({
@@ -15,6 +16,7 @@ const app = Fastify({ logger: true, bodyLimit: 16 * 1024 });
 await app.register(rateLimit, { global: true, max: 100, timeWindow: "1 minute" });
 app.get("/health", async () => ({ status: "ok", service: "rozhinagram-auth" }));
 await registerAuthRoutes(app, { pool, config });
+await registerMessagingRoutes(app, { pool, config });
 
 app.addHook("onClose", async () => pool.end());
 try {
