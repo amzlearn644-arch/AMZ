@@ -12,8 +12,9 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-experimental"
+        buildConfigField("String", "API_BASE_URL", "\"${project.findProperty("ROZHINAGRAM_API_BASE_URL") ?: ""}\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
