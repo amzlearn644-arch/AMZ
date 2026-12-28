@@ -15,7 +15,8 @@
 - [ ] Add local-only mock data source and no network fallback.
 
 ## Phase 2 — presentation extraction
-- [ ] Trace ChatActivity and DialogsActivity dependency graphs.
+- [x] Trace first-level ChatActivity and DialogsActivity dependencies; record blockers in UPSTREAM_DEPENDENCY_AUDIT.md.
+- [ ] Trace reusable leaf view components and their dependency closure.
 - [ ] Select the smallest reusable UI component slices.
 - [ ] Replace TLObject/controller inputs with presentation models.
 - [ ] Port chat list, conversation, composer, reply and media surfaces incrementally.
