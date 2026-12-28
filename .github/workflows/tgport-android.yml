@@ -21,7 +21,6 @@ jobs:
     steps:
       - name: Checkout experiment
         uses: actions/checkout@v4
-        with:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
