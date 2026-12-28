@@ -47,6 +47,7 @@ import com.rozhinagram.port.domain.Contact
 import com.rozhinagram.port.domain.RepositoryResult
 import com.rozhinagram.port.domain.SendMessageCommand
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 private val Navy = Color(0xFF0E1621)
 private val Panel = Color(0xFF17212B)
