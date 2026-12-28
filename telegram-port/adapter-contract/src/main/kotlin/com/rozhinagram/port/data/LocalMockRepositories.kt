@@ -118,7 +118,8 @@ class LocalMockRepositories(
                         .put("senderId", message.senderId)
                         .put("text", message.text)
                         .put("sentAt", message.sentAtEpochMillis)
-                        .put("outgoing", message.outgoing))
+                        .put("outgoing", message.outgoing)
+                        .put("replyToMessageId", message.replyToMessageId ?: JSONObject.NULL))
                 }
                 messageObject.put(chatId, array)
             }
@@ -210,7 +211,8 @@ class LocalMockRepositories(
                             senderId = item.getString("senderId"),
                             text = item.getString("text"),
                             sentAtEpochMillis = item.getLong("sentAt"),
-                            outgoing = item.getBoolean("outgoing")
+                            outgoing = item.getBoolean("outgoing"),
+                            replyToMessageId = item.optString("replyToMessageId").takeIf { it.isNotBlank() && it != "null" }
                         )
                     }
                     messages[chatId] = items
@@ -292,7 +294,8 @@ class LocalMockRepositories(
                 senderId = activeUser?.id ?: "local-user",
                 text = text,
                 sentAtEpochMillis = nowMillis(),
-                outgoing = true
+                outgoing = true,
+                replyToMessageId = command.replyToMessageId
             )
             messages.getOrPut(command.chatId) { mutableListOf() }.add(message)
             val index = chats.indexOfFirst { it.id == command.chatId }
