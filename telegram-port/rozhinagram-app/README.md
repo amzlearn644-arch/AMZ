@@ -6,8 +6,8 @@ This folder is a standalone Android Studio project for the isolated Telegram-por
 - Application ID: `com.rozhinagram.experimental.tgport` (separate from production)
 - Min SDK: 24; compile/target SDK: 36
 - UI: Kotlin + Jetpack Compose, Persian RTL prototype
-- Data: in-memory `LocalMockRepositories` only
-- Network: configurable connection to the isolated authentication API only; chat data remains local
+- Data: `LocalMockRepositories` with app-private local persistence for demo accounts and text chats
+- Network: configurable connection to the isolated authentication API only; chat data remains local and device-bound
 - No Firebase, Pushy, Supabase, Telegram API or production credentials are included.
 
 Open this folder directly in Android Studio. The project uses AGP 8.13.2 and Kotlin 2.2.21.
@@ -15,7 +15,7 @@ A local Android SDK with API 36 and a compatible Gradle runtime are required.
 
 The first screen is a small runnable UI shell to validate app identity, navigation,
 message bubbles and local-only sending before deeper Telegram component extraction.
-It is not a network messenger and its sample data is lost when the process is recreated.
+It is not a network messenger. Local demo accounts (password hashes) and chat/message history are persisted in app-private local storage across process restarts; they are not synchronized to another device or another installation.
 
 ## Isolated authentication API
 
