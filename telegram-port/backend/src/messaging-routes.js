@@ -54,6 +54,12 @@ async function authenticatedUser(request, reply, config, pool) {
 }
 
 export async function registerMessagingRoutes(app, { pool, config }) {
+  app.get("/v1/push/status", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    return reply.send({ enabled: Boolean(config.pushySecretApiKey) });
+  });
+
   app.post("/v1/push/devices", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
