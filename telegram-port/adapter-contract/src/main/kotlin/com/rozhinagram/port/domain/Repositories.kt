@@ -35,7 +35,8 @@ data class ChatMessage(
 data class SendMessageCommand(
     val chatId: String,
     val text: String,
-    val replyToMessageId: String? = null
+    val replyToMessageId: String? = null,
+    val clientNonce: String = java.util.UUID.randomUUID().toString()
 )
 
 sealed interface RepositoryResult<out T> {
