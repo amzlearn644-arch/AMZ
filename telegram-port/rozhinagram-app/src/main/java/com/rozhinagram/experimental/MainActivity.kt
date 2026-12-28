@@ -495,7 +495,7 @@ private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Bo
         }
         pushStatus?.let { Text(it, color = Muted, fontSize = 12.sp) }
         StatusRow("همگام‌سازی", if (remoteAuthEnabled) "فعال؛ دریافت تغییرات با polling هر ۲ ثانیه" else "غیرفعال؛ حالت محلی")
-        Text(if (remoteAuthEnabled) "حساب و پیام‌های متنی از سرور مستقل دریافت می‌شوند؛ رسانه و اعلان Pushy هنوز راه‌اندازی نشده‌اند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
+        Text(if (remoteAuthEnabled) "حساب و پیام‌های متنی از سرور مستقل دریافت می‌شوند؛ اعلان Pushy پس از تنظیم کلید سرور و فعال‌سازی در تنظیمات کار می‌کند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
             color = Muted, fontSize = 12.sp)
     }
 }
@@ -560,7 +560,7 @@ private fun RegistrationScreen(authError: String?, onSubmit: (Boolean, String, S
                 authError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 TextButton(onClick = { login = !login }) { Text(if (login) "حساب نداری؟ ثبت‌نام" else "قبلاً ثبت‌نام کردی؟ ورود") }
                 Spacer(Modifier.height(8.dp))
-                Text(if (BuildConfig.API_BASE_URL.isBlank()) "حالت آزمایشی محلی فعال است؛ برای ورود واقعی باید آدرس سرور مستقل تنظیم شود." else "ورود و گفتگوی مستقیم به سرور مستقل متصل هستند؛ اعلان Pushy هنوز راه‌اندازی نشده است.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text(if (BuildConfig.API_BASE_URL.isBlank()) "حالت آزمایشی محلی فعال است؛ برای ورود واقعی باید آدرس سرور مستقل تنظیم شود." else "ورود و گفتگوی مستقیم به سرور مستقل متصل هستند؛ Pushy از تنظیمات قابل فعال‌سازی است.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
     }
