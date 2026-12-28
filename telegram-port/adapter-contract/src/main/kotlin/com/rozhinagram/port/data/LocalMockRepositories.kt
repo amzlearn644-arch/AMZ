@@ -23,8 +23,10 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /**
- * In-memory prototype only. No network, Supabase, Telegram or Pushy calls are made.
- * Data is intentionally volatile and resets when the process is recreated.
+ * Local prototype repository. No network, Supabase, Telegram or Pushy calls are made.
+ * When constructed with an Android Context, demo accounts and chat history are
+ * persisted in app-private SharedPreferences and restored after process recreation.
+ * This is device-local demo storage, not a synchronized multi-user backend.
  */
 class LocalMockRepositories(
     private val nowMillis: () -> Long = System::currentTimeMillis,
