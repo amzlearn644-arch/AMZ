@@ -9,6 +9,7 @@ export function loadConfig(env = process.env) {
     host: env.HOST || "0.0.0.0",
     port: Number(env.PORT || 8080),
     accessTtl: Number(env.ACCESS_TOKEN_TTL_SECONDS || 900),
-    refreshDays: Number(env.REFRESH_TOKEN_TTL_DAYS || 30)
+    refreshDays: Number(env.REFRESH_TOKEN_TTL_DAYS || 30),
+    pushySecretApiKey: env.PUSHY_SECRET_API_KEY || null
   };
 }
