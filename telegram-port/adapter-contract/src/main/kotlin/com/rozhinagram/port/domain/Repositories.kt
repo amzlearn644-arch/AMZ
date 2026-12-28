@@ -21,7 +21,8 @@ data class ChatMessage(
     val senderId: String,
     val text: String,
     val sentAtEpochMillis: Long,
-    val outgoing: Boolean
+    val outgoing: Boolean,
+    val replyToMessageId: String? = null
 )
 
 data class SendMessageCommand(
