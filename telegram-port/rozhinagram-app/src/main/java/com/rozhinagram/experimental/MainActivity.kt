@@ -153,6 +153,23 @@ private fun RozhinagramPrototype() {
         }
     }
 
+    var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
+    var contacts by remember { mutableStateOf(emptyList<Contact>()) }
+    var selected by remember { mutableStateOf<ChatSummary?>(null) }
+    var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
+    var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var draft by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(HomeTab.CHATS) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val messageListState = rememberLazyListState()
+    var registeredPhone by remember { mutableStateOf<String?>(null) }
+    var registeredUsername by remember { mutableStateOf<String?>(null) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var authChecking by remember { mutableStateOf(remoteAuthEnabled) }
+
     LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
         if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
             val prefs = context.getSharedPreferences(PushReceiver.PUSH_STATE, android.content.Context.MODE_PRIVATE)
@@ -173,22 +190,7 @@ private fun RozhinagramPrototype() {
             }
         }
     }
-    var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
-    var contacts by remember { mutableStateOf(emptyList<Contact>()) }
-    var selected by remember { mutableStateOf<ChatSummary?>(null) }
-    var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
-    var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
-    var draft by remember { mutableStateOf("") }
-    var search by remember { mutableStateOf("") }
-    var searchOpen by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(HomeTab.CHATS) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    val messageListState = rememberLazyListState()
-    var registeredPhone by remember { mutableStateOf<String?>(null) }
-    var registeredUsername by remember { mutableStateOf<String?>(null) }
-    var authError by remember { mutableStateOf<String?>(null) }
-    var authChecking by remember { mutableStateOf(remoteAuthEnabled) }
+
 
     LaunchedEffect(authRepository) {
         val remote = authRepository as? ApiAuthRepository
