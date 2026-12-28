@@ -46,6 +46,37 @@ internal class ApiAuthRepository(
         }
     }
 
+    suspend fun restoreSession(): RepositoryResult<AuthUser> = withContext(Dispatchers.IO) {
+        val access = tokenStore.get("access_token")
+        if (access.isNullOrBlank()) return@withContext RepositoryResult.Failure("نشستی ذخیره نشده است.")
+        try {
+            val connection = (URL(base + "/v1/auth/me").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 10000
+                setRequestProperty("Authorization", "Bearer $access")
+                setRequestProperty("Accept", "application/json")
+            }
+            val responseText: String
+            val status: Int
+            try {
+                status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            } finally { connection.disconnect() }
+            if (status !in 200..299) {
+                tokenStore.clear()
+                return@withContext RepositoryResult.Failure("نشست قبلی منقضی شده است؛ دوباره وارد شو.")
+            }
+            val userJson = JSONObject(responseText).getJSONObject("user")
+            val user = AuthUser(userJson.getString("id"), userJson.getString("phone"), userJson.getString("username"))
+            tokenStore.put("user_id", user.id)
+            RepositoryResult.Success(user)
+        } catch (_: Exception) {
+            RepositoryResult.Failure("بررسی نشست ذخیره‌شده ممکن نشد.")
+        }
+    }
+
     override suspend fun currentUserId(): String? = tokenStore.get("user_id")
 
     override suspend fun signOut() {
