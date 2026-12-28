@@ -344,6 +344,76 @@ export async function registerMessagingRoutes(app, { pool, config }) {
   });
 
 
+  app.get("/v1/chats/:chatId/members", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    if (!(await requireMembership(pool,request.params.chatId,userId))) {
+      return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
+    }
+    const result = await pool.query(
+      `SELECT users.id,users.username,chat_members.role
+       FROM chat_members JOIN users ON users.id=chat_members.user_id
+       WHERE chat_members.chat_id=$1 ORDER BY
+         CASE chat_members.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+         users.username_normalized`,
+      [request.params.chatId]
+    );
+    return reply.send({members:result.rows});
+  });
+
+  app.post("/v1/chats/:chatId/members", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const actor = await requireMembership(pool,request.params.chatId,userId);
+    if (!actor || !["owner","admin"].includes(actor.role)) {
+      return reply.code(403).send({error:"FORBIDDEN",message:"فقط مدیران می‌توانند عضو اضافه کنند."});
+    }
+    const ids = Array.isArray(request.body?.userIds)
+      ? [...new Set(request.body.userIds.map(String).filter(id=>id!==userId))] : [];
+    if (!ids.length || ids.length>100) return reply.code(400).send({error:"INVALID_MEMBERS",message:"فهرست اعضا معتبر نیست."});
+    const users = await pool.query("SELECT id FROM users WHERE id=ANY($1::uuid[])",[ids]);
+    if (users.rows.length!==ids.length) return reply.code(400).send({error:"USER_NOT_FOUND",message:"یکی از کاربران پیدا نشد."});
+    const chat = await pool.query("SELECT kind FROM chats WHERE id=$1",[request.params.chatId]);
+    const role = chat.rows[0]?.kind==="channel" ? "subscriber" : "member";
+    for (const id of ids) await pool.query(
+      "INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT(chat_id,user_id) DO NOTHING",
+      [request.params.chatId,id,role]
+    );
+    return reply.code(204).send();
+  });
+
+  app.patch("/v1/chats/:chatId/members/:memberId/role", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const actor = await requireMembership(pool,request.params.chatId,userId);
+    if (!actor || actor.role!=="owner") return reply.code(403).send({error:"FORBIDDEN",message:"فقط مالک گفتگو می‌تواند مدیر تعیین کند."});
+    const role = request.body?.role;
+    if (!["admin","member","subscriber"].includes(role)) return reply.code(400).send({error:"INVALID_ROLE",message:"سطح دسترسی معتبر نیست."});
+    if (request.params.memberId===userId) return reply.code(400).send({error:"INVALID_ROLE",message:"نقش مالک قابل تغییر نیست."});
+    const updated = await pool.query(
+      "UPDATE chat_members SET role=$3 WHERE chat_id=$1 AND user_id=$2 AND role<>'owner' RETURNING user_id",
+      [request.params.chatId,request.params.memberId,role]
+    );
+    if (!updated.rows[0]) return reply.code(404).send({error:"MEMBER_NOT_FOUND",message:"عضو پیدا نشد."});
+    return reply.code(204).send();
+  });
+
+  app.delete("/v1/chats/:chatId/members/:memberId", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const actor = await requireMembership(pool,request.params.chatId,userId);
+    if (!actor) return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
+    const selfLeave = request.params.memberId===userId;
+    const target = await requireMembership(pool,request.params.chatId,request.params.memberId);
+    if (!target) return reply.code(404).send({error:"MEMBER_NOT_FOUND",message:"عضو پیدا نشد."});
+    if (target.role==="owner") return reply.code(403).send({error:"OWNER_PROTECTED",message:"مالک باید ابتدا مالکیت را منتقل کند."});
+    if (!selfLeave && !(actor.role==="owner" || (actor.role==="admin" && target.role==="member"))) {
+      return reply.code(403).send({error:"FORBIDDEN",message:"اجازه حذف این عضو را نداری."});
+    }
+    await pool.query("DELETE FROM chat_members WHERE chat_id=$1 AND user_id=$2",[request.params.chatId,request.params.memberId]);
+    return reply.code(204).send();
+  });
+
   app.get("/v1/chats/:chatId/messages", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
