@@ -12,7 +12,9 @@ data class ChatSummary(
     val title: String,
     val lastMessage: String,
     val unreadCount: Int = 0,
-    val isChannel: Boolean = false
+    val isChannel: Boolean = false,
+    val isGroup: Boolean = false,
+    val username: String? = null
 )
 
 data class ChatMessage(
@@ -22,7 +24,10 @@ data class ChatMessage(
     val text: String,
     val sentAtEpochMillis: Long,
     val outgoing: Boolean,
-    val replyToMessageId: String? = null
+    val replyToMessageId: String? = null,
+    val edited: Boolean = false,
+    val deleted: Boolean = false,
+    val deliveryStatus: String = "sent"
 )
 
 data class SendMessageCommand(
