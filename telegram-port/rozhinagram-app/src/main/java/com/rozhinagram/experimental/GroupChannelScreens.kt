@@ -182,7 +182,8 @@ internal fun ChannelDiscoveryScreen(
                                 isGroup = json.optString("kind") == "group",
                                 username = json.optString("username").takeIf { it.isNotBlank() },
                                 isJoined = json.optBoolean("joined", false),
-                                canPost = false
+                                canPost = json.optBoolean("canPost", false),
+                                isOwner = json.optBoolean("isOwner", false)
                             )
                             invitePreview = channel
                             inviteDescription = json.optString("description")
@@ -209,7 +210,7 @@ internal fun ChannelDiscoveryScreen(
                     inviteLastMessages.forEach { Text(it, color = ScreenMuted, maxLines = 2, fontSize = 11.sp) }
                     Button(onClick = {
                         if (preview.isJoined) {
-                            onInviteJoined(preview.copy(canPost = preview.isGroup))
+                            onInviteJoined(preview.copy(canPost = preview.canPost, isOwner = preview.isOwner))
                         } else {
                             scope.launch {
                                 when (val result = repository?.joinInvite(inviteCode)) {
