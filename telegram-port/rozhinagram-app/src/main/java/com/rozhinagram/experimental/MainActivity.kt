@@ -536,10 +536,18 @@ private fun RozhinagramPrototype() {
                             }
                         }
                     }
-                    HomeTab.CHANNELS -> ChannelDiscoveryScreen(apiMessaging) { channel ->
-                        selected = channel
-                        tab = HomeTab.CHATS
-                    }
+                    HomeTab.CHANNELS -> ChannelDiscoveryScreen(
+                        repository = apiMessaging,
+                        onOpen = { channel ->
+                            selected = channel
+                            tab = HomeTab.CHATS
+                        },
+                        onInviteJoined = { chat ->
+                            chats = chats.filterNot { it.id == chat.id } + chat
+                            selected = chat
+                            tab = HomeTab.CHATS
+                        }
+                    )
                     HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty(), remoteAuthEnabled, ::enablePushNotifications, pushStatus)
                 }
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
@@ -566,9 +574,9 @@ private fun RozhinagramPrototype() {
                     if (target.outgoing && !target.deleted) TextButton(onClick = {
                         editingMessage = target; editDraft = target.text; actionMessage = null
                     }) { Text("ویرایش") }
-                    if (target.outgoing && !target.deleted) TextButton(onClick = {
+                    if (!target.deleted && (target.outgoing || (selected?.isGroup == false && selected?.isChannel == false) || selected?.isOwner == true || selected?.canPost == true)) TextButton(onClick = {
                         deleteTarget = target; actionMessage = null
-                    }) { Text("حذف") }
+                    }) { Text("حذف برای همه") }
                 }
             },
             dismissButton = { TextButton(onClick = { actionMessage = null }) { Text("بستن") } }
