@@ -25,7 +25,7 @@ internal class PushyDeviceRepository(
     }
 
     override suspend fun unregisterCurrentDevice(): RepositoryResult<Unit> = withContext(Dispatchers.IO) {
-        val token = tokenStore.get(TOKEN_KEY)
+        val token = tokenStore.get(TOKEN_KEY)?.takeIf { it.isNotBlank() }
             ?: return@withContext RepositoryResult.Success(Unit)
         when (val result = messaging.unregisterPushDevice(token)) {
             is RepositoryResult.Failure -> result
