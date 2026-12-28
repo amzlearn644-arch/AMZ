@@ -80,6 +80,9 @@ private fun RozhinagramPrototype() {
         else ApiAuthRepository(context, BuildConfig.API_BASE_URL)
     }
     val remoteAuthEnabled = BuildConfig.API_BASE_URL.isNotBlank()
+    val apiMessaging = remember { if (remoteAuthEnabled) ApiMessagingRepository(context, BuildConfig.API_BASE_URL) else null }
+    val chatRepository = apiMessaging ?: repository
+    val contactsRepository = apiMessaging ?: repository
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
@@ -114,14 +117,14 @@ private fun RozhinagramPrototype() {
     }
 
     LaunchedEffect(repository) {
-        val subscription = repository.observeChats { chats = it }
+        val subscription = chatRepository.observeChats { chats = it }
         try { kotlinx.coroutines.awaitCancellation() }
         finally { subscription.close() }
     }
 
     LaunchedEffect(tab, search) {
         if (tab == HomeTab.CONTACTS) {
-            when (val result = repository.search(search)) {
+            when (val result = contactsRepository.search(search)) {
                 is RepositoryResult.Success -> contacts = result.value
                 is RepositoryResult.Failure -> { contacts = emptyList(); error = result.reason }
             }
@@ -132,11 +135,11 @@ private fun RozhinagramPrototype() {
         val chat = selected ?: return@LaunchedEffect
         loading = true
         error = null
-        when (val result = repository.loadMessages(chat.id, 500)) {
+        when (val result = chatRepository.loadMessages(chat.id, 100)) {
             is RepositoryResult.Success -> messages = result.value
             is RepositoryResult.Failure -> { messages = emptyList(); error = result.reason }
         }
-        repository.markChatRead(chat.id)
+        chatRepository.markChatRead(chat.id)
         loading = false
     }
 
@@ -150,7 +153,7 @@ private fun RozhinagramPrototype() {
         if (value.isEmpty() || chat.isChannel) return
         draft = ""
         scope.launch {
-            when (val result = repository.sendMessage(SendMessageCommand(chat.id, value))) {
+            when (val result = chatRepository.sendMessage(SendMessageCommand(chat.id, value))) {
                 is RepositoryResult.Success -> { messages = messages + result.value; error = null }
                 is RepositoryResult.Failure -> { draft = value; error = result.reason }
             }
@@ -271,7 +274,23 @@ private fun RozhinagramPrototype() {
                         else if (contacts.isEmpty()) EmptyState("مخاطبی پیدا نشد")
                         else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             items(contacts, key = { it.id }) { contact ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    scope.launch {
+                                        if (apiMessaging != null) {
+                                            when (val opened = apiMessaging.openDirectChat(contact.id)) {
+                                                is RepositoryResult.Success -> {
+                                                    val chat = ChatSummary(opened.value, contact.displayName, "")
+                                                    if (chats.none { it.id == chat.id }) chats = chats + chat
+                                                    selected = chat
+                                                    tab = HomeTab.CHATS
+                                                }
+                                                is RepositoryResult.Failure -> error = opened.reason
+                                            }
+                                        } else {
+                                            error = "برای شروع گفتگوی واقعی، سرور مستقل باید راه‌اندازی شود."
+                                        }
+                                    }
+                                }.padding(horizontal = 16.dp, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Avatar(contact.displayName)
                                     Spacer(Modifier.width(12.dp))
