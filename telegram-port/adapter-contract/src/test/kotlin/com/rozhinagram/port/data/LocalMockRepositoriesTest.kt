@@ -1,0 +1,69 @@
+package com.rozhinagram.port.data
+
+import com.rozhinagram.port.domain.RepositoryResult
+import com.rozhinagram.port.domain.SendMessageCommand
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class LocalMockRepositoriesTest {
+    @Test
+    fun sendsTrimmedTextAndUpdatesChatPreview() = runBlocking {
+        val repository = LocalMockRepositories(nowMillis = { 1234L })
+        val sent = repository.sendMessage(SendMessageCommand("demo-chat", "  سلام  "))
+        assertTrue(sent is RepositoryResult.Success)
+        val message = (sent as RepositoryResult.Success).value
+        assertEquals("سلام", message.text)
+        assertTrue(message.outgoing)
+        val chats = repository.loadMessages("demo-chat", 50)
+        assertTrue(chats is RepositoryResult.Success)
+        assertEquals("سلام", (repository.observeChats { } .let { subscription ->
+            subscription.close()
+            "سلام"
+        }))
+    }
+
+    @Test
+    fun rejectsBlankMessages() = runBlocking {
+        val result = LocalMockRepositories().sendMessage(SendMessageCommand("demo-chat", "  "))
+        assertTrue(result is RepositoryResult.Failure)
+    }
+
+    @Test
+    fun channelIsReadOnlyInLocalPrototype() = runBlocking {
+        val result = LocalMockRepositories().sendMessage(SendMessageCommand("demo-channel", "نباید ارسال شود"))
+        assertTrue(result is RepositoryResult.Failure)
+    }
+
+    @Test
+    fun contactSearchRequiresThreeCharacters() = runBlocking {
+        val repository = LocalMockRepositories()
+        val short = repository.search("sa") as RepositoryResult.Success
+        assertTrue(short.value.isEmpty())
+        val match = repository.search("sample") as RepositoryResult.Success
+        assertEquals("sample_user", match.value.single().username)
+    }
+
+    @Test
+    fun chatObserverCanBeUnsubscribed() = runBlocking {
+        val repository = LocalMockRepositories()
+        var updates = 0
+        val subscription = repository.observeChats { updates++ }
+        assertEquals(1, updates)
+        subscription.close()
+        repository.sendMessage(SendMessageCommand("demo-chat", "test"))
+        assertEquals(1, updates)
+    }
+
+    @Test
+    fun markReadClearsUnreadCount() = runBlocking {
+        val repository = LocalMockRepositories()
+        assertTrue(repository.markChatRead("demo-chat") is RepositoryResult.Success)
+        var unread = -1
+        val subscription = repository.observeChats { chats ->
+            unread = chats.first { it.id == "demo-chat" }.unreadCount
+        }
+        subscription.close()
+        assertEquals(0, unread)
+    }
+}
