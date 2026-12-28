@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RozhinagramPrototype() {
     val context = LocalContext.current
-    val repository = remember { LocalMockRepositories() }
+    val repository = remember(context) { LocalMockRepositories(context = context) }
     val authRepository: AuthRepository = remember {
         if (BuildConfig.API_BASE_URL.isBlank()) repository
         else ApiAuthRepository(context, BuildConfig.API_BASE_URL)
