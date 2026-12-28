@@ -349,26 +349,32 @@ private fun MessageBubble(message: ChatMessage) {
 
 
 @Composable
-private fun RegistrationScreen(onRegistered: (String, String) -> Unit) {
-    var phone by remember { mutableStateOf("") }
+private fun RegistrationScreen(authError: String?, onSubmit: (Boolean, String, String, String) -> Unit) {
+    var login by remember { mutableStateOf(false) }
+    var identifier by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var password by remember { mutableStateOf("") }
     Surface(Modifier.fillMaxSize(), color = Navy) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().imePadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar("R")
-                Spacer(Modifier.height(18.dp))
-                Text("به Rozhinagram خوش آمدی", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("شماره تلفن و نام کاربری را وارد کن. هیچ پیامکی ارسال نمی‌شود.", color = Muted, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
-                OutlinedTextField(value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(11); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره تلفن") }, placeholder = { Text("09123456789") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(value = username, onValueChange = { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(32); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, placeholder = { Text("amin_user") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { val normalized = username.trim().removePrefix("@"); error = when { !phone.matches(Regex("09[0-9]{9}")) -> "شماره باید ۱۱ رقم و با ۰۹ شروع شود."; normalized.length < 3 -> "نام کاربری باید حداقل ۳ نویسه داشته باشد."; else -> null }; if (error == null) onRegistered(phone, normalized) }, modifier = Modifier.fillMaxWidth()) { Text("ادامه بدون پیامک") }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Spacer(Modifier.height(14.dp))
-                Text("این فعلاً ثبت‌نام نمایشی و محلی است؛ حساب واقعی و ورود از دستگاه دیگر هنوز فعال نیست.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text("به Rozhinagram خوش آمدی", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(if (login) "ورود با شماره یا نام کاربری" else "ثبت‌نام بدون پیامک", color = Muted)
+                Spacer(Modifier.height(18.dp))
+                OutlinedTextField(value = identifier, onValueChange = { identifier = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (login) "شماره یا نام کاربری" else "شماره تلفن") }, singleLine = true)
+                if (!login) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = username, onValueChange = { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(32) }, modifier = Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true)
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("رمز عبور · حداقل ۸ نویسه") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { onSubmit(login, identifier.trim(), username.trim(), password) }, modifier = Modifier.fillMaxWidth(), enabled = identifier.isNotBlank() && password.isNotBlank() && (login || username.length >= 3)) { Text(if (login) "ورود" else "ثبت‌نام") }
+                authError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                TextButton(onClick = { login = !login }) { Text(if (login) "حساب نداری؟ ثبت‌نام" else "قبلاً ثبت‌نام کردی؟ ورود") }
+                Spacer(Modifier.height(8.dp))
+                Text("این نسخه هنوز حساب را فقط در حافظهٔ موقت نگه می‌دارد؛ اتصال سرور بعداً انجام می‌شود.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
     }
