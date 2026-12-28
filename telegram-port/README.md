@@ -7,7 +7,7 @@ This isolated branch is an experimental development track for a new Rozhinagram 
 - Git branch: `experiment/tgport-7k29`
 - Project code: `TGPORT-7K29`
 - Supabase: **no paid Supabase branch will be created**. For now, do not connect this experimental app to production Supabase, do not run migrations, and do not write to production tables or data.
-- Keep backend integration behind an adapter/interface and use local mock data until a separately approved isolated backend is available. Do not silently fall back to production credentials.
+- Keep backend integration behind an adapter/interface. A standalone authentication API scaffold now exists in `backend/`; it is not deployed and has no database provisioned. Never silently fall back to production credentials.
 
 ## Telegram source
 
@@ -39,7 +39,7 @@ Telegram's client is built around MTProto and Telegram's own backend. It is not 
 
 ## Experimental app shell
 
-A standalone Android Studio project now lives in `telegram-port/`. Open that folder directly to work on the isolated prototype. It uses a separate application ID (`com.rozhinagram.experimental.tgport`), Persian RTL Compose UI, and the in-memory repository implementation. It intentionally has no network permission, Supabase/Firebase/Pushy dependency, or production credentials. The current shell now includes a no-SMS onboarding prototype using an 11-digit Iranian mobile number (`09xxxxxxxxx`) and a unique-style username field, local chat browsing, local text sending, chat search, contact search (minimum three characters), and a capability/status screen. The onboarding now has registration and login screens. The mock auth adapter enforces unique phone/username values within its in-memory process, requires an 8-character password, and hashes passwords with per-account random salts using PBKDF2-HMAC-SHA256. Login accepts either phone or username. This is still a local demonstration only: accounts reset with process restart, usernames are not globally reserved, phone ownership is not verified, and there is no cross-device login or production-grade server session. A separately approved backend is required for real accounts. All records are mock data in memory; no account, cross-device messaging, media transfer, or push delivery is implemented. It remains a UI/data-flow prototype, not an online messenger.
+A standalone Android Studio project now lives in `telegram-port/`. Open that folder directly to work on the isolated prototype. It uses a separate application ID (`com.rozhinagram.experimental.tgport`), Persian RTL Compose UI, and the in-memory repository implementation. It intentionally has no network permission, Supabase/Firebase/Pushy dependency, or production credentials. The current shell now includes a no-SMS onboarding prototype using an 11-digit Iranian mobile number (`09xxxxxxxxx`) and a unique-style username field, local chat browsing, local text sending, chat search, contact search (minimum three characters), and a capability/status screen. The onboarding now has registration and login screens. The mock auth adapter enforces unique phone/username values within its in-memory process, requires an 8-character password, and hashes passwords with per-account random salts using PBKDF2-HMAC-SHA256. Login accepts either phone or username. This is still a local demonstration only: accounts reset with process restart, usernames are not globally reserved, phone ownership is not verified, and there is no cross-device login or production-grade server session. A standalone no-SMS authentication API scaffold has since been added under `backend/` with PostgreSQL schema, Argon2id password hashing, phone-or-username login, access/refresh sessions and rate limits. It is source-only: no database or hosting has been provisioned, and the Android app is not yet connected to it. The mock layer remains a separate demo. All records are mock data in memory; no account, cross-device messaging, media transfer, or push delivery is implemented. It remains a UI/data-flow prototype, not an online messenger.
 
 ## Work sequence
 
@@ -48,7 +48,7 @@ A standalone Android Studio project now lives in `telegram-port/`. Open that fol
 3. Inventory reusable UI/features and their MTProto dependencies.
 4. Create a separate Rozhinagram app shell and app identity.
 5. Port UI/features incrementally behind backend interfaces, initially using local mocks.
-6. Implement Supabase and Pushy adapters only after an isolated backend/testing environment is explicitly approved.
+6. Deploy and configure the standalone authentication API only after an isolated PostgreSQL host and its costs/retention policy are explicitly approved; then wire the Android auth adapter. Supabase and Pushy remain separate future integrations.
 7. Test RTL Persian, English, notifications, media, lifecycle and accessibility before any release.
 
 ## Non-negotiable safeguards
