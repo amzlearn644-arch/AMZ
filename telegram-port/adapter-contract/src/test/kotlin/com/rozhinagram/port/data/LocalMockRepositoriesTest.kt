@@ -8,6 +8,23 @@ import org.junit.Test
 
 class LocalMockRepositoriesTest {
     @Test
+    fun registrationRejectsDuplicateUsernameAndPhone() = runBlocking {
+        val repository = LocalMockRepositories()
+        assertTrue(repository.register("09123456789", "amin_user", "StrongPass123") is RepositoryResult.Success)
+        assertTrue(repository.register("09111111111", "amin_user", "StrongPass123") is RepositoryResult.Failure)
+        assertTrue(repository.register("09123456789", "other_user", "StrongPass123") is RepositoryResult.Failure)
+    }
+
+    @Test
+    fun loginAcceptsPhoneOrUsernameAndRejectsWrongPassword() = runBlocking {
+        val repository = LocalMockRepositories()
+        repository.register("09123456789", "amin_user", "StrongPass123")
+        assertTrue(repository.login("09123456789", "StrongPass123") is RepositoryResult.Success)
+        assertTrue(repository.login("amin_user", "StrongPass123") is RepositoryResult.Success)
+        assertTrue(repository.login("amin_user", "wrong-password") is RepositoryResult.Failure)
+    }
+
+    @Test
     fun sendsTrimmedTextAndUpdatesChatPreview() = runBlocking {
         val repository = LocalMockRepositories(nowMillis = { 1234L })
         val sent = repository.sendMessage(SendMessageCommand("demo-chat", "  سلام  "))
