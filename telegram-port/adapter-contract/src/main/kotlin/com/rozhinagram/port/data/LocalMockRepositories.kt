@@ -1,5 +1,10 @@
 package com.rozhinagram.port.data
 
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+
 import com.rozhinagram.port.domain.AuthRepository
 import com.rozhinagram.port.domain.AuthUser
 import com.rozhinagram.port.domain.ChatMessage
@@ -22,9 +27,11 @@ import javax.crypto.spec.PBEKeySpec
  * Data is intentionally volatile and resets when the process is recreated.
  */
 class LocalMockRepositories(
-    private val nowMillis: () -> Long = System::currentTimeMillis
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    context: Context? = null
 ) : AuthRepository, ChatRepository, ContactsRepository, MediaRepository,
     PushRegistrationRepository {
+    private val preferences = context?.applicationContext?.getSharedPreferences("rozhinagram_tgport_local", Context.MODE_PRIVATE)
 
     private val lock = Any()
     private data class Account(val user: AuthUser, val salt: ByteArray, val hash: ByteArray)
@@ -65,6 +72,109 @@ class LocalMockRepositories(
     )
     private val listeners = linkedSetOf<(List<ChatSummary>) -> Unit>()
 
+    init { restoreFromDisk() }
+
+    /** Persist demo accounts and conversation state across process restarts. */
+    private fun persistToDisk() {
+        val prefs = preferences ?: return
+        runCatching {
+            val root = JSONObject()
+            val accounts = JSONArray()
+            byPhone.values.distinctBy { it.user.id }.forEach { account ->
+                accounts.put(JSONObject()
+                    .put("id", account.user.id)
+                    .put("phone", account.user.phone)
+                    .put("username", account.user.username)
+                    .put("salt", Base64.encodeToString(account.salt, Base64.NO_WRAP))
+                    .put("hash", Base64.encodeToString(account.hash, Base64.NO_WRAP)))
+            }
+            root.put("accounts", accounts)
+            val chatArray = JSONArray()
+            chats.forEach { chat ->
+                chatArray.put(JSONObject()
+                    .put("id", chat.id)
+                    .put("title", chat.title)
+                    .put("lastMessage", chat.lastMessage)
+                    .put("unreadCount", chat.unreadCount)
+                    .put("isChannel", chat.isChannel))
+            }
+            root.put("chats", chatArray)
+            val messageObject = JSONObject()
+            messages.forEach { (chatId, items) ->
+                val array = JSONArray()
+                items.forEach { message ->
+                    array.put(JSONObject()
+                        .put("id", message.id)
+                        .put("chatId", message.chatId)
+                        .put("senderId", message.senderId)
+                        .put("text", message.text)
+                        .put("sentAt", message.sentAtEpochMillis)
+                        .put("outgoing", message.outgoing))
+                }
+                messageObject.put(chatId, array)
+            }
+            root.put("messages", messageObject)
+            prefs.edit().putString("state_v1", root.toString()).commit()
+        }
+    }
+
+    private fun restoreFromDisk() {
+        val raw = preferences?.getString("state_v1", null) ?: return
+        runCatching {
+            val root = JSONObject(raw)
+            byPhone.clear()
+            byUsername.clear()
+            val accounts = root.optJSONArray("accounts") ?: JSONArray()
+            for (i in 0 until accounts.length()) {
+                val item = accounts.getJSONObject(i)
+                val user = AuthUser(item.getString("id"), item.getString("phone"), item.getString("username"))
+                val account = Account(
+                    user,
+                    Base64.decode(item.getString("salt"), Base64.NO_WRAP),
+                    Base64.decode(item.getString("hash"), Base64.NO_WRAP)
+                )
+                byPhone[user.phone] = account
+                byUsername[user.username] = account
+            }
+            val storedChats = root.optJSONArray("chats")
+            if (storedChats != null) {
+                chats.clear()
+                for (i in 0 until storedChats.length()) {
+                    val item = storedChats.getJSONObject(i)
+                    chats += ChatSummary(
+                        id = item.getString("id"),
+                        title = item.getString("title"),
+                        lastMessage = item.optString("lastMessage"),
+                        unreadCount = item.optInt("unreadCount"),
+                        isChannel = item.optBoolean("isChannel")
+                    )
+                }
+            }
+            val storedMessages = root.optJSONObject("messages")
+            if (storedMessages != null) {
+                messages.clear()
+                val keys = storedMessages.keys()
+                while (keys.hasNext()) {
+                    val chatId = keys.next()
+                    val array = storedMessages.getJSONArray(chatId)
+                    val items = mutableListOf<ChatMessage>()
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        items += ChatMessage(
+                            id = item.getString("id"),
+                            chatId = item.getString("chatId"),
+                            senderId = item.getString("senderId"),
+                            text = item.getString("text"),
+                            sentAtEpochMillis = item.getLong("sentAt"),
+                            outgoing = item.getBoolean("outgoing")
+                        )
+                    }
+                    messages[chatId] = items
+                }
+            }
+        }
+    }
+
     override suspend fun register(phone: String, username: String, password: String): RepositoryResult<AuthUser> =
         synchronized(lock) {
             val p = phone.trim()
@@ -80,6 +190,7 @@ class LocalMockRepositories(
             byPhone[p] = account
             byUsername[u] = account
             activeUser = user
+            persistToDisk()
             RepositoryResult.Success(user)
         }
 
@@ -142,6 +253,7 @@ class LocalMockRepositories(
             messages.getOrPut(command.chatId) { mutableListOf() }.add(message)
             val index = chats.indexOfFirst { it.id == command.chatId }
             if (index >= 0) chats[index] = chats[index].copy(lastMessage = text)
+            persistToDisk()
             listeners.toList().forEach { it(chats.toList()) }
             message
         } ?: return RepositoryResult.Failure("ارسال در این نمونهٔ محلی پشتیبانی نمی‌شود")
@@ -153,6 +265,7 @@ class LocalMockRepositories(
             val index = chats.indexOfFirst { it.id == chatId }
             if (index < 0) return@synchronized RepositoryResult.Failure("گفتگو پیدا نشد")
             chats[index] = chats[index].copy(unreadCount = 0)
+            persistToDisk()
             listeners.toList().forEach { it(chats.toList()) }
             RepositoryResult.Success(Unit)
         }
