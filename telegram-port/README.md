@@ -57,3 +57,6 @@ A standalone Android Studio project now lives in `telegram-port/`. Open that fol
 - Do not create a paid Supabase branch unless the user explicitly changes this instruction and approves the displayed cost.
 - Do not claim a successful build or device test unless it was actually run.
 - Keep source attribution and GPL compliance records. If a modified GPL-covered app is distributed, comply with source-code availability and license-notice requirements.
+
+
+Validation note: the isolated CI workflow runs JVM repository tests and assembles the debug APK. It intentionally does not initialize the Telegram upstream submodule or access any production backend.
