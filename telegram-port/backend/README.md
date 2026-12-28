@@ -15,6 +15,7 @@ Independent authentication service for the TGPORT-7K29 experimental client. It i
 - `GET /v1/chats/:chatId/messages`: loads recent messages.
 - `POST /v1/chats/:chatId/messages`: sends a text message using `{ "text": "...", "replyToMessageId": "<optional-message-uuid>" }`; replies are validated to belong to the same conversation.
 - `POST /v1/chats/:chatId/read`: updates the read marker.
+- `GET /v1/push/status`: tells the authenticated client whether server-side Pushy delivery is configured.
 - `POST /v1/push/devices`: securely associates the signed-in account with its Pushy device token.
 - `DELETE /v1/push/devices`: unregisters the current device token from the account.
 - `POST /v1/push/presence`: updates the device's currently open chat so the server can avoid sending a push for that chat.
