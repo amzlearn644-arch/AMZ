@@ -151,7 +151,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
     const result = await pool.query(
-      `SELECT c.id,c.kind,c.title,c.public_username,
+      `SELECT c.id,c.kind,c.title,c.public_username,mine.role,
         CASE WHEN c.kind='direct' THEN other.username ELSE c.title END AS display_title,
         COALESCE(last.body,'') AS last_message,
         COALESCE(last.deleted_at IS NOT NULL,FALSE) AS last_deleted,
@@ -169,7 +169,8 @@ export async function registerMessagingRoutes(app, { pool, config }) {
       id: row.id, title: row.display_title || "گفتگو",
       lastMessage: row.last_deleted ? "پیام حذف شد" : row.last_message,
       unreadCount: row.unread_count, isChannel: row.kind === "channel",
-      isGroup: row.kind === "group", username: row.public_username
+      isGroup: row.kind === "group", username: row.public_username,
+      isJoined: true, canPost: row.kind !== "channel" || ["owner","admin"].includes(row.role)
     })) });
   });
 
@@ -273,9 +274,12 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     if (!userId) return;
     const chatId = request.params.chatId;
     const member = await requireMembership(pool,chatId,userId);
-    if (!member) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    if (!member) {
+      const preview = await pool.query("SELECT 1 FROM chats WHERE id=$1 AND kind='channel' AND is_public=TRUE", [chatId]);
+      if (!preview.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    }
     const limit = Math.min(100,Math.max(1,Number.parseInt(request.query?.limit||"50",10)||50));
-    await pool.query(
+    if (member) await pool.query(
       "UPDATE message_receipts SET delivered_at=COALESCE(delivered_at,NOW()) WHERE user_id=$1 AND message_id IN (SELECT id FROM messages WHERE chat_id=$2 AND sender_id<>$1)",
       [userId,chatId]
     );
