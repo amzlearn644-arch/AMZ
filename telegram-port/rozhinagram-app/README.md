@@ -8,7 +8,7 @@ This folder is a standalone Android Studio project for the isolated Telegram-por
 - UI: Kotlin + Jetpack Compose, Persian RTL prototype
 - Data: encrypted app-private local demo persistence; optional isolated PostgreSQL-backed account and direct-chat API
 - Network: configurable isolated API for registration/login, username search, direct-chat creation, message history, sending, read receipts and reply references
-- No Firebase, Pushy, Supabase, Telegram API or production credentials are included.
+- Push notifications use Pushy (not Firebase); the app ID is configurable and the Pushy secret remains backend-only. No Supabase, Telegram API or production credentials are included.
 
 Open this folder directly in Android Studio. The project uses AGP 8.13.2 and Kotlin 2.2.21.
 A local Android SDK with API 36 and a compatible Gradle runtime are required.
@@ -23,6 +23,7 @@ For a local Gradle build, add this property to `telegram-port/gradle.properties`
 
 ```properties
 ROZHINAGRAM_API_BASE_URL=https://your-isolated-auth-host.example
+ROZHINAGRAM_PUSHY_APP_ID=your-pushy-app-id
 ```
 
 The app accepts HTTPS URLs; plain HTTP is allowed only for Android emulator localhost development (`10.0.2.2`) or localhost. The app stores access/refresh tokens encrypted with an Android Keystore AES-GCM key. The server must be deployed with its own isolated PostgreSQL database before this option can work.
@@ -32,4 +33,6 @@ Build with:
 gradle :rozhinagram-app:assembleDebug
 ```
 
-Important: the isolated API currently supports authentication, direct chats, username search, text messages, read markers and reply references. Media uploads and Pushy notifications are not connected yet. Use a dedicated test deployment and database; never configure the production app's API or Supabase URL here.
+Pushy setup: set `ROZHINAGRAM_PUSHY_APP_ID` only if the dashboard app ID differs from this experimental package name. Set `PUSHY_SECRET_API_KEY` only in the isolated backend environment; never place it in Android or source control. Run `npm run migrate` to create the device-token/presence table. The user can grant notification permission and register the device from Settings. The app reports its active chat to the backend; the backend skips Pushy delivery to devices currently viewing that chat, and the receiver has a local suppression check as a second guard. Android Pushy data payloads are rendered locally by the app.
+
+Important: the isolated API supports authentication, direct chats, username search, text messages, read markers, replies and Pushy device delivery. Media uploads, groups and channels are not implemented yet. Use a dedicated test deployment and database; never configure the production app's API or Supabase URL here.
