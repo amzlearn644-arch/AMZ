@@ -16,6 +16,12 @@ internal class PushyDeviceRepository(
 
     override suspend fun registerCurrentDevice(): RepositoryResult<Unit> = withContext(Dispatchers.IO) {
         try {
+            when (val status = messaging.isPushEnabled()) {
+                is RepositoryResult.Failure -> return@withContext status
+                is RepositoryResult.Success -> if (!status.value) {
+                    return@withContext RepositoryResult.Failure("کلید Pushy روی سرور تنظیم نشده؛ دستگاه ثبت نشد.")
+                }
+            }
             val token = Pushy.register(activity)
             tokenStore.put(TOKEN_KEY, token)
             messaging.registerPushDevice(token)
