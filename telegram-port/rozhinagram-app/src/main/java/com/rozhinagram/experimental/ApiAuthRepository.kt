@@ -47,34 +47,52 @@ internal class ApiAuthRepository(
     }
 
     suspend fun restoreSession(): RepositoryResult<AuthUser> = withContext(Dispatchers.IO) {
-        val access = tokenStore.get("access_token")
+        var access = tokenStore.get("access_token")
         if (access.isNullOrBlank()) return@withContext RepositoryResult.Failure("نشستی ذخیره نشده است.")
         try {
-            val connection = (URL(base + "/v1/auth/me").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("Authorization", "Bearer $access")
-                setRequestProperty("Accept", "application/json")
+            var response = fetchCurrentUser(access)
+            if (response.first == 401) {
+                val refresh = tokenStore.get("refresh_token")
+                    ?: return@withContext RepositoryResult.Failure("نشست قبلی منقضی شده است؛ دوباره وارد شو.")
+                val rotated = request("/v1/auth/refresh", JSONObject().put("refreshToken", refresh))
+                tokenStore.put("access_token", rotated.getString("accessToken"))
+                tokenStore.put("refresh_token", rotated.getString("refreshToken"))
+                val rotatedUser = rotated.getJSONObject("user")
+                tokenStore.put("user_id", rotatedUser.getString("id"))
+                access = tokenStore.get("access_token")
+                    ?: return@withContext RepositoryResult.Failure("تمدید نشست ناموفق بود.")
+                response = fetchCurrentUser(access)
             }
-            val responseText: String
-            val status: Int
-            try {
-                status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            } finally { connection.disconnect() }
-            if (status !in 200..299) {
+            if (response.first !in 200..299) {
                 tokenStore.clear()
                 return@withContext RepositoryResult.Failure("نشست قبلی منقضی شده است؛ دوباره وارد شو.")
             }
-            val userJson = JSONObject(responseText).getJSONObject("user")
+            val userJson = JSONObject(response.second).getJSONObject("user")
             val user = AuthUser(userJson.getString("id"), userJson.getString("phone"), userJson.getString("username"))
             tokenStore.put("user_id", user.id)
             RepositoryResult.Success(user)
+        } catch (error: ApiException) {
+            tokenStore.clear()
+            RepositoryResult.Failure(error.message ?: "نشست قبلی معتبر نیست؛ دوباره وارد شو.")
         } catch (_: Exception) {
             RepositoryResult.Failure("بررسی نشست ذخیره‌شده ممکن نشد.")
         }
+    }
+
+    private fun fetchCurrentUser(accessToken: String): Pair<Int, String> {
+        val connection = (URL(base + "/v1/auth/me").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 10000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            return status to text
+        } finally { connection.disconnect() }
     }
 
     override suspend fun currentUserId(): String? = tokenStore.get("user_id")
