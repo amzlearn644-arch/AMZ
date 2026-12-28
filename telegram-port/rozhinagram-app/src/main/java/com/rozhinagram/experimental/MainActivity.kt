@@ -1,7 +1,12 @@
 package com.rozhinagram.experimental
 
 import android.os.Bundle
+import android.app.Activity
+import android.os.Build
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import me.pushy.sdk.Pushy
 import com.rozhinagram.port.data.LocalMockRepositories
 import com.rozhinagram.port.domain.AuthRepository
 import com.rozhinagram.port.domain.ChatRepository
@@ -62,6 +71,8 @@ private enum class HomeTab { CHATS, CONTACTS, SETTINGS }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.PUSHY_APP_ID.isNotBlank()) Pushy.setAppId(BuildConfig.PUSHY_APP_ID, this)
+        Pushy.listen(this)
         window.statusBarColor = android.graphics.Color.rgb(14, 22, 33)
         window.navigationBarColor = android.graphics.Color.rgb(14, 22, 33)
         setContent {
@@ -72,6 +83,23 @@ class MainActivity : ComponentActivity() {
                 )) { RozhinagramPrototype() }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE).edit().putBoolean("foreground", true).apply()
+    }
+
+    override fun onPause() {
+        getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE).edit()
+            .putBoolean("foreground", false).putString("active_chat_id", null).apply()
+        val token = AuthTokenStore(this).get("pushy_device_token")
+        if (!token.isNullOrBlank() && BuildConfig.API_BASE_URL.isNotBlank()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                ApiMessagingRepository(this@MainActivity, BuildConfig.API_BASE_URL).updatePushPresence(token, null)
+            }
+        }
+        super.onPause()
     }
 }
 
@@ -87,7 +115,43 @@ private fun RozhinagramPrototype() {
     val apiMessaging = remember { if (remoteAuthEnabled) ApiMessagingRepository(context, BuildConfig.API_BASE_URL) else null }
     val chatRepository: ChatRepository = apiMessaging ?: repository
     val contactsRepository: ContactsRepository = apiMessaging ?: repository
+    val activity = context as? Activity
+    val pushyRepository = remember(activity, apiMessaging) {
+        if (activity != null && apiMessaging != null) PushyDeviceRepository(activity, apiMessaging) else null
+    }
     val scope = rememberCoroutineScope()
+    var pushStatus by remember { mutableStateOf<String?>(null) }
+    val pushPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scope.launch {
+                when (val result = pushyRepository?.registerCurrentDevice()) {
+                    is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
+                    is RepositoryResult.Failure -> pushStatus = result.reason
+                    null -> pushStatus = "سرور مستقل در دسترس نیست."
+                }
+            }
+        } else {
+            pushStatus = "اجازه نمایش اعلان داده نشد."
+        }
+    }
+    fun enablePushNotifications() {
+        if (pushyRepository == null) {
+            pushStatus = "ابتدا باید سرور مستقل تنظیم شود."
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pushPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            scope.launch {
+                when (val result = pushyRepository.registerCurrentDevice()) {
+                    is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
+                    is RepositoryResult.Failure -> pushStatus = result.reason
+                }
+            }
+        }
+    }
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var selected by remember { mutableStateOf<ChatSummary?>(null) }
@@ -160,6 +224,8 @@ private fun RozhinagramPrototype() {
     }
 
     LaunchedEffect(selected?.id) {
+        context.getSharedPreferences(PushReceiver.PUSH_STATE, android.content.Context.MODE_PRIVATE)
+            .edit().putString("active_chat_id", selected?.id).apply()
         val chat = selected ?: return@LaunchedEffect
         replyTo = null
         loading = true
@@ -182,6 +248,15 @@ private fun RozhinagramPrototype() {
             }
             firstLoad = false
             kotlinx.coroutines.delay(2000)
+        }
+    }
+
+    LaunchedEffect(pushyRepository, selected?.id, registeredPhone) {
+        if (pushyRepository != null && registeredPhone != null) {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                pushyRepository.updateActiveChat(selected?.id)
+                kotlinx.coroutines.delay(3000)
+            }
         }
     }
 
@@ -374,7 +449,7 @@ private fun RozhinagramPrototype() {
                             }
                         }
                     }
-                    HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty(), remoteAuthEnabled)
+                    HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty(), remoteAuthEnabled, ::enablePushNotifications, pushStatus)
                 }
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     NavigationBarItem(selected = tab == HomeTab.CHATS, onClick = { tab = HomeTab.CHATS; search = ""; searchOpen = false },
@@ -404,7 +479,7 @@ private fun EmptyState(message: String) {
 }
 
 @Composable
-private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Boolean) {
+private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Boolean, onEnablePush: () -> Unit, pushStatus: String?) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(if (remoteAuthEnabled) "حساب سرور مستقل" else "حساب محلی آزمایشی", fontWeight = FontWeight.Bold, fontSize = 17.sp)
         StatusRow("نام کاربری", "@$username")
@@ -414,7 +489,11 @@ private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Bo
         StatusRow("حساب کاربری", if (remoteAuthEnabled) "ورود و ثبت‌نام از طریق API مستقل" else "دموی محلی؛ ورود واقعی فعال نیست")
         StatusRow("پیام‌رسانی", if (remoteAuthEnabled) "چت مستقیم روی سرور مستقل؛ همگام‌سازی دوره‌ای هر ۲ ثانیه" else "فقط داخل همین دستگاه")
         StatusRow("رسانه و فایل", "تا اتصال بک‌اند مستقل غیرفعال")
-        StatusRow("اعلان Pushy", "راه‌اندازی نشده؛ هیچ توکنی ثبت نمی‌شود")
+        StatusRow("اعلان Pushy", if (remoteAuthEnabled) "آمادهٔ فعال‌سازی با ثبت دستگاه در حساب" else "برای فعال‌سازی به سرور مستقل نیاز دارد")
+        Button(onClick = onEnablePush, enabled = remoteAuthEnabled, modifier = Modifier.fillMaxWidth()) {
+            Text("فعال‌سازی اعلان‌های Pushy")
+        }
+        pushStatus?.let { Text(it, color = Muted, fontSize = 12.sp) }
         StatusRow("همگام‌سازی", if (remoteAuthEnabled) "فعال؛ دریافت تغییرات با polling هر ۲ ثانیه" else "غیرفعال؛ حالت محلی")
         Text(if (remoteAuthEnabled) "حساب و پیام‌های متنی از سرور مستقل دریافت می‌شوند؛ رسانه و اعلان Pushy هنوز راه‌اندازی نشده‌اند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
             color = Muted, fontSize = 12.sp)
