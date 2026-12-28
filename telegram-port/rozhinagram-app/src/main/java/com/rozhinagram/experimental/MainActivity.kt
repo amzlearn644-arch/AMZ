@@ -194,6 +194,7 @@ private fun RozhinagramPrototype() {
     var editDraft by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var privateInviteCode by remember { mutableStateOf<String?>(null) }
+    var showManagementDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
         if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
@@ -377,6 +378,9 @@ private fun RozhinagramPrototype() {
                             else -> "تنظیمات نسخهٔ آزمایشی"
                         }, color = Muted, fontSize = 12.sp
                     )
+                }
+                if (selected != null && apiMessaging != null && (selected?.isGroup == true || selected?.isChannel == true)) {
+                    TextButton(onClick = { showManagementDialog = true }) { Text("اعضا", fontSize = 11.sp) }
                 }
                 if (selected == null && tab == HomeTab.CHATS && apiMessaging != null) {
                     TextButton(onClick = { showGroupDialog = true }) { Text("گروه +", fontSize = 11.sp) }
@@ -612,6 +616,9 @@ private fun RozhinagramPrototype() {
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("انصراف") } }
         )
     }
+    if (showManagementDialog && selected != null && apiMessaging != null) {
+        ChatManagementDialog(selected!!, apiMessaging, contactsRepository) { showManagementDialog = false }
+    }
     privateInviteCode?.let { code ->
         AlertDialog(
             onDismissRequest = { privateInviteCode = null },
@@ -632,7 +639,7 @@ private fun RozhinagramPrototype() {
             scope.launch {
                 when (val created = apiMessaging.createGroup(title, memberIds)) {
                     is RepositoryResult.Success -> {
-                        val chat = ChatSummary(created.value, title, "", isGroup = true)
+                        val chat = ChatSummary(created.value, title, "", isGroup = true, isOwner = true)
                         chats = chats + chat
                         selected = chat
                         tab = HomeTab.CHATS
@@ -650,7 +657,7 @@ private fun RozhinagramPrototype() {
                 when (val created = apiMessaging.createChannel(title, description, isPublic, username)) {
                     is RepositoryResult.Success -> {
                         val chat = ChatSummary(created.value, title, "", isChannel = true, username = username,
-                            isJoined = true, canPost = true)
+                            isJoined = true, canPost = true, isOwner = true)
                         chats = chats + chat
                         selected = chat
                         tab = HomeTab.CHATS
