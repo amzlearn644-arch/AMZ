@@ -1,6 +1,7 @@
 package com.rozhinagram.port.data
 
 import com.rozhinagram.port.domain.AuthRepository
+import com.rozhinagram.port.domain.AuthUser
 import com.rozhinagram.port.domain.ChatMessage
 import com.rozhinagram.port.domain.ChatRepository
 import com.rozhinagram.port.domain.ChatSummary
@@ -12,6 +13,9 @@ import com.rozhinagram.port.domain.PushRegistrationRepository
 import com.rozhinagram.port.domain.RepositoryResult
 import com.rozhinagram.port.domain.SendMessageCommand
 import java.util.UUID
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 /**
  * In-memory prototype only. No network, Supabase, Telegram or Pushy calls are made.
@@ -23,7 +27,16 @@ class LocalMockRepositories(
     PushRegistrationRepository {
 
     private val lock = Any()
-    private val currentId = "local-user"
+    private data class Account(val user: AuthUser, val salt: ByteArray, val hash: ByteArray)
+    private val byPhone = mutableMapOf<String, Account>()
+    private val byUsername = mutableMapOf<String, Account>()
+    private var activeUser: AuthUser? = null
+    private val secureRandom = SecureRandom()
+    private fun passwordHash(password: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, 120000, 256)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+        finally { spec.clearPassword() }
+    }
     private val chats = mutableListOf(
         ChatSummary("demo-chat", "Rozhinagram demo", "پیام آزمایشی", unreadCount = 1),
         ChatSummary("demo-channel", "کانال نمونه", "این یک کانال محلی است", isChannel = true)
@@ -52,9 +65,40 @@ class LocalMockRepositories(
     )
     private val listeners = linkedSetOf<(List<ChatSummary>) -> Unit>()
 
-    override suspend fun currentUserId(): String = currentId
+    override suspend fun register(phone: String, username: String, password: String): RepositoryResult<AuthUser> =
+        synchronized(lock) {
+            val p = phone.trim()
+            val u = username.trim().removePrefix("@").lowercase()
+            if (!p.matches(Regex("09[0-9]{9}"))) return@synchronized RepositoryResult.Failure("شماره تلفن معتبر نیست")
+            if (!u.matches(Regex("[a-z0-9_]{3,32}"))) return@synchronized RepositoryResult.Failure("نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی باشد")
+            if (password.length < 8) return@synchronized RepositoryResult.Failure("رمز عبور باید حداقل ۸ نویسه باشد")
+            if (byPhone.containsKey(p)) return@synchronized RepositoryResult.Failure("این شماره قبلاً ثبت شده است")
+            if (byUsername.containsKey(u)) return@synchronized RepositoryResult.Failure("این نام کاربری قبلاً انتخاب شده است")
+            val salt = ByteArray(16).also { secureRandom.nextBytes(it) }
+            val user = AuthUser(UUID.randomUUID().toString(), p, u)
+            val account = Account(user, salt, passwordHash(password, salt))
+            byPhone[p] = account
+            byUsername[u] = account
+            activeUser = user
+            RepositoryResult.Success(user)
+        }
 
-    override suspend fun signOut() = Unit
+    override suspend fun login(identifier: String, password: String): RepositoryResult<AuthUser> =
+        synchronized(lock) {
+            val key = identifier.trim().removePrefix("@").lowercase()
+            val account = if (key.matches(Regex("09[0-9]{9}"))) byPhone[key] else byUsername[key]
+            if (account == null) return@synchronized RepositoryResult.Failure("حساب یا رمز عبور اشتباه است")
+            val candidate = passwordHash(password, account.salt)
+            if (!java.security.MessageDigest.isEqual(candidate, account.hash)) {
+                return@synchronized RepositoryResult.Failure("حساب یا رمز عبور اشتباه است")
+            }
+            activeUser = account.user
+            RepositoryResult.Success(account.user)
+        }
+
+    override suspend fun currentUserId(): String? = synchronized(lock) { activeUser?.id }
+
+    override suspend fun signOut() { synchronized(lock) { activeUser = null } }
 
     override suspend fun observeChats(
         onChanged: (List<ChatSummary>) -> Unit
@@ -90,7 +134,7 @@ class LocalMockRepositories(
             val message = ChatMessage(
                 id = UUID.randomUUID().toString(),
                 chatId = command.chatId,
-                senderId = currentId,
+                senderId = activeUser?.id ?: "local-user",
                 text = text,
                 sentAtEpochMillis = nowMillis(),
                 outgoing = true
