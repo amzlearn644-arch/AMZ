@@ -8,7 +8,7 @@ async function sendPushyMessage(pool, config, chatId, senderId, messageId, messa
        JOIN push_devices devices ON devices.user_id=members.user_id
        JOIN users sender ON sender.id=$2
       WHERE members.chat_id=$1 AND members.user_id<>$2
-        AND NOT (devices.active_chat_id=$1 AND devices.last_active_at > NOW() - INTERVAL '10 seconds')`,
+        AND (devices.active_chat_id IS DISTINCT FROM $1 OR devices.last_active_at IS NULL OR devices.last_active_at <= NOW() - INTERVAL '10 seconds')`,
     [chatId, senderId]
   );
   if (recipients.rows.length === 0) return;
