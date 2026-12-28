@@ -140,6 +140,25 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         }
     }
 
+    suspend fun registerPushDevice(token: String): RepositoryResult<Unit> = io {
+        call("POST", "/v1/push/devices", JSONObject().put("token", token))
+        Unit
+    }
+
+    suspend fun unregisterPushDevice(token: String): RepositoryResult<Unit> = io {
+        call("DELETE", "/v1/push/devices", JSONObject().put("token", token))
+        Unit
+    }
+
+    suspend fun updatePushPresence(token: String, activeChatId: String?): RepositoryResult<Unit> = io {
+        call(
+            "POST",
+            "/v1/push/presence",
+            JSONObject().put("token", token).put("activeChatId", activeChatId ?: JSONObject.NULL)
+        )
+        Unit
+    }
+
     private fun parseMessages(array: JSONArray): List<ChatMessage> = buildList {
         for (i in 0 until array.length()) add(parseMessage(array.getJSONObject(i)))
     }
