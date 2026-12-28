@@ -85,4 +85,17 @@ class LocalMockRepositoriesTest {
         subscription.close()
         assertEquals(0, unread)
     }
+    @Test
+    fun sendsReplyReferenceWithMessage() = runBlocking {
+        val repository = LocalMockRepositories(nowMillis = { 5678L })
+        val original = repository.sendMessage(SendMessageCommand("demo-chat", "پیام اصلی"))
+            as RepositoryResult.Success
+        val reply = repository.sendMessage(
+            SendMessageCommand("demo-chat", "پاسخ", replyToMessageId = original.value.id)
+        ) as RepositoryResult.Success
+        assertEquals(original.value.id, reply.value.replyToMessageId)
+        val loaded = repository.loadMessages("demo-chat", 50) as RepositoryResult.Success
+        assertEquals(original.value.id, loaded.value.last().replyToMessageId)
+    }
+
 }
