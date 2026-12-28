@@ -107,8 +107,9 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                     isChannel = item.optBoolean("isChannel", false),
                     isGroup = item.optBoolean("isGroup", false),
                     username = item.optString("username").takeIf { it.isNotBlank() && it != "null" },
-                    isJoined = item.optBoolean("joined", true),
-                    canPost = item.optBoolean("canPost", !item.optBoolean("isChannel", false))
+                    isJoined = item.optBoolean("isJoined", true),
+                    canPost = item.optBoolean("canPost", !item.optBoolean("isChannel", false)),
+                    isOwner = item.optBoolean("isOwner", false)
                 ))
             }
         }
@@ -179,7 +180,7 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                 val item = array.getJSONObject(i)
                 add(ChatSummary(item.getString("id"), item.optString("title"), item.optString("description"),
                     isChannel = true, username = item.optString("username").takeIf { it.isNotBlank() },
-                    isJoined = item.optBoolean("joined", false), canPost = item.optBoolean("canPost", false)))
+                    isJoined = item.optBoolean("joined", false), canPost = item.optBoolean("canPost", false), isOwner = item.optBoolean("isOwner", false)))
             }
         }
     }
