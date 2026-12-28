@@ -140,6 +140,10 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         }
     }
 
+    suspend fun isPushEnabled(): RepositoryResult<Boolean> = io {
+        call("GET", "/v1/push/status").optBoolean("enabled")
+    }
+
     suspend fun registerPushDevice(token: String): RepositoryResult<Unit> = io {
         call("POST", "/v1/push/devices", JSONObject().put("token", token))
         Unit
