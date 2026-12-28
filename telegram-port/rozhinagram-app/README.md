@@ -6,16 +6,14 @@ This folder is a standalone Android Studio project for the isolated Telegram-por
 - Application ID: `com.rozhinagram.experimental.tgport` (separate from production)
 - Min SDK: 24; compile/target SDK: 36
 - UI: Kotlin + Jetpack Compose, Persian RTL prototype
-- Data: `LocalMockRepositories` with app-private local persistence for demo accounts and text chats
-- Network: configurable connection to the isolated authentication API only; chat data remains local and device-bound
+- Data: encrypted app-private local demo persistence; optional isolated PostgreSQL-backed account and direct-chat API
+- Network: configurable isolated API for registration/login, username search, direct-chat creation, message history, sending, read receipts and reply references
 - No Firebase, Pushy, Supabase, Telegram API or production credentials are included.
 
 Open this folder directly in Android Studio. The project uses AGP 8.13.2 and Kotlin 2.2.21.
 A local Android SDK with API 36 and a compatible Gradle runtime are required.
 
-The first screen is a small runnable UI shell to validate app identity, navigation,
-message bubbles and local-only sending before deeper Telegram component extraction.
-It is not a network messenger. Local demo accounts (password hashes) and chat/message history are persisted in app-private AES-GCM encrypted local storage (Android Keystore) across process restarts; they are not synchronized to another device or another installation.
+The first screen is an experimental UI shell for app identity, navigation, message bubbles and direct messaging. In local mock mode, demo accounts and chat history are persisted in app-private AES-GCM encrypted storage (Android Keystore), but remain device-local. When the isolated API URL is configured, accounts and direct chats/messages are stored on the separate backend and synchronized by short-interval polling. Reply references are stored and validated by the backend.
 
 ## Isolated authentication API
 
@@ -34,4 +32,4 @@ Build with:
 gradle :rozhinagram-app:assembleDebug
 ```
 
-Important: enabling this URL changes only authentication. Chat list, messages, contacts, media and push notifications remain local/disabled and are not synchronized with a server yet. Never configure the production app's API or Supabase URL here.
+Important: the isolated API currently supports authentication, direct chats, username search, text messages, read markers and reply references. Media uploads and Pushy notifications are not connected yet. Use a dedicated test deployment and database; never configure the production app's API or Supabase URL here.
