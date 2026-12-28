@@ -100,6 +100,29 @@ private fun RozhinagramPrototype() {
     var registeredPhone by remember { mutableStateOf<String?>(null) }
     var registeredUsername by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var authChecking by remember { mutableStateOf(remoteAuthEnabled) }
+
+    LaunchedEffect(authRepository) {
+        val remote = authRepository as? ApiAuthRepository
+        if (remote != null) {
+            when (val restored = remote.restoreSession()) {
+                is RepositoryResult.Success -> {
+                    registeredPhone = restored.value.phone
+                    registeredUsername = restored.value.username
+                }
+                is RepositoryResult.Failure -> Unit
+            }
+        }
+        authChecking = false
+    }
+
+    if (authChecking) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Accent)
+        }
+        return
+    }
+
     if (registeredPhone == null || registeredUsername == null) {
         RegistrationScreen(authError = authError, onSubmit = { login, identifier, username, password ->
             scope.launch {
@@ -137,12 +160,25 @@ private fun RozhinagramPrototype() {
         val chat = selected ?: return@LaunchedEffect
         loading = true
         error = null
-        when (val result = chatRepository.loadMessages(chat.id, 100)) {
-            is RepositoryResult.Success -> messages = result.value
-            is RepositoryResult.Failure -> { messages = emptyList(); error = result.reason }
+        var firstLoad = true
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            when (val result = chatRepository.loadMessages(chat.id, 100)) {
+                is RepositoryResult.Success -> {
+                    messages = result.value
+                    chatRepository.markChatRead(chat.id)
+                    if (firstLoad) loading = false
+                }
+                is RepositoryResult.Failure -> {
+                    if (firstLoad) {
+                        messages = emptyList()
+                        error = result.reason
+                        loading = false
+                    }
+                }
+            }
+            firstLoad = false
+            kotlinx.coroutines.delay(2000)
         }
-        chatRepository.markChatRead(chat.id)
-        loading = false
     }
 
     LaunchedEffect(messages.size, selected?.id) {
