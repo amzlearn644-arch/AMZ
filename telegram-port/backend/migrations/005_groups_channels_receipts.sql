@@ -10,6 +10,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS chats_public_username_idx
     ON chats(public_username) WHERE public_username IS NOT NULL;
 
 ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE chat_members DROP CONSTRAINT IF EXISTS chat_members_role_check;
 ALTER TABLE chat_members ADD CONSTRAINT chat_members_role_check
     CHECK (role IN ('owner','admin','member','subscriber'));
 
