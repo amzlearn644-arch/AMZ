@@ -161,6 +161,7 @@ private fun RozhinagramPrototype() {
 
     LaunchedEffect(selected?.id) {
         val chat = selected ?: return@LaunchedEffect
+        replyTo = null
         loading = true
         error = null
         var firstLoad = true
