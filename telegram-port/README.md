@@ -1,41 +1,55 @@
-# Rozhinagram Telegram Client Port (TGPORT-7K29)
+# Rozhinagram — Telegram UI/Client Port Experiment (TGPORT-7K29)
 
-This is an isolated experimental Android client track. It does not replace or modify the production Rozhinagram app.
+This isolated branch is an experimental development track for a new Rozhinagram Android app. The app's display name remains **Rozhinagram**. It is not a replacement for the production app and must never be merged into the production branch without explicit approval.
 
-## Source baseline
+## Branch and backend isolation
 
-- Upstream: https://github.com/TelegramMessenger/Telegram-Android
+- Git branch: `experiment/tgport-7k29`
+- Project code: `TGPORT-7K29`
+- Supabase: **no paid Supabase branch will be created**. For now, do not connect this experimental app to production Supabase, do not run migrations, and do not write to production tables or data.
+- Keep backend integration behind an adapter/interface and use local mock data until a separately approved isolated backend is available. Do not silently fall back to production credentials.
+
+## Telegram source
+
+- Upstream Android source: https://github.com/TelegramMessenger/Telegram-Android
 - Pinned upstream commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
-- Upstream license: GNU GPL-2.0 (see upstream LICENSE and THIRD_PARTY_NOTICES.md).
-- This source is included as a Git submodule at `vendor/Telegram-Android`. Clone this branch with submodules enabled.
+- Included as a Git submodule: `telegram-port/vendor/Telegram-Android`
+- Upstream license: GPL-2.0. Read upstream `LICENSE` and `THIRD_PARTY_NOTICES.md` before copying, modifying, or distributing code.
 
-## Goal
+## Product goal
 
-Create a separate Rozhinagram-branded Android client using as much of Telegram's proven Android UI and client implementation as is practical, while retaining Rozhinagram's own backend identity:
+Make Rozhinagram's experience as close as practical to Telegram by reusing and adapting available Telegram Android code wherever technically and legally appropriate. Keep the product identity **Rozhinagram**, not Telegram.
 
+Prioritize reuse of mature UI and interaction components: chat list, conversation screen, message bubbles, composer, reply/forward interactions, media viewer and picker, attachment flows, profile screens, settings, themes, animations, and localization infrastructure. Do not assume every Telegram subsystem can be reused unchanged.
+
+## Backend architecture
+
+Rozhinagram must retain its own service identity and eventually integrate with its own:
 - Supabase Auth, Postgres, Realtime, Storage and Edge Functions
 - Pushy notifications (not Firebase)
-- Rozhinagram user accounts, profiles, groups, channels and media
-- Persian RTL and English localization
-- Original Rozhinagram branding and app identity
+- User accounts, profiles, contacts, groups, channels and media
 
-## Important architecture boundary
+Telegram's client is built around MTProto and Telegram's own backend. It is not a drop-in UI library for Supabase. Identify and isolate service boundaries before porting. Never connect to Telegram's production services, use Telegram API credentials, or ship upstream dummy secrets/configuration.
 
-Telegram's Android client is designed for Telegram's MTProto services. It is not a drop-in UI library for a Supabase-backed app. The port must explicitly replace/adapt service boundaries (authentication, message transport, contacts, media, presence, push notifications, groups/channels). Do not point this app at Telegram's production services or embed Telegram API credentials.
+## App identity
 
-## Port plan
+- Display name: `Rozhinagram`
+- Use a new experimental Android application ID/package namespace and separate signing config, distinct from production.
+- Keep Rozhinagram branding; do not use Telegram's name/logo or imply official affiliation.
 
-1. Inventory Telegram UI/components and their dependencies.
-2. Identify self-contained UI/features that can be reused without importing MTProto assumptions.
-3. Build a separate application ID, package namespace, app icon and signing configuration.
-4. Implement a Rozhinagram backend adapter for Supabase and Pushy.
-5. Port and test features in small vertical slices: navigation/chat list, conversation UI, composer/reply, media, calls only if backend support exists, groups/channels, settings.
-6. Verify GPL-2.0 compliance and publish corresponding source for distributed binaries.
+## Work sequence
 
-## Safety rules
+1. Inspect upstream project structure, modules, dependencies, licenses and build requirements.
+2. Build the upstream client in isolation to establish a reproducible baseline.
+3. Inventory reusable UI/features and their MTProto dependencies.
+4. Create a separate Rozhinagram app shell and app identity.
+5. Port UI/features incrementally behind backend interfaces, initially using local mocks.
+6. Implement Supabase and Pushy adapters only after an isolated backend/testing environment is explicitly approved.
+7. Test RTL Persian, English, notifications, media, lifecycle and accessibility before any release.
 
-- Never merge this experiment into the production branch without explicit approval.
-- Never edit production Supabase project configuration or production data from this branch.
-- Do not copy Telegram branding, logo, or imply this is an official Telegram app.
-- Do not copy dummy release keys, sample secrets, Firebase config, or upstream production credentials.
-- Keep a clear third-party notices and source-offer record.
+## Non-negotiable safeguards
+
+- Do not change production app code, APKs, releases, Git branch, or Supabase data/configuration.
+- Do not create a paid Supabase branch unless the user explicitly changes this instruction and approves the displayed cost.
+- Do not claim a successful build or device test unless it was actually run.
+- Keep source attribution and GPL compliance records. If a modified GPL-covered app is distributed, comply with source-code availability and license-notice requirements.
