@@ -59,4 +59,4 @@ A standalone Android Studio project now lives in `telegram-port/`. Open that fol
 - Keep source attribution and GPL compliance records. If a modified GPL-covered app is distributed, comply with source-code availability and license-notice requirements.
 
 
-Validation note: the isolated CI workflow runs JVM repository tests and assembles the debug APK. It intentionally does not initialize the Telegram upstream submodule or access any production backend.
+Validation note: the isolated CI workflow runs JVM repository tests and assembles the debug APK. Coroutine test support is included in the adapter-contract test classpath. It intentionally does not initialize the Telegram upstream submodule or access any production backend.
