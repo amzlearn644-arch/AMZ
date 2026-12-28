@@ -136,6 +136,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
       `SELECT c.id,c.title,c.description,c.public_username,
         EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.id AND mine.user_id=$1) AS joined,
         EXISTS(SELECT 1 FROM chat_members manager WHERE manager.chat_id=c.id AND manager.user_id=$1 AND manager.role IN ('owner','admin')) AS can_post,
+        EXISTS(SELECT 1 FROM chat_members owner WHERE owner.chat_id=c.id AND owner.user_id=$1 AND owner.role='owner') AS is_owner,
         (SELECT COUNT(*)::int FROM chat_members members WHERE members.chat_id=c.id) AS member_count
        FROM chats c WHERE c.kind='channel' AND c.is_public=TRUE
         AND (LOWER(c.title) LIKE $2 OR LOWER(COALESCE(c.public_username,'')) LIKE $2)
@@ -145,7 +146,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     return reply.send({ chats: result.rows.map(row => ({
       id: row.id, title: row.title, description: row.description || "",
       username: row.public_username, joined: row.joined, memberCount: row.member_count,
-      isChannel: true, isPublic: true
+      isChannel: true, isPublic: true, canPost: row.can_post, isOwner: row.is_owner
     })) });
   });
 
