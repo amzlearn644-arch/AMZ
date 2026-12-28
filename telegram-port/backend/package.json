@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
-    "test": "node --test"
+    "test": "node --check src/messaging-routes.js && node --check src/auth-routes.js && node --test"
   },
   "dependencies": {
     "@fastify/rate-limit": "^10.3.0",
