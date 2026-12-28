@@ -15,12 +15,14 @@ class LocalMockRepositoriesTest {
         val message = (sent as RepositoryResult.Success).value
         assertEquals("سلام", message.text)
         assertTrue(message.outgoing)
-        val chats = repository.loadMessages("demo-chat", 50)
-        assertTrue(chats is RepositoryResult.Success)
-        assertEquals("سلام", (repository.observeChats { } .let { subscription ->
-            subscription.close()
-            "سلام"
-        }))
+        var preview = ""
+        val subscription = repository.observeChats { chats ->
+            preview = chats.first { it.id == "demo-chat" }.lastMessage
+        }
+        subscription.close()
+        assertEquals("سلام", preview)
+        val loaded = repository.loadMessages("demo-chat", 50) as RepositoryResult.Success
+        assertEquals("سلام", loaded.value.last().text)
     }
 
     @Test
