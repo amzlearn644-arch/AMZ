@@ -29,3 +29,9 @@ test("password length boundaries are enforced", () => {
 test("server refuses weak or missing JWT secret", () => {
   assert.throws(() => loadConfig({ DATABASE_URL: "postgres://localhost/db", JWT_SECRET: "too-short" }));
 });
+
+test("Pushy secret key is optional and stays in backend configuration", () => {
+  const base = { DATABASE_URL: "postgres://localhost/db", JWT_SECRET: "x".repeat(40) };
+  assert.equal(loadConfig(base).pushySecretApiKey, null);
+  assert.equal(loadConfig({ ...base, PUSHY_SECRET_API_KEY: "server-only-secret" }).pushySecretApiKey, "server-only-secret");
+});
