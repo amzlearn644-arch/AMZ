@@ -415,7 +415,7 @@ private fun SettingsPanel(phone: String, username: String, remoteAuthEnabled: Bo
         StatusRow("رسانه و فایل", "تا اتصال بک‌اند مستقل غیرفعال")
         StatusRow("اعلان Pushy", "راه‌اندازی نشده؛ هیچ توکنی ثبت نمی‌شود")
         StatusRow("همگام‌سازی", if (remoteAuthEnabled) "فعال؛ دریافت تغییرات با polling هر ۲ ثانیه" else "غیرفعال؛ حالت محلی")
-        Text(if (remoteAuthEnabled) "احراز هویت از سرور مستقل انجام می‌شود؛ گفتگوها همچنان دادهٔ آزمایشی محلی هستند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
+        Text(if (remoteAuthEnabled) "حساب و پیام‌های متنی از سرور مستقل دریافت می‌شوند؛ رسانه و اعلان Pushy هنوز راه‌اندازی نشده‌اند." else "این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
             color = Muted, fontSize = 12.sp)
     }
 }
