@@ -161,7 +161,8 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
             for (i in 0 until array.length()) {
                 val item = array.getJSONObject(i)
                 add(ChatSummary(item.getString("id"), item.optString("title"), item.optString("description"),
-                    isChannel = true, username = item.optString("username").takeIf { it.isNotBlank() }))
+                    isChannel = true, username = item.optString("username").takeIf { it.isNotBlank() },
+                    isJoined = item.optBoolean("joined", false), canPost = false))
             }
         }
     }
