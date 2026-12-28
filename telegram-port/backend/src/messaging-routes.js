@@ -353,7 +353,14 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     if (!userId) return;
     if (!(await requireMembership(pool,request.params.chatId,userId))) return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
     const deleted = await pool.query(
-      "UPDATE messages SET body='',deleted_at=NOW() WHERE id=$1 AND chat_id=$2 AND sender_id=$3 AND deleted_at IS NULL RETURNING id",
+      `UPDATE messages m SET body='',deleted_at=NOW()
+         FROM chats c
+        WHERE m.id=$1 AND m.chat_id=$2 AND c.id=m.chat_id AND m.deleted_at IS NULL
+          AND (m.sender_id=$3 OR c.kind='direct' OR EXISTS(
+            SELECT 1 FROM chat_members admin
+             WHERE admin.chat_id=c.id AND admin.user_id=$3 AND admin.role IN ('owner','admin')
+          ))
+        RETURNING m.id`,
       [request.params.messageId,request.params.chatId,userId]
     );
     if (!deleted.rows[0]) return reply.code(404).send({error:"MESSAGE_NOT_FOUND",message:"پیام قابل حذف پیدا نشد."});
