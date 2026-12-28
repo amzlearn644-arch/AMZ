@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE).edit()
-            .putBoolean("foreground", false).putString("active_chat_id", null).apply()
+            .putBoolean("foreground", false).apply()
         val token = AuthTokenStore(this).get("pushy_device_token")
         if (!token.isNullOrBlank() && BuildConfig.API_BASE_URL.isNotBlank()) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -277,7 +277,10 @@ private fun RozhinagramPrototype() {
     LaunchedEffect(pushyRepository, selected?.id, registeredPhone) {
         if (pushyRepository != null && registeredPhone != null) {
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                pushyRepository.updateActiveChat(selected?.id)
+                val isForeground = context.getSharedPreferences(
+                    PushReceiver.PUSH_STATE, android.content.Context.MODE_PRIVATE
+                ).getBoolean("foreground", false)
+                pushyRepository.updateActiveChat(if (isForeground) selected?.id else null)
                 kotlinx.coroutines.delay(3000)
             }
         }
