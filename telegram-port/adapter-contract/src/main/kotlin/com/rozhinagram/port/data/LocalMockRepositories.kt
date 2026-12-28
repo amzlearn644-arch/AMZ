@@ -2,6 +2,8 @@ package com.rozhinagram.port.data
 
 import android.content.Context
 import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,6 +20,11 @@ import com.rozhinagram.port.domain.PushRegistrationRepository
 import com.rozhinagram.port.domain.RepositoryResult
 import com.rozhinagram.port.domain.SendMessageCommand
 import java.util.UUID
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -116,12 +123,47 @@ class LocalMockRepositories(
                 messageObject.put(chatId, array)
             }
             root.put("messages", messageObject)
-            prefs.edit().putString("state_v1", root.toString()).commit()
+            prefs.edit().putString("state_v2", encryptState(root.toString())).commit()
         }
     }
 
+    private fun encryptState(plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateStorageKey())
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decryptState(encoded: String): String {
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        require(packed.size > 12 + 16) { "Invalid local state" }
+        val iv = packed.copyOfRange(0, 12)
+        val encrypted = packed.copyOfRange(12, packed.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateStorageKey(), GCMParameterSpec(128, iv))
+        return cipher.doFinal(encrypted).toString(Charsets.UTF_8)
+    }
+
+    private fun getOrCreateStorageKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
     private fun restoreFromDisk() {
-        val raw = preferences?.getString("state_v1", null) ?: return
+        val encrypted = preferences?.getString("state_v2", null) ?: return
+        val raw = runCatching { decryptState(encrypted) }.getOrElse { return }
         runCatching {
             val root = JSONObject(raw)
             byPhone.clear()
@@ -302,4 +344,6 @@ class LocalMockRepositories(
 
     override suspend fun unregisterCurrentDevice(): RepositoryResult<Unit> =
         RepositoryResult.Success(Unit)
+
+    private companion object { const val KEY_ALIAS = "rozhinagram.tgport.local.aes.v1" }
 }
