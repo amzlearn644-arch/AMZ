@@ -152,6 +152,27 @@ private fun RozhinagramPrototype() {
             }
         }
     }
+
+    LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
+        if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
+            val prefs = context.getSharedPreferences(PushReceiver.PUSH_STATE, android.content.Context.MODE_PRIVATE)
+            val alreadyPrompted = prefs.getBoolean("push_permission_prompted", false)
+            val existingToken = AuthTokenStore(context).get("pushy_device_token").orEmpty()
+            if (!alreadyPrompted && existingToken.isBlank()) {
+                prefs.edit().putBoolean("push_permission_prompted", true).apply()
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pushPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    when (val result = pushyRepository.registerCurrentDevice()) {
+                        is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
+                        is RepositoryResult.Failure -> pushStatus = result.reason
+                    }
+                }
+            }
+        }
+    }
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var selected by remember { mutableStateOf<ChatSummary?>(null) }
