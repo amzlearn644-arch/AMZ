@@ -366,7 +366,10 @@ private fun RozhinagramPrototype() {
                     Text(selected?.title ?: "Rozhinagram", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            selected != null && selected?.isChannel == true -> "کانال محلی · فقط مشاهده"
+                            selected?.isChannel == true && selected?.isJoined == false -> "پیش‌نمایش کانال · هنوز عضو نیستی"
+                            selected?.isChannel == true && selected?.canPost == true -> "مدیریت کانال · امکان ارسال پیام"
+                            selected?.isChannel == true -> "کانال · فقط مدیران می‌توانند ارسال کنند"
+                            selected?.isGroup == true -> "گروه · گفتگو با اعضا"
                             selected != null -> if (remoteAuthEnabled) "گفتگوی آنلاین · همگام‌سازی هر ۲ ثانیه" else "گفتگوی آزمایشی محلی"
                             tab == HomeTab.CHATS -> "گفتگوها · نسخهٔ آزمایشی مستقل"
                             tab == HomeTab.CONTACTS -> if (remoteAuthEnabled) "جستجوی کاربران" else "مخاطبان نمونه"
