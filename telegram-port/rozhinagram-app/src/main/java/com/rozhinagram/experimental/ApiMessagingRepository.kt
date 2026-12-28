@@ -116,7 +116,7 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
     }
 
     override suspend fun sendMessage(command: SendMessageCommand): RepositoryResult<ChatMessage> = io {
-        val response = call("POST", "/v1/chats/${command.chatId}/messages", JSONObject().put("text", command.text))
+        val response = call("POST", "/v1/chats/${command.chatId}/messages", JSONObject().put("text", command.text).put("replyToMessageId", command.replyToMessageId ?: JSONObject.NULL))
         parseMessage(response.getJSONObject("message"))
     }
 
@@ -150,7 +150,8 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         senderId = item.getString("senderId"),
         text = item.getString("text"),
         sentAtEpochMillis = item.getLong("sentAtEpochMillis"),
-        outgoing = item.getBoolean("outgoing")
+        outgoing = item.getBoolean("outgoing"),
+        replyToMessageId = item.optString("replyToMessageId").takeIf { it.isNotBlank() && it != "null" }
     )
 
     private class ApiFailure(message: String) : Exception(message)
