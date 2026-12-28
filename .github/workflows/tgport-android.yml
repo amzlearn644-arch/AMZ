@@ -33,6 +33,13 @@ jobs:
       - name: Build and run repository tests
         working-directory: telegram-port
         run: gradle --no-daemon :adapter-contract:test :rozhinagram-app:assembleDebug
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rozhinagram-TGPORT-debug
+          path: telegram-port/rozhinagram-app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   backend-auth-validation:
     runs-on: ubuntu-latest
