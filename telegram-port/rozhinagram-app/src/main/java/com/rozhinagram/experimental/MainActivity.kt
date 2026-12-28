@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,6 +92,7 @@ private fun RozhinagramPrototype() {
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var selected by remember { mutableStateOf<ChatSummary?>(null) }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
+    var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var draft by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
@@ -190,10 +192,17 @@ private fun RozhinagramPrototype() {
         val chat = selected ?: return
         val value = draft.trim()
         if (value.isEmpty() || chat.isChannel) return
+        val replyTarget = replyTo
         draft = ""
         scope.launch {
-            when (val result = chatRepository.sendMessage(SendMessageCommand(chat.id, value))) {
-                is RepositoryResult.Success -> { messages = messages + result.value; error = null }
+            when (val result = chatRepository.sendMessage(
+                SendMessageCommand(chat.id, value, replyTarget?.id)
+            )) {
+                is RepositoryResult.Success -> {
+                    messages = (messages.filterNot { it.id == result.value.id } + result.value)
+                    replyTo = null
+                    error = null
+                }
                 is RepositoryResult.Failure -> { draft = value; error = result.reason }
             }
         }
@@ -245,13 +254,35 @@ private fun RozhinagramPrototype() {
                     contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (loading) item { Text("در حال بارگذاری...", color = Muted) }
-                    items(messages, key = { it.id }) { MessageBubble(it) }
+                    items(messages, key = { it.id }) { message ->
+                        MessageBubble(
+                            message = message,
+                            replyPreview = message.replyToMessageId?.let { replyId ->
+                                messages.firstOrNull { it.id == replyId }?.text
+                            },
+                            onReply = { replyTo = message }
+                        )
+                    }
                 }
                 if (selected?.isChannel == true) {
                     Text("در این نمونهٔ محلی، ارسال پیام در کانال غیرفعال است.",
                         color = Muted, modifier = Modifier.fillMaxWidth().background(Panel).padding(14.dp),
                         textAlign = TextAlign.Center, fontSize = 12.sp)
                 } else {
+                    replyTo?.let { target ->
+                        Row(
+                            Modifier.fillMaxWidth().background(Panel).padding(start = 14.dp, end = 6.dp, top = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("پاسخ به پیام", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(target.text, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            }
+                            IconButton(onClick = { replyTo = null }) {
+                                Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", tint = Muted)
+                            }
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().background(Panel).navigationBarsPadding().imePadding().padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -399,15 +430,24 @@ private fun StatusRow(title: String, detail: String) {
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(
+    message: ChatMessage,
+    replyPreview: String?,
+    onReply: () -> Unit
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.Start else Arrangement.End) {
         Column(
-            Modifier.widthIn(max = 320.dp).background(
-                if (message.outgoing) Outgoing else Incoming, RoundedCornerShape(16.dp)
-            ).padding(horizontal = 13.dp, vertical = 9.dp)
+            Modifier.widthIn(max = 320.dp)
+                .combinedClickable(onClick = {}, onLongClick = onReply)
+                .background(if (message.outgoing) Outgoing else Incoming, RoundedCornerShape(16.dp))
+                .padding(horizontal = 13.dp, vertical = 9.dp)
         ) {
+            if (replyPreview != null) {
+                Text(replyPreview, color = Accent, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+            }
             Text(message.text, color = Color(0xFFE7EEF5), fontSize = 15.sp, textAlign = TextAlign.Start)
-            Text(if (message.outgoing) "ارسال‌شده" else "نمونه", color = Muted,
+            Text(if (message.outgoing) "ارسال‌شده" else "دریافت‌شده", color = Muted,
                 fontSize = 10.sp, modifier = Modifier.align(Alignment.Start))
         }
     }
