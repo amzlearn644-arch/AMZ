@@ -262,7 +262,7 @@ private fun RozhinagramPrototype() {
                             }
                         }
                     }
-                    HomeTab.SETTINGS -> SettingsPanel()
+                    HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty())
                 }
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     NavigationBarItem(selected = tab == HomeTab.CHATS, onClick = { tab = HomeTab.CHATS; search = ""; searchOpen = false },
@@ -292,8 +292,12 @@ private fun EmptyState(message: String) {
 }
 
 @Composable
-private fun SettingsPanel() {
+private fun SettingsPanel(phone: String, username: String) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("حساب محلی", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        StatusRow("نام کاربری", "@$username")
+        StatusRow("شماره تلفن", phone)
+        StatusRow("روش ثبت‌نام", "بدون پیامک؛ فقط شناسه شماره و نام کاربری")
         Text("وضعیت امکانات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
         StatusRow("حساب کاربری", "دموی محلی؛ ورود واقعی فعال نیست")
         StatusRow("پیام‌رسانی", "فقط داخل همین دستگاه و حافظهٔ موقت")
