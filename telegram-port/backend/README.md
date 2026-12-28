@@ -9,6 +9,12 @@ Independent authentication service for the TGPORT-7K29 experimental client. It i
 - `POST /v1/auth/refresh`: rotates one-time refresh tokens.
 - `POST /v1/auth/logout`: revokes the supplied refresh token.
 - `GET /v1/auth/me`: reads the authenticated profile.
+- `GET /v1/contacts?q=<username>`: searches usernames (minimum 3 characters).
+- `GET /v1/chats`: lists the signed-in user's direct conversations.
+- `POST /v1/chats/direct`: opens or creates a one-to-one conversation using `{ "userId": "..." }`.
+- `GET /v1/chats/:chatId/messages`: loads recent messages.
+- `POST /v1/chats/:chatId/messages`: sends a text message using `{ "text": "..." }`.
+- `POST /v1/chats/:chatId/read`: updates the read marker.
 - `GET /health`: health check.
 
 Phone is currently constrained to the Iranian 11-digit mobile format `09xxxxxxxxx`. Usernames are case-insensitive and limited to 3–32 ASCII letters, digits, and underscores. Passwords are 8–128 characters and hashed using Argon2id. Access tokens expire after 15 minutes by default; refresh tokens are random, stored only as SHA-256 hashes, rotated on refresh, and expire after 30 days by default. Registration/login endpoints are rate limited.
@@ -18,7 +24,7 @@ Phone is currently constrained to the Iranian 11-digit mobile format `09xxxxxxxx
 1. Install Node.js 22+ and PostgreSQL 15+.
 2. Copy `.env.example` to `.env` and set a private database URL and a random JWT secret of at least 32 bytes.
 3. Install packages: `npm install`.
-4. Apply schema: `npm run migrate`.
+4. Apply schema: `npm run migrate` (auth + direct-messaging tables).
 5. Start: `npm start`.
 6. Tests: `npm test`.
 
@@ -42,5 +48,7 @@ The `identifier` may instead be the registered phone number.
 - No SMS or phone ownership verification. The phone number is an identifier only.
 - No password recovery yet. Recovery must be designed separately; without SMS or verified email, a one-time recovery code is the safest practical option.
 - No public deployment or database has been provisioned. No hosting costs have been incurred.
-- Android app is not yet wired to these HTTP endpoints. Until integration is complete, its local demo auth remains separate.
+- Direct text chat, contact search and read markers are implemented in the isolated API and experimental Android adapter. The client refreshes chat lists by polling every 5 seconds; this is not realtime delivery.
+- Media uploads, groups, channels, typing/presence, message edits/deletes, delivery receipts and push notifications are not implemented yet.
+- Access-token refresh is available on the API but automatic client refresh/retry still needs to be added.
 - Production hardening still needed before real users: TLS-only deployment, secret rotation, operational monitoring, backups, abuse monitoring, and review of privacy/data-retention requirements.
