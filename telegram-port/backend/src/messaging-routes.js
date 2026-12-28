@@ -315,11 +315,25 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const result = await client.query(
-        "INSERT INTO messages(chat_id,sender_id,body,reply_to_message_id) VALUES($1,$2,$3,$4) RETURNING id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at",
-        [chatId,userId,body,replyToMessageId]
+      const rawNonce = request.body?.clientNonce;
+      const clientNonce = typeof rawNonce === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawNonce)
+        ? rawNonce : null;
+      let result = await client.query(
+        `INSERT INTO messages(chat_id,sender_id,body,reply_to_message_id,client_nonce)
+         VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT (sender_id,client_nonce) WHERE client_nonce IS NOT NULL DO NOTHING
+         RETURNING id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at`,
+        [chatId,userId,body,replyToMessageId,clientNonce]
       );
-      const row = result.rows[0];
+      let row = result.rows[0];
+      if (!row && clientNonce) {
+        result = await client.query(
+          "SELECT id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at FROM messages WHERE sender_id=$1 AND client_nonce=$2",
+          [userId,clientNonce]
+        );
+        row = result.rows[0];
+      }
+      if (!row) throw new Error("Could not persist outgoing message");
       await client.query(
         "INSERT INTO message_receipts(message_id,user_id) SELECT $1,user_id FROM chat_members WHERE chat_id=$2 AND user_id<>$3 ON CONFLICT DO NOTHING",
         [row.id,chatId,userId]
