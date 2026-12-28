@@ -42,3 +42,29 @@ media transfer, and Pushy registration deliberately return a clear
 unsupported result rather than pretending to work.
 
 No APK build or Android device test has been run by this commit.
+
+## Leaf-cell trace (pinned upstream)
+
+The following leaf candidates were inspected directly at the pinned commit:
+
+- `ChatLoadingCell`: still depends on Telegram `AndroidUtilities`, `Theme`,
+  `Theme.ResourcesProvider`, `LayoutHelper`, and `RadialProgressView`.
+  It is visually small but not independent; reimplementing its simple loading
+  affordance in Compose is cheaper and safer than importing the Telegram class.
+- `ChatActionCell`: imports a very broad set of Telegram controllers, TL types,
+  media/image infrastructure, theme and animation classes. It is not a viable
+  first extraction target.
+- `ChatMessageCell`: imports extensive account/controller, TL, media, custom
+  rendering, emoji, payment, story and notification infrastructure. Reusing it
+  directly would pull a large portion of the Telegram client into this app.
+- `ChatAttachAlert`: similarly depends on Telegram media controllers,
+  permissions, TL types, theme, custom bottom sheets and upload helpers.
+
+### Porting decision
+
+The current isolated Compose presentation layer is the safer first milestone:
+port the observable interaction and visual language (chat list, message
+bubbles, composer, RTL layout) against Rozhinagram domain models. Do not
+pretend that the upstream Java cells have been transplanted. Continue tracing
+smaller independent components (icons, vector assets where licensing permits,
+simple decorations) before considering any Java view extraction.
