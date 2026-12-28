@@ -106,7 +106,9 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                     unreadCount = item.optInt("unreadCount"),
                     isChannel = item.optBoolean("isChannel", false),
                     isGroup = item.optBoolean("isGroup", false),
-                    username = item.optString("username").takeIf { it.isNotBlank() && it != "null" }
+                    username = item.optString("username").takeIf { it.isNotBlank() && it != "null" },
+                    isJoined = item.optBoolean("joined", true),
+                    canPost = item.optBoolean("canPost", !item.optBoolean("isChannel", false))
                 ))
             }
         }
