@@ -16,7 +16,7 @@ export async function createAccessToken(user, config) {
     .setIssuer("rozhinagram-auth")
     .setAudience("rozhinagram-android")
     .setIssuedAt()
-    .setExpirationTime(config.accessTtl)
+    .setExpirationTime(`${config.accessTtl}s`)
     .sign(config.jwtSecret);
 }
 
