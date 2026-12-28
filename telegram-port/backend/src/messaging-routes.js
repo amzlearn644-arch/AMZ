@@ -293,7 +293,9 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     if (!userId) return;
     const result = await pool.query(
       `SELECT i.chat_id,i.expires_at,i.max_uses,i.uses_count,c.kind,c.title,c.description,c.public_username,
-        EXISTS(SELECT 1 FROM chat_members m WHERE m.chat_id=c.id AND m.user_id=$2) AS joined
+        EXISTS(SELECT 1 FROM chat_members m WHERE m.chat_id=c.id AND m.user_id=$2) AS joined,
+        EXISTS(SELECT 1 FROM chat_members manager WHERE manager.chat_id=c.id AND manager.user_id=$2 AND manager.role IN ('owner','admin')) AS can_post,
+        EXISTS(SELECT 1 FROM chat_members owner WHERE owner.chat_id=c.id AND owner.user_id=$2 AND owner.role='owner') AS is_owner
        FROM chat_invites i JOIN chats c ON c.id=i.chat_id
        WHERE i.invite_code=$1 AND (i.expires_at IS NULL OR i.expires_at>NOW())
          AND (i.max_uses IS NULL OR i.uses_count<i.max_uses)`,
@@ -307,7 +309,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     );
     return reply.send({
       chatId:invite.chat_id,kind:invite.kind,title:invite.title,description:invite.description||"",
-      username:invite.public_username,joined:invite.joined,
+      username:invite.public_username,joined:invite.joined,canPost:invite.can_post,isOwner:invite.is_owner,
       messages:messages.rows.reverse().map(row=>publicMessage({...row,any_delivered:false,all_read:false},userId))
     });
   });
