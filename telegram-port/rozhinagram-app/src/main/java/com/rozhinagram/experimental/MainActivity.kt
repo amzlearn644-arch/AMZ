@@ -135,19 +135,27 @@ private fun RozhinagramPrototype() {
         }
     }
     fun enablePushNotifications() {
-        if (pushyRepository == null) {
+        val pushRepository = pushyRepository
+        if (pushRepository == null) {
             pushStatus = "ابتدا باید سرور مستقل تنظیم شود."
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pushPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            scope.launch {
-                when (val result = pushyRepository.registerCurrentDevice()) {
-                    is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
-                    is RepositoryResult.Failure -> pushStatus = result.reason
+        scope.launch {
+            when (val ready = pushRepository.isPushEnabled()) {
+                is RepositoryResult.Failure -> pushStatus = ready.reason
+                is RepositoryResult.Success -> {
+                    if (!ready.value) {
+                        pushStatus = "کلید Pushy روی سرور تنظیم نشده؛ هنوز دستگاهی ثبت نمی‌شود."
+                    } else if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pushPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        when (val result = pushRepository.registerCurrentDevice()) {
+                            is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
+                            is RepositoryResult.Failure -> pushStatus = result.reason
+                        }
+                    }
                 }
             }
         }
@@ -176,16 +184,14 @@ private fun RozhinagramPrototype() {
             val alreadyPrompted = prefs.getBoolean("push_permission_prompted", false)
             val existingToken = AuthTokenStore(context).get("pushy_device_token").orEmpty()
             if (!alreadyPrompted && existingToken.isBlank()) {
-                prefs.edit().putBoolean("push_permission_prompted", true).apply()
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    pushPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    when (val result = pushyRepository.registerCurrentDevice()) {
-                        is RepositoryResult.Success -> pushStatus = "اعلان‌های Pushy فعال شدند."
-                        is RepositoryResult.Failure -> pushStatus = result.reason
+                when (val ready = pushyRepository.isPushEnabled()) {
+                    is RepositoryResult.Success -> if (ready.value) {
+                        prefs.edit().putBoolean("push_permission_prompted", true).apply()
+                        enablePushNotifications()
+                    } else {
+                        pushStatus = "اعلان Pushy تا تنظیم کلید سرور غیرفعال می‌ماند."
                     }
+                    is RepositoryResult.Failure -> pushStatus = ready.reason
                 }
             }
         }
