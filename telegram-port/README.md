@@ -39,7 +39,7 @@ Telegram's client is built around MTProto and Telegram's own backend. It is not 
 
 ## Experimental app shell
 
-A standalone Android Studio project now lives in `telegram-port/`. Open that folder directly to work on the isolated prototype. It uses a separate application ID (`com.rozhinagram.experimental.tgport`), Persian RTL Compose UI, and the in-memory repository implementation. It intentionally has no network permission, Supabase/Firebase/Pushy dependency, or production credentials. This shell is only a UI/data-flow prototype; it is not yet a functioning online messenger.
+A standalone Android Studio project now lives in `telegram-port/`. Open that folder directly to work on the isolated prototype. It uses a separate application ID (`com.rozhinagram.experimental.tgport`), Persian RTL Compose UI, and the in-memory repository implementation. It intentionally has no network permission, Supabase/Firebase/Pushy dependency, or production credentials. The current shell now includes local chat browsing, local text sending, chat search, contact search (minimum three characters), and a capability/status screen. All records are mock data in memory; no account, cross-device messaging, media transfer, or push delivery is implemented. It remains a UI/data-flow prototype, not an online messenger.
 
 ## Work sequence
 
