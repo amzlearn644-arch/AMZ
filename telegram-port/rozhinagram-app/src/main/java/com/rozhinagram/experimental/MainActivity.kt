@@ -87,7 +87,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE).edit().putBoolean("foreground", true).apply()
+        val state = getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE)
+        state.edit().putBoolean("foreground", true).apply()
+        val activeChatId = state.getString("active_chat_id", null)
+        val token = AuthTokenStore(this).get("pushy_device_token")
+        if (!token.isNullOrBlank() && BuildConfig.API_BASE_URL.isNotBlank()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                ApiMessagingRepository(this@MainActivity, BuildConfig.API_BASE_URL)
+                    .updatePushPresence(token, activeChatId)
+            }
+        }
     }
 
     override fun onPause() {
