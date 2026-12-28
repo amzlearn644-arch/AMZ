@@ -127,12 +127,19 @@ internal fun ChannelCreationDialog(
 @Composable
 internal fun ChannelDiscoveryScreen(
     repository: ApiMessagingRepository?,
-    onOpen: (ChatSummary) -> Unit
+    onOpen: (ChatSummary) -> Unit,
+    onInviteJoined: (ChatSummary) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var inviteCode by remember { mutableStateOf("") }
+    var invitePreview by remember { mutableStateOf<ChatSummary?>(null) }
+    var inviteDescription by remember { mutableStateOf("") }
+    var inviteLastMessages by remember { mutableStateOf(emptyList<String>()) }
+    var inviteStatus by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(query, repository) {
         if (query.trim().length < 2 || repository == null) {
@@ -156,6 +163,69 @@ internal fun ChannelDiscoveryScreen(
             label = { Text("نام کانال یا شناسه عمومی") }, singleLine = true)
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        Spacer(Modifier.height(12.dp))
+        Text("ورود با کد دعوت خصوصی", fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(inviteCode, { inviteCode = it.trim() }, modifier = Modifier.weight(1f),
+                label = { Text("کد دعوت") }, singleLine = true)
+            Spacer(Modifier.width(8.dp))
+            Button(enabled = repository != null && inviteCode.length >= 12, onClick = {
+                scope.launch {
+                    when (val result = repository?.previewInvite(inviteCode)) {
+                        is RepositoryResult.Success -> {
+                            val json = result.value
+                            val channel = ChatSummary(
+                                id = json.getString("chatId"),
+                                title = json.optString("title", "گفتگو"),
+                                lastMessage = "",
+                                isChannel = json.optString("kind") == "channel",
+                                isGroup = json.optString("kind") == "group",
+                                username = json.optString("username").takeIf { it.isNotBlank() },
+                                isJoined = json.optBoolean("joined", false),
+                                canPost = false
+                            )
+                            invitePreview = channel
+                            inviteDescription = json.optString("description")
+                            inviteLastMessages = buildList {
+                                val messages = json.optJSONArray("messages")
+                                if (messages != null) for (i in 0 until messages.length()) {
+                                    val body = messages.optJSONObject(i)?.optString("text").orEmpty()
+                                    if (body.isNotBlank()) add(body)
+                                }
+                            }.takeLast(3)
+                            inviteStatus = null
+                        }
+                        is RepositoryResult.Failure -> { invitePreview = null; inviteStatus = result.reason }
+                        null -> inviteStatus = "سرور در دسترس نیست."
+                    }
+                }
+            }) { Text("بررسی") }
+        }
+        invitePreview?.let { preview ->
+            Card(colors = CardDefaults.cardColors(containerColor = ScreenPanel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(preview.title, fontWeight = FontWeight.Bold)
+                    if (inviteDescription.isNotBlank()) Text(inviteDescription, color = ScreenMuted, fontSize = 12.sp)
+                    inviteLastMessages.forEach { Text(it, color = ScreenMuted, maxLines = 2, fontSize = 11.sp) }
+                    Button(onClick = {
+                        if (preview.isJoined) {
+                            onInviteJoined(preview.copy(canPost = preview.isGroup))
+                        } else {
+                            scope.launch {
+                                when (val result = repository?.joinInvite(inviteCode)) {
+                                    is RepositoryResult.Success -> onInviteJoined(preview.copy(isJoined = true, canPost = preview.isGroup))
+                                    is RepositoryResult.Failure -> inviteStatus = result.reason
+                                    null -> inviteStatus = "سرور در دسترس نیست."
+                                }
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (preview.isJoined) "باز کردن گفتگو" else "عضویت و ورود")
+                    }
+                }
+            }
+        }
+        inviteStatus?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
         if (query.length < 2) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("برای جستجو حداقل ۲ حرف وارد کن", color = ScreenMuted)
