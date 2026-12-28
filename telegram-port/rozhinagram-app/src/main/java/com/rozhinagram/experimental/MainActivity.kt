@@ -19,7 +19,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.rozhinagram.port.data.LocalMockRepositories
 import com.rozhinagram.port.domain.ChatMessage
 import com.rozhinagram.port.domain.ChatSummary
+import com.rozhinagram.port.domain.Contact
 import com.rozhinagram.port.domain.RepositoryResult
 import com.rozhinagram.port.domain.SendMessageCommand
 import kotlinx.coroutines.launch
@@ -47,6 +50,8 @@ private val Incoming = Color(0xFF182533)
 private val Outgoing = Color(0xFF24435A)
 private val Muted = Color(0xFF9EAFBE)
 
+private enum class HomeTab { CHATS, CONTACTS, SETTINGS }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,15 +59,10 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(14, 22, 33)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme(
-                    colorScheme = darkColorScheme(
-                        primary = Accent,
-                        background = Navy,
-                        surface = Panel,
-                        onBackground = Color(0xFFE7EEF5),
-                        onSurface = Color(0xFFE7EEF5)
-                    )
-                ) { RozhinagramPrototype() }
+                MaterialTheme(colorScheme = darkColorScheme(
+                    primary = Accent, background = Navy, surface = Panel,
+                    onBackground = Color(0xFFE7EEF5), onSurface = Color(0xFFE7EEF5)
+                )) { RozhinagramPrototype() }
             }
         }
     }
@@ -73,21 +73,29 @@ private fun RozhinagramPrototype() {
     val repository = remember { LocalMockRepositories() }
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
+    var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var selected by remember { mutableStateOf<ChatSummary?>(null) }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var draft by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(HomeTab.CHATS) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val messageListState = rememberLazyListState()
 
     LaunchedEffect(repository) {
         val subscription = repository.observeChats { chats = it }
-        try {
-            kotlinx.coroutines.awaitCancellation()
-        } finally {
-            subscription.close()
+        try { kotlinx.coroutines.awaitCancellation() }
+        finally { subscription.close() }
+    }
+
+    LaunchedEffect(tab, search) {
+        if (tab == HomeTab.CONTACTS) {
+            when (val result = repository.search(search)) {
+                is RepositoryResult.Success -> contacts = result.value
+                is RepositoryResult.Failure -> { contacts = emptyList(); error = result.reason }
+            }
         }
     }
 
@@ -114,14 +122,8 @@ private fun RozhinagramPrototype() {
         draft = ""
         scope.launch {
             when (val result = repository.sendMessage(SendMessageCommand(chat.id, value))) {
-                is RepositoryResult.Success -> {
-                    messages = messages + result.value
-                    error = null
-                }
-                is RepositoryResult.Failure -> {
-                    draft = value
-                    error = result.reason
-                }
+                is RepositoryResult.Success -> { messages = messages + result.value; error = null }
+                is RepositoryResult.Failure -> { draft = value; error = result.reason }
             }
         }
     }
@@ -140,12 +142,7 @@ private fun RozhinagramPrototype() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (selected != null) {
-                    IconButton(onClick = {
-                        selected = null
-                        messages = emptyList()
-                        draft = ""
-                        error = null
-                    }) {
+                    IconButton(onClick = { selected = null; messages = emptyList(); draft = ""; error = null }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
                 } else {
@@ -155,14 +152,15 @@ private fun RozhinagramPrototype() {
                     Text(selected?.title ?: "Rozhinagram", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            selected == null -> "نسخهٔ آزمایشی مستقل"
-                            selected?.isChannel == true -> "کانال محلی · فقط مشاهده"
-                            else -> "گفتگوی آزمایشی محلی"
-                        },
-                        color = Muted, fontSize = 12.sp
+                            selected != null && selected?.isChannel == true -> "کانال محلی · فقط مشاهده"
+                            selected != null -> "گفتگوی آزمایشی محلی"
+                            tab == HomeTab.CHATS -> "گفتگوها · نسخهٔ آزمایشی مستقل"
+                            tab == HomeTab.CONTACTS -> "مخاطبان نمونه"
+                            else -> "تنظیمات نسخهٔ آزمایشی"
+                        }, color = Muted, fontSize = 12.sp
                     )
                 }
-                if (selected == null) {
+                if (selected == null && tab != HomeTab.SETTINGS) {
                     IconButton(onClick = { searchOpen = !searchOpen; search = "" }) {
                         Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search,
                             contentDescription = "جستجو", tint = Color.LightGray)
@@ -170,93 +168,31 @@ private fun RozhinagramPrototype() {
                 }
             }
 
-            if (selected == null) {
-                if (searchOpen) {
-                    BasicTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                            .background(Incoming, RoundedCornerShape(20.dp)).padding(14.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Start),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        decorationBox = { inner ->
-                            if (search.isEmpty()) Text("جستجوی گفتگوها", color = Muted)
-                            inner()
-                        }
-                    )
-                }
-                if (visibleChats.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("گفتگویی پیدا نشد", color = Muted)
-                    }
-                } else {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                        items(visibleChats, key = { it.id }) { chat ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { selected = chat }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier.size(52.dp).background(Accent.copy(alpha = .22f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(chat.title.take(1), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(13.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(chat.title, fontWeight = FontWeight.SemiBold)
-                                    Text(chat.lastMessage, color = Muted, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                                }
-                                if (chat.unreadCount > 0) {
-                                    Box(Modifier.background(Accent, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                        Text(chat.unreadCount.toString(), color = Color.White, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = Color(0xFF263543), thickness = .5.dp)
-                        }
-                    }
-                }
-            } else {
+            if (selected != null) {
                 LazyColumn(
-                    state = messageListState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (loading) item { Text("در حال بارگذاری...", color = Muted) }
-                    items(messages, key = { it.id }) { message ->
-                        MessageBubble(message)
-                    }
+                    items(messages, key = { it.id }) { MessageBubble(it) }
                 }
                 if (selected?.isChannel == true) {
-                    Text(
-                        "در این نمونهٔ محلی، ارسال پیام در کانال غیرفعال است.",
-                        color = Muted, modifier = Modifier.fillMaxWidth().background(Panel)
-                            .padding(14.dp), textAlign = TextAlign.Center, fontSize = 12.sp
-                    )
+                    Text("در این نمونهٔ محلی، ارسال پیام در کانال غیرفعال است.",
+                        color = Muted, modifier = Modifier.fillMaxWidth().background(Panel).padding(14.dp),
+                        textAlign = TextAlign.Center, fontSize = 12.sp)
                 } else {
                     Row(
                         Modifier.fillMaxWidth().background(Panel).navigationBarsPadding().imePadding().padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
+                            value = draft, onValueChange = { draft = it },
                             modifier = Modifier.weight(1f).background(Color(0xFF243342), RoundedCornerShape(22.dp))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Start
-                            ),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Start),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { sendCurrentMessage() }),
-                            decorationBox = { inner ->
-                                if (draft.isEmpty()) Text("پیام...", color = Muted)
-                                inner()
-                            }
+                            decorationBox = { inner -> if (draft.isEmpty()) Text("پیام...", color = Muted); inner() }
                         )
                         Spacer(Modifier.width(8.dp))
                         IconButton(onClick = { sendCurrentMessage() }, enabled = draft.isNotBlank()) {
@@ -264,8 +200,70 @@ private fun RozhinagramPrototype() {
                         }
                     }
                 }
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
+            } else {
+                if (searchOpen) {
+                    BasicTextField(
+                        value = search, onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                            .background(Incoming, RoundedCornerShape(20.dp)).padding(14.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                        singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        decorationBox = { inner -> if (search.isEmpty()) Text(
+                            if (tab == HomeTab.CONTACTS) "جستجوی مخاطب (حداقل ۳ حرف)" else "جستجوی گفتگوها", color = Muted
+                        ); inner() }
+                    )
+                }
+                when (tab) {
+                    HomeTab.CHATS -> {
+                        if (visibleChats.isEmpty()) EmptyState("گفتگویی پیدا نشد")
+                        else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            items(visibleChats, key = { it.id }) { chat ->
+                                Row(Modifier.fillMaxWidth().clickable { selected = chat }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(chat.title)
+                                    Spacer(Modifier.width(13.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(chat.title, fontWeight = FontWeight.SemiBold)
+                                        Text(chat.lastMessage, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                    }
+                                    if (chat.unreadCount > 0) {
+                                        Box(Modifier.background(Accent, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                            Text(chat.unreadCount.toString(), color = Color.White, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = Color(0xFF263543), thickness = .5.dp)
+                            }
+                        }
+                    }
+                    HomeTab.CONTACTS -> {
+                        if (search.trim().length < 3) EmptyState("برای جستجو حداقل ۳ حرف وارد کن")
+                        else if (contacts.isEmpty()) EmptyState("مخاطبی پیدا نشد")
+                        else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                            items(contacts, key = { it.id }) { contact ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(contact.displayName)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text(contact.displayName, fontWeight = FontWeight.SemiBold)
+                                        Text("@${contact.username.orEmpty()}", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
+                                HorizontalDivider(color = Color(0xFF263543), thickness = .5.dp)
+                            }
+                        }
+                    }
+                    HomeTab.SETTINGS -> SettingsPanel()
+                }
+                NavigationBar(containerColor = Panel, contentColor = Color.White) {
+                    NavigationBarItem(selected = tab == HomeTab.CHATS, onClick = { tab = HomeTab.CHATS; search = ""; searchOpen = false },
+                        icon = { Icon(Icons.Default.Chat, contentDescription = null) }, label = { Text("گفتگوها") })
+                    NavigationBarItem(selected = tab == HomeTab.CONTACTS, onClick = { tab = HomeTab.CONTACTS; search = ""; searchOpen = false },
+                        icon = { Icon(Icons.Default.Contacts, contentDescription = null) }, label = { Text("مخاطبان") })
+                    NavigationBarItem(selected = tab == HomeTab.SETTINGS, onClick = { tab = HomeTab.SETTINGS; searchOpen = false },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) }, label = { Text("تنظیمات") })
                 }
             }
         }
@@ -273,24 +271,53 @@ private fun RozhinagramPrototype() {
 }
 
 @Composable
+private fun Avatar(label: String) {
+    Box(Modifier.size(50.dp).background(Accent.copy(alpha = .22f), CircleShape), contentAlignment = Alignment.Center) {
+        Text(label.take(1), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun EmptyState(message: String) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 220.dp), contentAlignment = Alignment.Center) {
+        Text(message, color = Muted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun SettingsPanel() {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("وضعیت امکانات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        StatusRow("حساب کاربری", "دموی محلی؛ ورود واقعی فعال نیست")
+        StatusRow("پیام‌رسانی", "فقط داخل همین دستگاه و حافظهٔ موقت")
+        StatusRow("رسانه و فایل", "تا اتصال بک‌اند مستقل غیرفعال")
+        StatusRow("اعلان Pushy", "راه‌اندازی نشده؛ هیچ توکنی ثبت نمی‌شود")
+        StatusRow("همگام‌سازی", "غیرفعال؛ بدون اتصال اینترنت")
+        Text("این نسخه به تلگرام، Firebase یا Supabase تولیدی متصل نیست.",
+            color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun StatusRow(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(detail, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
 private fun MessageBubble(message: ChatMessage) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.outgoing) Arrangement.Start else Arrangement.End
-    ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.Start else Arrangement.End) {
         Column(
-            Modifier.widthIn(max = 320.dp)
-                .background(
-                    if (message.outgoing) Outgoing else Incoming,
-                    RoundedCornerShape(16.dp)
-                )
-                .padding(horizontal = 13.dp, vertical = 9.dp)
+            Modifier.widthIn(max = 320.dp).background(
+                if (message.outgoing) Outgoing else Incoming, RoundedCornerShape(16.dp)
+            ).padding(horizontal = 13.dp, vertical = 9.dp)
         ) {
             Text(message.text, color = Color(0xFFE7EEF5), fontSize = 15.sp, textAlign = TextAlign.Start)
-            Text(
-                if (message.outgoing) "ارسال‌شده" else "نمونه",
-                color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Start)
-            )
+            Text(if (message.outgoing) "ارسال‌شده" else "نمونه", color = Muted,
+                fontSize = 10.sp, modifier = Modifier.align(Alignment.Start))
         }
     }
 }
