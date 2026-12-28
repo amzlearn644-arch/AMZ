@@ -64,6 +64,8 @@ interface ContactsRepository {
     suspend fun search(query: String): RepositoryResult<List<Contact>>
 }
 
+data class ChatMember(val id: String, val username: String, val role: String)
+
 data class Contact(
     val id: String,
     val displayName: String,
