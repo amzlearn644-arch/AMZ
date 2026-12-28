@@ -193,6 +193,7 @@ private fun RozhinagramPrototype() {
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var privateInviteCode by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
         if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
@@ -608,6 +609,20 @@ private fun RozhinagramPrototype() {
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("انصراف") } }
         )
     }
+    privateInviteCode?.let { code ->
+        AlertDialog(
+            onDismissRequest = { privateInviteCode = null },
+            title = { Text("لینک دعوت کانال خصوصی") },
+            text = { Text("کد دعوت را برای اعضای موردنظر بفرست. این کد به‌مدت ۷ روز معتبر است.\n\n$code") },
+            confirmButton = { TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Rozhinagram invite", code))
+                android.widget.Toast.makeText(context, "کد دعوت کپی شد", android.widget.Toast.LENGTH_SHORT).show()
+                privateInviteCode = null
+            }) { Text("کپی کد") } },
+            dismissButton = { TextButton(onClick = { privateInviteCode = null }) { Text("بستن") } }
+        )
+    }
     if (showGroupDialog && apiMessaging != null) {
         GroupCreationDialog(contactsRepository, onDismiss = { showGroupDialog = false }) { title, memberIds ->
             showGroupDialog = false
@@ -637,6 +652,12 @@ private fun RozhinagramPrototype() {
                         selected = chat
                         tab = HomeTab.CHATS
                         error = null
+                        if (!isPublic) {
+                            when (val invite = apiMessaging.createInvite(created.value)) {
+                                is RepositoryResult.Success -> privateInviteCode = invite.value
+                                is RepositoryResult.Failure -> error = "کانال ساخته شد، اما ساخت لینک دعوت ناموفق بود: ${invite.reason}"
+                            }
+                        }
                     }
                     is RepositoryResult.Failure -> error = created.reason
                 }
