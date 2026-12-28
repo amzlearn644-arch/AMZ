@@ -264,6 +264,7 @@ private fun RozhinagramPrototype() {
     LaunchedEffect(selected?.id) {
         context.getSharedPreferences(PushReceiver.PUSH_STATE, android.content.Context.MODE_PRIVATE)
             .edit().putString("active_chat_id", selected?.id).apply()
+        if (registeredPhone != null) pushyRepository?.updateActiveChat(selected?.id)
         val chat = selected ?: return@LaunchedEffect
         replyTo = null
         loading = true
