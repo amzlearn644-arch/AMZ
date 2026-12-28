@@ -98,12 +98,13 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [request.params.chatId, userId]);
     if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
     const result = await pool.query(
-      "SELECT id, chat_id, sender_id, body, created_at FROM (SELECT * FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at ASC",
+      "SELECT id, chat_id, sender_id, body, created_at, reply_to_message_id FROM (SELECT * FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at ASC",
       [request.params.chatId, limit]
     );
     return reply.send({ messages: result.rows.map(row => ({
       id: row.id, chatId: row.chat_id, senderId: row.sender_id, text: row.body,
-      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: row.sender_id === userId
+      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: row.sender_id === userId,
+      replyToMessageId: row.reply_to_message_id
     })) });
   });
 
@@ -114,14 +115,20 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     if (!body || body.length > 10000) return reply.code(400).send({ error: "INVALID_MESSAGE", message: "متن پیام باید بین ۱ تا ۱۰۰۰۰ نویسه باشد." });
     const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [request.params.chatId, userId]);
     if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    const replyToMessageId = request.body?.replyToMessageId == null ? null : String(request.body.replyToMessageId);
+    if (replyToMessageId) {
+      const replied = await pool.query("SELECT 1 FROM messages WHERE id=$1 AND chat_id=$2", [replyToMessageId, request.params.chatId]);
+      if (!replied.rows[0]) return reply.code(400).send({ error: "INVALID_REPLY", message: "پیام پاسخ‌داده‌شده در این گفتگو وجود ندارد." });
+    }
     const result = await pool.query(
-      "INSERT INTO messages(chat_id,sender_id,body) VALUES($1,$2,$3) RETURNING id,chat_id,sender_id,body,created_at",
-      [request.params.chatId, userId, body]
+      "INSERT INTO messages(chat_id,sender_id,body,reply_to_message_id) VALUES($1,$2,$3,$4) RETURNING id,chat_id,sender_id,body,created_at,reply_to_message_id",
+      [request.params.chatId, userId, body, replyToMessageId]
     );
     const row = result.rows[0];
     return reply.code(201).send({ message: {
       id: row.id, chatId: row.chat_id, senderId: row.sender_id, text: row.body,
-      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: true
+      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: true,
+      replyToMessageId: row.reply_to_message_id
     } });
   });
 
