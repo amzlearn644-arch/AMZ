@@ -14,6 +14,8 @@ internal class PushyDeviceRepository(
 ) : PushRegistrationRepository {
     private val tokenStore = AuthTokenStore(activity)
 
+    suspend fun isPushEnabled(): RepositoryResult<Boolean> = messaging.isPushEnabled()
+
     override suspend fun registerCurrentDevice(): RepositoryResult<Unit> = withContext(Dispatchers.IO) {
         try {
             when (val status = messaging.isPushEnabled()) {
