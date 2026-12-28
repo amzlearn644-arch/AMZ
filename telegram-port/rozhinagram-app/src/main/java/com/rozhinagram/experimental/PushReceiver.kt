@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import me.pushy.sdk.Pushy
@@ -48,8 +49,38 @@ class PushReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+        val notificationId = intent.getStringExtra("messageId")?.hashCode() ?: chatId.hashCode()
+        val replyIntent = Intent(context, PushActionReceiver::class.java)
+            .setAction(PushActionReceiver.ACTION_REPLY)
+            .putExtra(PushActionReceiver.EXTRA_CHAT_ID, chatId)
+            .putExtra(PushActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        val replyPending = PendingIntent.getBroadcast(
+            context, notificationId + 1, replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        val remoteInput = RemoteInput.Builder(PushActionReceiver.KEY_REPLY_TEXT)
+            .setLabel("پاسخ خود را بنویس...")
+            .build()
+        builder.addAction(
+            NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, "پاسخ", replyPending)
+                .addRemoteInput(remoteInput)
+                .build()
+        )
+
+        val readIntent = Intent(context, PushActionReceiver::class.java)
+            .setAction(PushActionReceiver.ACTION_MARK_READ)
+            .putExtra(PushActionReceiver.EXTRA_CHAT_ID, chatId)
+            .putExtra(PushActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        val readPending = PendingIntent.getBroadcast(
+            context, notificationId + 2, readIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(
+            NotificationCompat.Action.Builder(android.R.drawable.ic_menu_view, "علامت‌گذاری به‌عنوان خوانده‌شده", readPending)
+                .build()
+        )
         Pushy.setNotificationChannel(builder, context)
-        manager.notify(intent.getStringExtra("messageId")?.hashCode() ?: chatId.hashCode(), builder.build())
+        manager.notify(notificationId, builder.build())
     }
 
     companion object {
