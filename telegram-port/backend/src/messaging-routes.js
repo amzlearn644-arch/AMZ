@@ -1,4 +1,5 @@
 import { verifyAccessToken } from "./tokens.js";
+import { randomBytes } from "node:crypto";
 
 async function sendPushyMessage(pool, config, chatId, senderId, messageId, messageText) {
   if (!config.pushySecretApiKey) return;
@@ -268,6 +269,79 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     await pool.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'subscriber') ON CONFLICT(chat_id,user_id) DO NOTHING", [request.params.chatId,userId]);
     return reply.code(204).send();
   });
+  app.post("/v1/chats/:chatId/invites", async (request, reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const membership = await requireMembership(pool,request.params.chatId,userId);
+    if (!membership || !["owner","admin"].includes(membership.role)) {
+      return reply.code(403).send({error:"FORBIDDEN",message:"فقط مالک یا مدیر می‌تواند لینک دعوت بسازد."});
+    }
+    const code = randomBytes(18).toString("base64url");
+    const maxUsesRaw = Number(request.body?.maxUses);
+    const maxUses = Number.isInteger(maxUsesRaw) && maxUsesRaw > 0 ? Math.min(maxUsesRaw,10000) : null;
+    const expiresAt = new Date(Date.now() + 7*24*60*60*1000);
+    await pool.query(
+      "INSERT INTO chat_invites(chat_id,invite_code,created_by,expires_at,max_uses) VALUES($1,$2,$3,$4,$5)",
+      [request.params.chatId,code,userId,expiresAt,maxUses]
+    );
+    return reply.code(201).send({code,expiresAt:expiresAt.toISOString(),maxUses});
+  });
+
+  app.get("/v1/invites/:code", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const result = await pool.query(
+      `SELECT i.chat_id,i.expires_at,i.max_uses,i.uses_count,c.kind,c.title,c.description,c.public_username,
+        EXISTS(SELECT 1 FROM chat_members m WHERE m.chat_id=c.id AND m.user_id=$2) AS joined
+       FROM chat_invites i JOIN chats c ON c.id=i.chat_id
+       WHERE i.invite_code=$1 AND (i.expires_at IS NULL OR i.expires_at>NOW())
+         AND (i.max_uses IS NULL OR i.uses_count<i.max_uses)`,
+      [request.params.code,userId]
+    );
+    if (!result.rows[0]) return reply.code(404).send({error:"INVITE_INVALID",message:"لینک دعوت نامعتبر یا منقضی شده است."});
+    const invite = result.rows[0];
+    const messages = await pool.query(
+      "SELECT id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT 30",
+      [invite.chat_id]
+    );
+    return reply.send({
+      chatId:invite.chat_id,kind:invite.kind,title:invite.title,description:invite.description||"",
+      username:invite.public_username,joined:invite.joined,
+      messages:messages.rows.reverse().map(row=>publicMessage({...row,any_delivered:false,all_read:false},userId))
+    });
+  });
+
+  app.post("/v1/invites/:code/join", async (request,reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found = await client.query(
+        `SELECT i.chat_id,i.max_uses,i.uses_count,c.kind
+         FROM chat_invites i JOIN chats c ON c.id=i.chat_id
+         WHERE i.invite_code=$1 AND (i.expires_at IS NULL OR i.expires_at>NOW())
+           AND (i.max_uses IS NULL OR i.uses_count<i.max_uses) FOR UPDATE OF i`,
+        [request.params.code]
+      );
+      if (!found.rows[0]) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({error:"INVITE_INVALID",message:"لینک دعوت نامعتبر یا منقضی شده است."});
+      }
+      const invite = found.rows[0];
+      const joined = await client.query(
+        "INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT(chat_id,user_id) DO NOTHING RETURNING user_id",
+        [invite.chat_id,userId,invite.kind==="channel"?"subscriber":"member"]
+      );
+      if (joined.rows[0]) await client.query("UPDATE chat_invites SET uses_count=uses_count+1 WHERE invite_code=$1",[request.params.code]);
+      await client.query("COMMIT");
+      return reply.send({chatId:invite.chat_id,joined:Boolean(joined.rows[0])});
+    } catch(error) {
+      await client.query("ROLLBACK"); request.log.error(error);
+      return reply.code(500).send({error:"INTERNAL_ERROR",message:"پیوستن با لینک دعوت ناموفق بود."});
+    } finally { client.release(); }
+  });
+
 
   app.get("/v1/chats/:chatId/messages", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
