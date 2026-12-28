@@ -86,8 +86,22 @@ private fun RozhinagramPrototype() {
     val messageListState = rememberLazyListState()
     var registeredPhone by remember { mutableStateOf<String?>(null) }
     var registeredUsername by remember { mutableStateOf<String?>(null) }
+    var authError by remember { mutableStateOf<String?>(null) }
     if (registeredPhone == null || registeredUsername == null) {
-        RegistrationScreen(onRegistered = { phone, username -> registeredPhone = phone; registeredUsername = username })
+        RegistrationScreen(authError = authError, onSubmit = { login, identifier, username, password ->
+            scope.launch {
+                val result = if (login) repository.login(identifier, password)
+                    else repository.register(identifier, username, password)
+                when (result) {
+                    is RepositoryResult.Success -> {
+                        registeredPhone = result.value.phone
+                        registeredUsername = result.value.username
+                        authError = null
+                    }
+                    is RepositoryResult.Failure -> authError = result.reason
+                }
+            }
+        })
         return
     }
 
