@@ -58,7 +58,7 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                         withContext(Dispatchers.Main) { onChanged(current) }
                     }
                 } catch (_: Exception) { /* transient network failure; retry on next poll */ }
-                delay(5000)
+                delay(2000)
             }
         }
         return AutoCloseable { job.cancel() }
