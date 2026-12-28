@@ -214,7 +214,7 @@ internal fun ChannelDiscoveryScreen(
                         } else {
                             scope.launch {
                                 when (val result = repository?.joinInvite(inviteCode)) {
-                                    is RepositoryResult.Success -> onInviteJoined(preview.copy(isJoined = true, canPost = preview.isGroup))
+                                    is RepositoryResult.Success -> onInviteJoined(preview.copy(isJoined = true))
                                     is RepositoryResult.Failure -> inviteStatus = result.reason
                                     null -> inviteStatus = "سرور در دسترس نیست."
                                 }
