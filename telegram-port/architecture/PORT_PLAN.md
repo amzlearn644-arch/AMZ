@@ -9,10 +9,10 @@
 - [ ] Establish upstream build baseline in a clean environment.
 
 ## Phase 1 — clean Rozhinagram shell
-- [ ] Add a new standalone Android application module with unique application ID.
-- [ ] Set launcher label to Rozhinagram and use Rozhinagram-owned icon/assets.
-- [ ] Keep module isolated from production app modules and signing.
-- [ ] Add local-only mock data source and no network fallback.
+- [x] Add a new standalone Android application module with unique application ID.
+- [x] Set launcher label to Rozhinagram; app icon assets are still pending.
+- [x] Keep module isolated from production app modules and signing.
+- [x] Add local-only mock data source and no network fallback.
 
 ## Phase 2 — presentation extraction
 - [x] Trace first-level ChatActivity and DialogsActivity dependencies; record blockers in UPSTREAM_DEPENDENCY_AUDIT.md.
@@ -23,7 +23,7 @@
 - [ ] Validate Persian RTL, emoji ordering, multiline input and keyboard behavior.
 
 ## Phase 3 — service adapters
-- [ ] Implement repository interfaces with local fake implementations.
+- [x] Implement repository interfaces with local fake implementations.
 - [ ] Implement Supabase adapters only after isolated backend approval.
 - [ ] Implement Pushy adapter only after isolated backend approval.
 - [ ] Verify foreground/background notification behavior and in-chat suppression.
