@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import com.rozhinagram.port.data.LocalMockRepositories
 import com.rozhinagram.port.domain.AuthRepository
+import com.rozhinagram.port.domain.ChatRepository
+import com.rozhinagram.port.domain.ContactsRepository
 import com.rozhinagram.port.domain.ChatMessage
 import com.rozhinagram.port.domain.ChatSummary
 import com.rozhinagram.port.domain.Contact
@@ -81,8 +83,8 @@ private fun RozhinagramPrototype() {
     }
     val remoteAuthEnabled = BuildConfig.API_BASE_URL.isNotBlank()
     val apiMessaging = remember { if (remoteAuthEnabled) ApiMessagingRepository(context, BuildConfig.API_BASE_URL) else null }
-    val chatRepository = apiMessaging ?: repository
-    val contactsRepository = apiMessaging ?: repository
+    val chatRepository: ChatRepository = apiMessaging ?: repository
+    val contactsRepository: ContactsRepository = apiMessaging ?: repository
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf(emptyList<ChatSummary>()) }
     var contacts by remember { mutableStateOf(emptyList<Contact>()) }
