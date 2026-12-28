@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        super.onPause()
         getSharedPreferences(PushReceiver.PUSH_STATE, MODE_PRIVATE).edit()
             .putBoolean("foreground", false).apply()
         val token = AuthTokenStore(this).get("pushy_device_token")
@@ -99,7 +100,6 @@ class MainActivity : ComponentActivity() {
                 ApiMessagingRepository(this@MainActivity, BuildConfig.API_BASE_URL).updatePushPresence(token, null)
             }
         }
-        super.onPause()
     }
 }
 
