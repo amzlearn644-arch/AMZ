@@ -14,14 +14,32 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
     private val base = baseUrl.trim().trimEnd('/')
     private val pollingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private data class HttpResult(val status: Int, val body: String)
+
+    @Synchronized
     private fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
-        val token = tokens.get("access_token") ?: throw ApiFailure("نشست ورود پیدا نشد؛ دوباره وارد شو.")
+        var token = tokens.get("access_token") ?: throw ApiFailure("نشست ورود پیدا نشد؛ دوباره وارد شو.")
+        var response = perform(method, path, body, token)
+        if (response.status == 401 && refreshAccessToken()) {
+            token = tokens.get("access_token") ?: throw ApiFailure("نشست ورود منقضی شده است؛ دوباره وارد شو.")
+            response = perform(method, path, body, token)
+        }
+        if (response.status == 204) return JSONObject()
+        if (response.status !in 200..299) {
+            val message = try { JSONObject(response.body).optString("message", "درخواست ناموفق بود") }
+                catch (_: Exception) { "درخواست ناموفق بود (HTTP ${response.status})" }
+            throw ApiFailure(message)
+        }
+        return if (response.body.isBlank()) JSONObject() else JSONObject(response.body)
+    }
+
+    private fun perform(method: String, path: String, body: JSONObject?, token: String?): HttpResult {
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 12000
-            readTimeout = 15000
-            setRequestProperty("Authorization", "Bearer $token")
+            connectTimeout = 10000
+            readTimeout = 12000
             setRequestProperty("Accept", "application/json")
+            if (token != null) setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -30,16 +48,28 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         try {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
-            if (code == 204) return JSONObject()
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val message = try { JSONObject(text).optString("message", "درخواست ناموفق بود") }
-                    catch (_: Exception) { "درخواست ناموفق بود (HTTP $code)" }
-                throw ApiFailure(message)
-            }
-            return JSONObject(text)
+            return HttpResult(code, text)
         } finally { connection.disconnect() }
+    }
+
+    private fun refreshAccessToken(): Boolean {
+        val refresh = tokens.get("refresh_token") ?: return false
+        return try {
+            val response = perform("POST", "/v1/auth/refresh", JSONObject().put("refreshToken", refresh), null)
+            if (response.status !in 200..299) {
+                if (response.status == 401) tokens.clear()
+                false
+            } else {
+                val json = JSONObject(response.body)
+                tokens.put("access_token", json.getString("accessToken"))
+                tokens.put("refresh_token", json.getString("refreshToken"))
+                val user = json.getJSONObject("user")
+                tokens.put("user_id", user.getString("id"))
+                true
+            }
+        } catch (_: Exception) { false }
     }
 
     private suspend fun <T> io(block: () -> T): RepositoryResult<T> = withContext(Dispatchers.IO) {
