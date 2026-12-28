@@ -119,10 +119,27 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         parseMessages(array)
     }
 
-    override suspend fun sendMessage(command: SendMessageCommand): RepositoryResult<ChatMessage> = io {
-        val response = call("POST", "/v1/chats/${command.chatId}/messages", JSONObject().put("text", command.text).put("replyToMessageId", command.replyToMessageId ?: JSONObject.NULL))
-        parseMessage(response.getJSONObject("message"))
-    }
+    override suspend fun sendMessage(command: SendMessageCommand): RepositoryResult<ChatMessage> =
+        withContext(Dispatchers.IO) {
+            var lastError: Exception? = null
+            repeat(3) { attempt ->
+                try {
+                    val response = call(
+                        "POST", "/v1/chats/${command.chatId}/messages",
+                        JSONObject().put("text", command.text)
+                            .put("replyToMessageId", command.replyToMessageId ?: JSONObject.NULL)
+                            .put("clientNonce", command.clientNonce)
+                    )
+                    return@withContext RepositoryResult.Success(parseMessage(response.getJSONObject("message")))
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    lastError = error
+                    if (attempt < 2) delay(350L * (attempt + 1))
+                }
+            }
+            RepositoryResult.Failure(lastError?.message ?: "ارسال پیام پس از چند تلاش ناموفق بود")
+        }
 
     override suspend fun markChatRead(chatId: String): RepositoryResult<Unit> = io {
         call("POST", "/v1/chats/$chatId/read", JSONObject())
