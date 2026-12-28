@@ -326,6 +326,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
         [chatId,userId,body,replyToMessageId,clientNonce]
       );
       let row = result.rows[0];
+      const isNewMessage = Boolean(row);
       if (!row && clientNonce) {
         result = await client.query(
           "SELECT id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at FROM messages WHERE sender_id=$1 AND client_nonce=$2",
@@ -339,7 +340,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
         [row.id,chatId,userId]
       );
       await client.query("COMMIT");
-      void sendPushyMessage(pool,config,row.chat_id,userId,row.id,row.body)
+      if (isNewMessage) void sendPushyMessage(pool,config,row.chat_id,userId,row.id,row.body)
         .catch(error => request.log.warn({err:error},"Pushy notification delivery failed"));
       return reply.code(201).send({ message: publicMessage({...row,any_delivered:false,all_read:false},userId) });
     } catch (error) {
