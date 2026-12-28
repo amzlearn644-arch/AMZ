@@ -12,16 +12,15 @@ async function sendPushyMessage(pool, config, chatId, senderId, messageId, messa
     [chatId, senderId]
   );
   if (recipients.rows.length === 0) return;
-  const tokens = recipients.rows.map(row => row.device_token);
-  const senderName = recipients.rows[0].sender_name;
   const endpoint = new URL("https://api.pushy.me/push");
   endpoint.searchParams.set("api_key", config.pushySecretApiKey);
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      to: tokens,
-      data: { title: "Rozhinagram", senderName, message: String(messageText).slice(0, 1500), chatId, messageId },
+      to: recipients.rows.map(row => row.device_token),
+      data: { title: "Rozhinagram", senderName: recipients.rows[0].sender_name,
+        message: String(messageText).slice(0, 1500), chatId, messageId },
       time_to_live: 86400,
       collapse_key: `chat_${chatId.slice(0, 20)}`
     })
@@ -53,6 +52,28 @@ async function authenticatedUser(request, reply, config, pool) {
   }
 }
 
+async function requireMembership(pool, chatId, userId) {
+  const result = await pool.query(
+    "SELECT role FROM chat_members WHERE chat_id=$1 AND user_id=$2",
+    [chatId, userId]
+  );
+  return result.rows[0] || null;
+}
+
+function publicMessage(row, userId) {
+  return {
+    id: row.id, chatId: row.chat_id, senderId: row.sender_id,
+    text: row.deleted_at ? "" : row.body,
+    sentAtEpochMillis: new Date(row.created_at).getTime(),
+    outgoing: row.sender_id === userId,
+    replyToMessageId: row.reply_to_message_id,
+    edited: Boolean(row.edited_at),
+    deleted: Boolean(row.deleted_at),
+    deliveryStatus: row.sender_id !== userId ? "received" :
+      (row.all_read ? "read" : row.any_delivered ? "delivered" : "sent")
+  };
+}
+
 export async function registerMessagingRoutes(app, { pool, config }) {
   app.get("/v1/push/status", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
@@ -69,6 +90,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
       ON CONFLICT(device_token) DO UPDATE SET user_id=EXCLUDED.user_id, active_chat_id=NULL,last_active_at=NULL,updated_at=NOW()`, [token,userId]);
     return reply.code(204).send();
   });
+
   app.delete("/v1/push/devices", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
@@ -77,20 +99,21 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     await pool.query("DELETE FROM push_devices WHERE device_token=$1 AND user_id=$2", [token,userId]);
     return reply.code(204).send();
   });
+
   app.post("/v1/push/presence", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
     const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
     const activeChatId = request.body?.activeChatId == null ? null : String(request.body.activeChatId);
     if (!token) return reply.code(400).send({ error: "INVALID_DEVICE_TOKEN", message: "توکن دستگاه معتبر نیست." });
-    if (activeChatId) {
-      const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [activeChatId,userId]);
-      if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    if (activeChatId && !(await requireMembership(pool, activeChatId, userId))) {
+      return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
     }
     const updated = await pool.query("UPDATE push_devices SET active_chat_id=$3,last_active_at=NOW(),updated_at=NOW() WHERE device_token=$1 AND user_id=$2 RETURNING device_token", [token,userId,activeChatId]);
     if (!updated.rows[0]) return reply.code(404).send({ error: "DEVICE_NOT_FOUND", message: "دستگاه ثبت‌شده پیدا نشد." });
     return reply.code(204).send();
   });
+
   app.get("/v1/contacts", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
@@ -103,26 +126,50 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     return reply.send({ contacts: result.rows.map(row => ({ id: row.id, username: row.username, phone: row.phone, displayName: row.username })) });
   });
 
+  app.get("/v1/discover", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const q = String(request.query?.q || "").trim().replace(/^@/, "").toLowerCase();
+    if (q.length < 2) return reply.send({ chats: [] });
+    const result = await pool.query(
+      `SELECT c.id,c.title,c.description,c.public_username,
+        EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.id AND mine.user_id=$1) AS joined,
+        (SELECT COUNT(*)::int FROM chat_members members WHERE members.chat_id=c.id) AS member_count
+       FROM chats c WHERE c.kind='channel' AND c.is_public=TRUE
+        AND (LOWER(c.title) LIKE $2 OR LOWER(COALESCE(c.public_username,'')) LIKE $2)
+       ORDER BY c.title LIMIT 30`,
+      [userId, `%${q}%`]
+    );
+    return reply.send({ chats: result.rows.map(row => ({
+      id: row.id, title: row.title, description: row.description || "",
+      username: row.public_username, joined: row.joined, memberCount: row.member_count,
+      isChannel: true, isPublic: true
+    })) });
+  });
+
   app.get("/v1/chats", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
     const result = await pool.query(
-      `SELECT c.id, other.id AS peer_id, other.username AS title,
-        COALESCE(last.body, '') AS last_message,
-        COALESCE(last.created_at, c.created_at) AS activity_at,
+      `SELECT c.id,c.kind,c.title,c.public_username,
+        CASE WHEN c.kind='direct' THEN other.username ELSE c.title END AS display_title,
+        COALESCE(last.body,'') AS last_message,
+        COALESCE(last.deleted_at IS NOT NULL,FALSE) AS last_deleted,
+        COALESCE(last.created_at,c.created_at) AS activity_at,
         (SELECT COUNT(*)::int FROM messages unread WHERE unread.chat_id=c.id AND unread.sender_id<>$1
-          AND unread.created_at > COALESCE(mine.last_read_at, to_timestamp(0))) AS unread_count
-       FROM chat_members mine
-       JOIN chats c ON c.id=mine.chat_id
-       JOIN chat_members theirs ON theirs.chat_id=c.id AND theirs.user_id<>$1
-       JOIN users other ON other.id=theirs.user_id
-       LEFT JOIN LATERAL (SELECT body, created_at FROM messages WHERE chat_id=c.id ORDER BY created_at DESC LIMIT 1) last ON TRUE
+          AND unread.deleted_at IS NULL AND unread.created_at>COALESCE(mine.last_read_at,to_timestamp(0))) AS unread_count
+       FROM chat_members mine JOIN chats c ON c.id=mine.chat_id
+       LEFT JOIN chat_members theirs ON theirs.chat_id=c.id AND theirs.user_id<>$1
+       LEFT JOIN users other ON other.id=theirs.user_id
+       LEFT JOIN LATERAL (SELECT body,deleted_at,created_at FROM messages WHERE chat_id=c.id ORDER BY created_at DESC LIMIT 1) last ON TRUE
        WHERE mine.user_id=$1 ORDER BY activity_at DESC LIMIT 100`,
       [userId]
     );
     return reply.send({ chats: result.rows.map(row => ({
-      id: row.id, title: row.title, peerId: row.peer_id, lastMessage: row.last_message,
-      unreadCount: row.unread_count, isChannel: false, updatedAt: row.activity_at
+      id: row.id, title: row.display_title || "گفتگو",
+      lastMessage: row.last_deleted ? "پیام حذف شد" : row.last_message,
+      unreadCount: row.unread_count, isChannel: row.kind === "channel",
+      isGroup: row.kind === "group", username: row.public_username
     })) });
   });
 
@@ -130,29 +177,27 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
     const peerId = request.body?.userId;
-    if (typeof peerId !== "string" || peerId === userId) {
-      return reply.code(400).send({ error: "INVALID_USER", message: "مخاطب معتبر نیست." });
-    }
+    if (typeof peerId !== "string" || peerId === userId) return reply.code(400).send({ error: "INVALID_USER", message: "مخاطب معتبر نیست." });
     const peer = await pool.query("SELECT id FROM users WHERE id=$1", [peerId]);
     if (!peer.rows[0]) return reply.code(404).send({ error: "USER_NOT_FOUND", message: "کاربر پیدا نشد." });
     const [low, high] = [userId, peerId].sort();
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      let found = await client.query("SELECT chat_id FROM direct_chat_pairs WHERE user_low=$1 AND user_high=$2 FOR UPDATE", [low, high]);
+      const found = await client.query("SELECT chat_id FROM direct_chat_pairs WHERE user_low=$1 AND user_high=$2 FOR UPDATE", [low, high]);
       let chatId = found.rows[0]?.chat_id;
       if (!chatId) {
         const created = await client.query("INSERT INTO chats(kind) VALUES('direct') RETURNING id");
         chatId = created.rows[0].id;
-        await client.query("INSERT INTO direct_chat_pairs(chat_id,user_low,user_high) VALUES($1,$2,$3)", [chatId, low, high]);
-        await client.query("INSERT INTO chat_members(chat_id,user_id) VALUES($1,$2),($1,$3)", [chatId, low, high]);
+        await client.query("INSERT INTO direct_chat_pairs(chat_id,user_low,user_high) VALUES($1,$2,$3)", [chatId,low,high]);
+        await client.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'member'),($1,$3,'member')", [chatId,low,high]);
       }
       await client.query("COMMIT");
-      return reply.code(200).send({ chatId });
+      return reply.send({ chatId });
     } catch (error) {
       await client.query("ROLLBACK");
       if (error.code === "23505") {
-        const retry = await pool.query("SELECT chat_id FROM direct_chat_pairs WHERE user_low=$1 AND user_high=$2", [low, high]);
+        const retry = await pool.query("SELECT chat_id FROM direct_chat_pairs WHERE user_low=$1 AND user_high=$2", [low,high]);
         if (retry.rows[0]) return reply.send({ chatId: retry.rows[0].chat_id });
       }
       request.log.error(error);
@@ -160,57 +205,169 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     } finally { client.release(); }
   });
 
+  app.post("/v1/chats/group", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const title = typeof request.body?.title === "string" ? request.body.title.trim() : "";
+    const memberIds = Array.isArray(request.body?.memberIds) ? [...new Set(request.body.memberIds.map(String).filter(id => id !== userId))] : [];
+    if (title.length < 2 || title.length > 128 || memberIds.length < 1 || memberIds.length > 199) {
+      return reply.code(400).send({ error: "INVALID_GROUP", message: "نام گروه و حداقل یک عضو معتبر لازم است." });
+    }
+    const users = await pool.query("SELECT id FROM users WHERE id=ANY($1::uuid[])", [memberIds]);
+    if (users.rows.length !== memberIds.length) return reply.code(400).send({ error: "INVALID_MEMBERS", message: "یکی از اعضا پیدا نشد." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const created = await client.query("INSERT INTO chats(kind,title,owner_id) VALUES('group',$1,$2) RETURNING id", [title,userId]);
+      const chatId = created.rows[0].id;
+      await client.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'owner')", [chatId,userId]);
+      for (const memberId of memberIds) await client.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'member')", [chatId,memberId]);
+      await client.query("COMMIT");
+      return reply.code(201).send({ chatId });
+    } catch (error) {
+      await client.query("ROLLBACK"); request.log.error(error);
+      return reply.code(500).send({ error: "INTERNAL_ERROR", message: "ساخت گروه ناموفق بود." });
+    } finally { client.release(); }
+  });
+
+  app.post("/v1/chats/channel", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const title = typeof request.body?.title === "string" ? request.body.title.trim() : "";
+    const description = typeof request.body?.description === "string" ? request.body.description.trim().slice(0,500) : "";
+    const username = typeof request.body?.username === "string" ? request.body.username.trim().replace(/^@/,"").toLowerCase() : "";
+    const isPublic = Boolean(request.body?.isPublic);
+    if (title.length < 2 || title.length > 128 || (isPublic && !/^[a-z0-9_]{4,32}$/.test(username))) {
+      return reply.code(400).send({ error: "INVALID_CHANNEL", message: "نام کانال یا شناسه عمومی معتبر نیست." });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const created = await client.query(
+        "INSERT INTO chats(kind,title,description,owner_id,is_public,public_username) VALUES('channel',$1,$2,$3,$4,$5) RETURNING id",
+        [title,description,userId,isPublic,isPublic?username:null]
+      );
+      const chatId = created.rows[0].id;
+      await client.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'owner')", [chatId,userId]);
+      await client.query("COMMIT");
+      return reply.code(201).send({ chatId });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      if (error.code === "23505") return reply.code(409).send({ error: "USERNAME_TAKEN", message: "این شناسه کانال قبلاً انتخاب شده است." });
+      request.log.error(error);
+      return reply.code(500).send({ error: "INTERNAL_ERROR", message: "ساخت کانال ناموفق بود." });
+    } finally { client.release(); }
+  });
+
+  app.post("/v1/chats/:chatId/join", async (request, reply) => {
+    const userId = await authenticatedUser(request, reply, config, pool);
+    if (!userId) return;
+    const chat = await pool.query("SELECT kind,is_public FROM chats WHERE id=$1", [request.params.chatId]);
+    if (!chat.rows[0] || chat.rows[0].kind !== "channel" || !chat.rows[0].is_public) return reply.code(404).send({ error: "CHANNEL_NOT_FOUND", message: "کانال عمومی پیدا نشد." });
+    await pool.query("INSERT INTO chat_members(chat_id,user_id,role) VALUES($1,$2,'subscriber') ON CONFLICT(chat_id,user_id) DO NOTHING", [request.params.chatId,userId]);
+    return reply.code(204).send();
+  });
+
   app.get("/v1/chats/:chatId/messages", async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
-    const limit = Math.min(100, Math.max(1, Number.parseInt(request.query?.limit || "50", 10) || 50));
-    const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [request.params.chatId, userId]);
-    if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
-    const result = await pool.query(
-      "SELECT id, chat_id, sender_id, body, created_at, reply_to_message_id FROM (SELECT * FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at ASC",
-      [request.params.chatId, limit]
+    const chatId = request.params.chatId;
+    const member = await requireMembership(pool,chatId,userId);
+    if (!member) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    const limit = Math.min(100,Math.max(1,Number.parseInt(request.query?.limit||"50",10)||50));
+    await pool.query(
+      "UPDATE message_receipts SET delivered_at=COALESCE(delivered_at,NOW()) WHERE user_id=$1 AND message_id IN (SELECT id FROM messages WHERE chat_id=$2 AND sender_id<>$1)",
+      [userId,chatId]
     );
-    return reply.send({ messages: result.rows.map(row => ({
-      id: row.id, chatId: row.chat_id, senderId: row.sender_id, text: row.body,
-      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: row.sender_id === userId,
-      replyToMessageId: row.reply_to_message_id
-    })) });
+    const result = await pool.query(
+      `SELECT m.id,m.chat_id,m.sender_id,m.body,m.created_at,m.reply_to_message_id,m.edited_at,m.deleted_at,
+        EXISTS(SELECT 1 FROM message_receipts r WHERE r.message_id=m.id AND r.delivered_at IS NOT NULL) AS any_delivered,
+        (SELECT COUNT(*) FROM message_receipts r WHERE r.message_id=m.id)>0
+          AND NOT EXISTS(SELECT 1 FROM message_receipts r WHERE r.message_id=m.id AND r.read_at IS NULL) AS all_read
+       FROM (SELECT * FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT $2) m
+       ORDER BY m.created_at ASC`,
+      [chatId,limit]
+    );
+    return reply.send({ messages: result.rows.map(row => publicMessage(row,userId)) });
   });
 
   app.post("/v1/chats/:chatId/messages", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
     const userId = await authenticatedUser(request, reply, config, pool);
     if (!userId) return;
+    const chatId = request.params.chatId;
+    const membership = await requireMembership(pool,chatId,userId);
+    if (!membership) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    const chat = await pool.query("SELECT kind FROM chats WHERE id=$1", [chatId]);
+    if (chat.rows[0]?.kind === "channel" && !["owner","admin"].includes(membership.role)) {
+      return reply.code(403).send({ error: "CHANNEL_READ_ONLY", message: "فقط مدیران کانال می‌توانند پیام ارسال کنند." });
+    }
     const body = typeof request.body?.text === "string" ? request.body.text.trim() : "";
     if (!body || body.length > 10000) return reply.code(400).send({ error: "INVALID_MESSAGE", message: "متن پیام باید بین ۱ تا ۱۰۰۰۰ نویسه باشد." });
-    const member = await pool.query("SELECT 1 FROM chat_members WHERE chat_id=$1 AND user_id=$2", [request.params.chatId, userId]);
-    if (!member.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
     const replyToMessageId = request.body?.replyToMessageId == null ? null : String(request.body.replyToMessageId);
     if (replyToMessageId) {
-      const replied = await pool.query("SELECT 1 FROM messages WHERE id=$1 AND chat_id=$2", [replyToMessageId, request.params.chatId]);
+      const replied = await pool.query("SELECT 1 FROM messages WHERE id=$1 AND chat_id=$2", [replyToMessageId,chatId]);
       if (!replied.rows[0]) return reply.code(400).send({ error: "INVALID_REPLY", message: "پیام پاسخ‌داده‌شده در این گفتگو وجود ندارد." });
     }
-    const result = await pool.query(
-      "INSERT INTO messages(chat_id,sender_id,body,reply_to_message_id) VALUES($1,$2,$3,$4) RETURNING id,chat_id,sender_id,body,created_at,reply_to_message_id",
-      [request.params.chatId, userId, body, replyToMessageId]
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "INSERT INTO messages(chat_id,sender_id,body,reply_to_message_id) VALUES($1,$2,$3,$4) RETURNING id,chat_id,sender_id,body,created_at,reply_to_message_id,edited_at,deleted_at",
+        [chatId,userId,body,replyToMessageId]
+      );
+      const row = result.rows[0];
+      await client.query(
+        "INSERT INTO message_receipts(message_id,user_id) SELECT $1,user_id FROM chat_members WHERE chat_id=$2 AND user_id<>$3 ON CONFLICT DO NOTHING",
+        [row.id,chatId,userId]
+      );
+      await client.query("COMMIT");
+      void sendPushyMessage(pool,config,row.chat_id,userId,row.id,row.body)
+        .catch(error => request.log.warn({err:error},"Pushy notification delivery failed"));
+      return reply.code(201).send({ message: publicMessage({...row,any_delivered:false,all_read:false},userId) });
+    } catch (error) {
+      await client.query("ROLLBACK"); request.log.error(error);
+      return reply.code(500).send({ error: "INTERNAL_ERROR", message: "ارسال پیام ناموفق بود." });
+    } finally { client.release(); }
+  });
+
+  app.put("/v1/chats/:chatId/messages/:messageId", async (request, reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    if (!(await requireMembership(pool,request.params.chatId,userId))) return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
+    const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
+    if (!text || text.length>10000) return reply.code(400).send({error:"INVALID_MESSAGE",message:"متن ویرایش‌شده معتبر نیست."});
+    const updated = await pool.query(
+      "UPDATE messages SET body=$3,edited_at=NOW() WHERE id=$1 AND chat_id=$2 AND sender_id=$4 AND deleted_at IS NULL RETURNING id",
+      [request.params.messageId,request.params.chatId,text,userId]
     );
-    const row = result.rows[0];
-    void sendPushyMessage(pool, config, row.chat_id, userId, row.id, row.body)
-      .catch(error => request.log.warn({ err: error }, "Pushy notification delivery failed"));
-    return reply.code(201).send({ message: {
-      id: row.id, chatId: row.chat_id, senderId: row.sender_id, text: row.body,
-      sentAtEpochMillis: new Date(row.created_at).getTime(), outgoing: true,
-      replyToMessageId: row.reply_to_message_id
-    } });
+    if (!updated.rows[0]) return reply.code(404).send({error:"MESSAGE_NOT_FOUND",message:"پیام قابل ویرایش پیدا نشد."});
+    return reply.code(204).send();
+  });
+
+  app.delete("/v1/chats/:chatId/messages/:messageId", async (request, reply) => {
+    const userId = await authenticatedUser(request,reply,config,pool);
+    if (!userId) return;
+    if (!(await requireMembership(pool,request.params.chatId,userId))) return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
+    const deleted = await pool.query(
+      "UPDATE messages SET body='',deleted_at=NOW() WHERE id=$1 AND chat_id=$2 AND sender_id=$3 AND deleted_at IS NULL RETURNING id",
+      [request.params.messageId,request.params.chatId,userId]
+    );
+    if (!deleted.rows[0]) return reply.code(404).send({error:"MESSAGE_NOT_FOUND",message:"پیام قابل حذف پیدا نشد."});
+    return reply.code(204).send();
   });
 
   app.post("/v1/chats/:chatId/read", async (request, reply) => {
-    const userId = await authenticatedUser(request, reply, config, pool);
+    const userId = await authenticatedUser(request,reply,config,pool);
     if (!userId) return;
     const result = await pool.query(
       "UPDATE chat_members SET last_read_at=NOW() WHERE chat_id=$1 AND user_id=$2 RETURNING chat_id",
-      [request.params.chatId, userId]
+      [request.params.chatId,userId]
     );
-    if (!result.rows[0]) return reply.code(404).send({ error: "CHAT_NOT_FOUND", message: "گفتگو پیدا نشد." });
+    if (!result.rows[0]) return reply.code(404).send({error:"CHAT_NOT_FOUND",message:"گفتگو پیدا نشد."});
+    await pool.query(
+      "UPDATE message_receipts SET delivered_at=COALESCE(delivered_at,NOW()),read_at=COALESCE(read_at,NOW()) WHERE user_id=$1 AND message_id IN (SELECT id FROM messages WHERE chat_id=$2 AND sender_id<>$1)",
+      [userId,request.params.chatId]
+    );
     return reply.code(204).send();
   });
 }
