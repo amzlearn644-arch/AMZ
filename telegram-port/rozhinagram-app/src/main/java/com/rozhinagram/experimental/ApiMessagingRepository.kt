@@ -104,7 +104,9 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                     title = item.optString("title", "گفتگو"),
                     lastMessage = item.optString("lastMessage"),
                     unreadCount = item.optInt("unreadCount"),
-                    isChannel = item.optBoolean("isChannel", false)
+                    isChannel = item.optBoolean("isChannel", false),
+                    isGroup = item.optBoolean("isGroup", false),
+                    username = item.optString("username").takeIf { it.isNotBlank() && it != "null" }
                 ))
             }
         }
@@ -138,6 +140,43 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
                 add(Contact(item.getString("id"), item.optString("displayName", item.getString("username")), item.getString("username")))
             }
         }
+    }
+
+    suspend fun createGroup(title: String, memberIds: List<String>): RepositoryResult<String> = io {
+        call("POST", "/v1/chats/group", JSONObject().put("title", title)
+            .put("memberIds", JSONArray(memberIds))).getString("chatId")
+    }
+
+    suspend fun createChannel(title: String, description: String, isPublic: Boolean, username: String?): RepositoryResult<String> = io {
+        val body = JSONObject().put("title", title).put("description", description).put("isPublic", isPublic)
+        if (isPublic && !username.isNullOrBlank()) body.put("username", username)
+        call("POST", "/v1/chats/channel", body).getString("chatId")
+    }
+
+    suspend fun discoverChannels(query: String): RepositoryResult<List<ChatSummary>> = io {
+        val array = call("GET", "/v1/discover?q=" + java.net.URLEncoder.encode(query, "UTF-8")).getJSONArray("chats")
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(ChatSummary(item.getString("id"), item.optString("title"), item.optString("description"),
+                    isChannel = true, username = item.optString("username").takeIf { it.isNotBlank() }))
+            }
+        }
+    }
+
+    suspend fun joinChannel(chatId: String): RepositoryResult<Unit> = io {
+        call("POST", "/v1/chats/$chatId/join", JSONObject())
+        Unit
+    }
+
+    suspend fun editMessage(chatId: String, messageId: String, text: String): RepositoryResult<Unit> = io {
+        call("PUT", "/v1/chats/$chatId/messages/$messageId", JSONObject().put("text", text))
+        Unit
+    }
+
+    suspend fun deleteMessage(chatId: String, messageId: String): RepositoryResult<Unit> = io {
+        call("DELETE", "/v1/chats/$chatId/messages/$messageId")
+        Unit
     }
 
     suspend fun isPushEnabled(): RepositoryResult<Boolean> = io {
@@ -174,7 +213,10 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         text = item.getString("text"),
         sentAtEpochMillis = item.getLong("sentAtEpochMillis"),
         outgoing = item.getBoolean("outgoing"),
-        replyToMessageId = item.optString("replyToMessageId").takeIf { it.isNotBlank() && it != "null" }
+        replyToMessageId = item.optString("replyToMessageId").takeIf { it.isNotBlank() && it != "null" },
+        edited = item.optBoolean("edited", false),
+        deleted = item.optBoolean("deleted", false),
+        deliveryStatus = item.optString("deliveryStatus", "sent")
     )
 
     private class ApiFailure(message: String) : Exception(message)
