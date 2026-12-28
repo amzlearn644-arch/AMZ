@@ -32,7 +32,7 @@ import javax.crypto.spec.PBEKeySpec
 /**
  * Local prototype repository. No network, Supabase, Telegram or Pushy calls are made.
  * When constructed with an Android Context, demo accounts and chat history are
- * persisted in app-private SharedPreferences and restored after process recreation.
+ * persisted as AES-GCM ciphertext in app-private SharedPreferences, with its key held by Android Keystore, and restored after process recreation.
  * This is device-local demo storage, not a synchronized multi-user backend.
  */
 class LocalMockRepositories(
