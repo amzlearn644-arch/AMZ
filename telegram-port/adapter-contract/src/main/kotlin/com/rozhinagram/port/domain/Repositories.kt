@@ -35,7 +35,11 @@ sealed interface RepositoryResult<out T> {
     data class Failure(val reason: String) : RepositoryResult<Nothing>
 }
 
+data class AuthUser(val id: String, val phone: String, val username: String)
+
 interface AuthRepository {
+    suspend fun register(phone: String, username: String, password: String): RepositoryResult<AuthUser>
+    suspend fun login(identifier: String, password: String): RepositoryResult<AuthUser>
     suspend fun currentUserId(): String?
     suspend fun signOut()
 }
