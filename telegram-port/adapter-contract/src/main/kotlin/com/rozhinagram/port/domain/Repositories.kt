@@ -16,7 +16,8 @@ data class ChatSummary(
     val isGroup: Boolean = false,
     val username: String? = null,
     val isJoined: Boolean = true,
-    val canPost: Boolean = true
+    val canPost: Boolean = true,
+    val isOwner: Boolean = false
 )
 
 data class ChatMessage(
