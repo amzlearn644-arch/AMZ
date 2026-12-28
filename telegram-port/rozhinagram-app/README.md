@@ -15,7 +15,7 @@ A local Android SDK with API 36 and a compatible Gradle runtime are required.
 
 The first screen is a small runnable UI shell to validate app identity, navigation,
 message bubbles and local-only sending before deeper Telegram component extraction.
-It is not a network messenger. Local demo accounts (password hashes) and chat/message history are persisted in app-private local storage across process restarts; they are not synchronized to another device or another installation.
+It is not a network messenger. Local demo accounts (password hashes) and chat/message history are persisted in app-private AES-GCM encrypted local storage (Android Keystore) across process restarts; they are not synchronized to another device or another installation.
 
 ## Isolated authentication API
 
