@@ -66,7 +66,7 @@ private val Incoming = Color(0xFF182533)
 private val Outgoing = Color(0xFF24435A)
 private val Muted = Color(0xFF9EAFBE)
 
-private enum class HomeTab { CHATS, CONTACTS, SETTINGS }
+private enum class HomeTab { CHATS, CONTACTS, CHANNELS, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -187,6 +187,8 @@ private fun RozhinagramPrototype() {
     var registeredUsername by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
     var authChecking by remember { mutableStateOf(remoteAuthEnabled) }
+    var showGroupDialog by remember { mutableStateOf(false) }
+    var showChannelDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
         if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
@@ -318,7 +320,7 @@ private fun RozhinagramPrototype() {
     fun sendCurrentMessage() {
         val chat = selected ?: return
         val value = draft.trim()
-        if (value.isEmpty() || chat.isChannel) return
+        if (value.isEmpty() || (chat.isChannel && !chat.canPost)) return
         val replyTarget = replyTo
         draft = ""
         scope.launch {
@@ -363,11 +365,16 @@ private fun RozhinagramPrototype() {
                             selected != null -> if (remoteAuthEnabled) "گفتگوی آنلاین · همگام‌سازی هر ۲ ثانیه" else "گفتگوی آزمایشی محلی"
                             tab == HomeTab.CHATS -> "گفتگوها · نسخهٔ آزمایشی مستقل"
                             tab == HomeTab.CONTACTS -> if (remoteAuthEnabled) "جستجوی کاربران" else "مخاطبان نمونه"
+                            tab == HomeTab.CHANNELS -> "کشف کانال‌های عمومی"
                             else -> "تنظیمات نسخهٔ آزمایشی"
                         }, color = Muted, fontSize = 12.sp
                     )
                 }
-                if (selected == null && tab != HomeTab.SETTINGS) {
+                if (selected == null && tab == HomeTab.CHATS && apiMessaging != null) {
+                    TextButton(onClick = { showGroupDialog = true }) { Text("گروه +", fontSize = 11.sp) }
+                    TextButton(onClick = { showChannelDialog = true }) { Text("کانال +", fontSize = 11.sp) }
+                }
+                if (selected == null && tab != HomeTab.SETTINGS && tab != HomeTab.CHANNELS) {
                     IconButton(onClick = { searchOpen = !searchOpen; search = "" }) {
                         Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search,
                             contentDescription = "جستجو", tint = Color.LightGray)
@@ -391,8 +398,24 @@ private fun RozhinagramPrototype() {
                         )
                     }
                 }
-                if (selected?.isChannel == true) {
-                    Text("در این نمونهٔ محلی، ارسال پیام در کانال غیرفعال است.",
+                if (selected?.isChannel == true && selected?.isJoined == false) {
+                    Button(onClick = {
+                        val chat = selected ?: return@Button
+                        scope.launch {
+                            when (val joined = apiMessaging?.joinChannel(chat.id)) {
+                                is RepositoryResult.Success -> {
+                                    val updated = chat.copy(isJoined = true, canPost = false)
+                                    selected = updated
+                                    chats = chats.filterNot { it.id == updated.id } + updated
+                                    error = null
+                                }
+                                is RepositoryResult.Failure -> error = joined.reason
+                                null -> error = "اتصال به سرور در دسترس نیست."
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth().padding(12.dp)) { Text("عضویت در کانال") }
+                } else if (selected?.isChannel == true && selected?.canPost == false) {
+                    Text("فقط مدیران کانال می‌توانند پیام ارسال کنند.",
                         color = Muted, modifier = Modifier.fillMaxWidth().background(Panel).padding(14.dp),
                         textAlign = TextAlign.Center, fontSize = 12.sp)
                 } else {
@@ -500,6 +523,10 @@ private fun RozhinagramPrototype() {
                             }
                         }
                     }
+                    HomeTab.CHANNELS -> ChannelDiscoveryScreen(apiMessaging) { channel ->
+                        selected = channel
+                        tab = HomeTab.CHATS
+                    }
                     HomeTab.SETTINGS -> SettingsPanel(registeredPhone.orEmpty(), registeredUsername.orEmpty(), remoteAuthEnabled, ::enablePushNotifications, pushStatus)
                 }
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
@@ -507,8 +534,45 @@ private fun RozhinagramPrototype() {
                         icon = { Icon(Icons.Default.Chat, contentDescription = null) }, label = { Text("گفتگوها") })
                     NavigationBarItem(selected = tab == HomeTab.CONTACTS, onClick = { tab = HomeTab.CONTACTS; search = ""; searchOpen = false },
                         icon = { Icon(Icons.Default.Contacts, contentDescription = null) }, label = { Text("مخاطبان") })
+                    NavigationBarItem(selected = tab == HomeTab.CHANNELS, onClick = { tab = HomeTab.CHANNELS; searchOpen = false; search = "" },
+                        icon = { Icon(Icons.Default.Search, contentDescription = null) }, label = { Text("کانال‌ها") })
                     NavigationBarItem(selected = tab == HomeTab.SETTINGS, onClick = { tab = HomeTab.SETTINGS; searchOpen = false },
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) }, label = { Text("تنظیمات") })
+                }
+            }
+        }
+    }
+    if (showGroupDialog && apiMessaging != null) {
+        GroupCreationDialog(contactsRepository, onDismiss = { showGroupDialog = false }) { title, memberIds ->
+            showGroupDialog = false
+            scope.launch {
+                when (val created = apiMessaging.createGroup(title, memberIds)) {
+                    is RepositoryResult.Success -> {
+                        val chat = ChatSummary(created.value, title, "", isGroup = true)
+                        chats = chats + chat
+                        selected = chat
+                        tab = HomeTab.CHATS
+                        error = null
+                    }
+                    is RepositoryResult.Failure -> error = created.reason
+                }
+            }
+        }
+    }
+    if (showChannelDialog && apiMessaging != null) {
+        ChannelCreationDialog(onDismiss = { showChannelDialog = false }) { title, description, isPublic, username ->
+            showChannelDialog = false
+            scope.launch {
+                when (val created = apiMessaging.createChannel(title, description, isPublic, username)) {
+                    is RepositoryResult.Success -> {
+                        val chat = ChatSummary(created.value, title, "", isChannel = true, username = username,
+                            isJoined = true, canPost = true)
+                        chats = chats + chat
+                        selected = chat
+                        tab = HomeTab.CHATS
+                        error = null
+                    }
+                    is RepositoryResult.Failure -> error = created.reason
                 }
             }
         }
