@@ -135,6 +135,7 @@ export async function registerMessagingRoutes(app, { pool, config }) {
     const result = await pool.query(
       `SELECT c.id,c.title,c.description,c.public_username,
         EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.id AND mine.user_id=$1) AS joined,
+        EXISTS(SELECT 1 FROM chat_members manager WHERE manager.chat_id=c.id AND manager.user_id=$1 AND manager.role IN ('owner','admin')) AS can_post,
         (SELECT COUNT(*)::int FROM chat_members members WHERE members.chat_id=c.id) AS member_count
        FROM chats c WHERE c.kind='channel' AND c.is_public=TRUE
         AND (LOWER(c.title) LIKE $2 OR LOWER(COALESCE(c.public_username,'')) LIKE $2)
