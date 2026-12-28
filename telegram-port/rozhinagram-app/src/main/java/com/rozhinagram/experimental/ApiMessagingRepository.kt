@@ -184,6 +184,19 @@ internal class ApiMessagingRepository(context: Context, baseUrl: String) : ChatR
         }
     }
 
+    suspend fun createInvite(chatId: String): RepositoryResult<String> = io {
+        call("POST", "/v1/chats/$chatId/invites", JSONObject()).getString("code")
+    }
+
+    suspend fun previewInvite(code: String): RepositoryResult<JSONObject> = io {
+        call("GET", "/v1/invites/" + java.net.URLEncoder.encode(code, "UTF-8"))
+    }
+
+    suspend fun joinInvite(code: String): RepositoryResult<String> = io {
+        call("POST", "/v1/invites/" + java.net.URLEncoder.encode(code, "UTF-8") + "/join", JSONObject())
+            .getString("chatId")
+    }
+
     suspend fun joinChannel(chatId: String): RepositoryResult<Unit> = io {
         call("POST", "/v1/chats/$chatId/join", JSONObject())
         Unit
