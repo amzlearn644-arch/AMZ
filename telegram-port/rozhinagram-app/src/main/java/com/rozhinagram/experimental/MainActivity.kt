@@ -393,7 +393,7 @@ private fun RozhinagramPrototype() {
                     contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (loading) item { Text("در حال بارگذاری...", color = Muted) }
-                    items(messages, key = { it.id }) { message ->
+                    items(messages.filterNot { it.deleted }, key = { it.id }) { message ->
                         MessageBubble(
                             message = message,
                             replyPreview = message.replyToMessageId?.let { replyId ->
@@ -731,7 +731,6 @@ private fun MessageBubble(
             }
             Text(message.text, color = Color(0xFFE7EEF5), fontSize = 15.sp, textAlign = TextAlign.Start)
             val statusLabel = when {
-                message.deleted -> "حذف‌شده"
                 message.edited -> "ویرایش‌شده"
                 !message.outgoing -> ""
                 message.deliveryStatus == "read" -> "✓✓ خوانده‌شده"
