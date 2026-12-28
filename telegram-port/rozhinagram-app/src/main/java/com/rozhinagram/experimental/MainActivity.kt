@@ -189,6 +189,10 @@ private fun RozhinagramPrototype() {
     var authChecking by remember { mutableStateOf(remoteAuthEnabled) }
     var showGroupDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
+    var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ChatMessage?>(null) }
 
     LaunchedEffect(registeredPhone, remoteAuthEnabled, pushyRepository) {
         if (registeredPhone != null && remoteAuthEnabled && pushyRepository != null) {
@@ -394,7 +398,8 @@ private fun RozhinagramPrototype() {
                             replyPreview = message.replyToMessageId?.let { replyId ->
                                 messages.firstOrNull { it.id == replyId }?.text
                             },
-                            onReply = { replyTo = message }
+                            onReply = { replyTo = message },
+                            onLongPress = { actionMessage = message }
                         )
                     }
                 }
@@ -542,6 +547,67 @@ private fun RozhinagramPrototype() {
             }
         }
     }
+    actionMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { actionMessage = null },
+            title = { Text("مدیریت پیام") },
+            text = { Text(target.text.ifBlank { "پیام حذف‌شده" }, maxLines = 3) },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { replyTo = target; actionMessage = null }) { Text("پاسخ") }
+                    if (target.outgoing && !target.deleted) TextButton(onClick = {
+                        editingMessage = target; editDraft = target.text; actionMessage = null
+                    }) { Text("ویرایش") }
+                    if (target.outgoing && !target.deleted) TextButton(onClick = {
+                        deleteTarget = target; actionMessage = null
+                    }) { Text("حذف") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { actionMessage = null }) { Text("بستن") } }
+        )
+    }
+    editingMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text("ویرایش پیام") },
+            text = { OutlinedTextField(editDraft, { editDraft = it }, modifier = Modifier.fillMaxWidth(), minLines = 2) },
+            confirmButton = { TextButton(enabled = editDraft.isNotBlank(), onClick = {
+                editingMessage = null
+                scope.launch {
+                    when (val result = apiMessaging?.editMessage(target.chatId, target.id, editDraft.trim())) {
+                        is RepositoryResult.Success -> when (val refreshed = chatRepository.loadMessages(target.chatId, 100)) {
+                            is RepositoryResult.Success -> messages = refreshed.value
+                            is RepositoryResult.Failure -> error = refreshed.reason
+                        }
+                        is RepositoryResult.Failure -> error = result.reason
+                        null -> error = "ویرایش پیام به سرور متصل نیست."
+                    }
+                }
+            }) { Text("ذخیره") } },
+            dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("انصراف") } }
+        )
+    }
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("حذف پیام") },
+            text = { Text("این پیام برای اعضای گفتگو حذف می‌شود. ادامه می‌دهی؟") },
+            confirmButton = { TextButton(onClick = {
+                deleteTarget = null
+                scope.launch {
+                    when (val result = apiMessaging?.deleteMessage(target.chatId, target.id)) {
+                        is RepositoryResult.Success -> when (val refreshed = chatRepository.loadMessages(target.chatId, 100)) {
+                            is RepositoryResult.Success -> messages = refreshed.value
+                            is RepositoryResult.Failure -> error = refreshed.reason
+                        }
+                        is RepositoryResult.Failure -> error = result.reason
+                        null -> error = "حذف پیام به سرور متصل نیست."
+                    }
+                }
+            }) { Text("حذف برای همه") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("انصراف") } }
+        )
+    }
     if (showGroupDialog && apiMessaging != null) {
         GroupCreationDialog(contactsRepository, onDismiss = { showGroupDialog = false }) { title, memberIds ->
             showGroupDialog = false
@@ -628,12 +694,13 @@ private fun StatusRow(title: String, detail: String) {
 private fun MessageBubble(
     message: ChatMessage,
     replyPreview: String?,
-    onReply: () -> Unit
+    onReply: () -> Unit,
+    onLongPress: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.Start else Arrangement.End) {
         Column(
             Modifier.widthIn(max = 320.dp)
-                .combinedClickable(onClick = {}, onLongClick = onReply)
+                .combinedClickable(onClick = onReply, onLongClick = onLongPress)
                 .background(if (message.outgoing) Outgoing else Incoming, RoundedCornerShape(16.dp))
                 .padding(horizontal = 13.dp, vertical = 9.dp)
         ) {
@@ -642,7 +709,15 @@ private fun MessageBubble(
                 Spacer(Modifier.height(4.dp))
             }
             Text(message.text, color = Color(0xFFE7EEF5), fontSize = 15.sp, textAlign = TextAlign.Start)
-            Text(if (message.outgoing) "ارسال‌شده" else "دریافت‌شده", color = Muted,
+            val statusLabel = when {
+                message.deleted -> "حذف‌شده"
+                message.edited -> "ویرایش‌شده"
+                !message.outgoing -> ""
+                message.deliveryStatus == "read" -> "✓✓ خوانده‌شده"
+                message.deliveryStatus == "delivered" -> "✓✓ تحویل‌شده"
+                else -> "✓ ارسال‌شده"
+            }
+            if (statusLabel.isNotEmpty()) Text(statusLabel, color = if (message.deliveryStatus == "read") Accent else Muted,
                 fontSize = 10.sp, modifier = Modifier.align(Alignment.Start))
         }
     }
