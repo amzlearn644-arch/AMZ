@@ -262,8 +262,6 @@ private fun MessengerFullscreenVideo(
                 PlayerView(viewContext).apply {
                     useController = true
                     this.player = player
-                    setShowNextButton(false)
-                    setShowPreviousButton(false)
                 }
             },
             update = { it.player = player },
