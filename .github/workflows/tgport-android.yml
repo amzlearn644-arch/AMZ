@@ -10,12 +10,14 @@ on:
       - experiment/tgport-7k29
     paths:
       - "telegram-port/**"
+      - "android-messenger/**"
       - ".github/workflows/tgport-android.yml"
   pull_request:
     branches:
       - experiment/tgport-7k29
     paths:
       - "telegram-port/**"
+      - "android-messenger/**"
       - ".github/workflows/tgport-android.yml"
   workflow_dispatch:
 
