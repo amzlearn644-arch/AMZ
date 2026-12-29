@@ -55,3 +55,23 @@ and touch-interaction portion of Telegram Android's
 - This is a partial component port/adaptation, not the complete upstream SeekBar
   class. The upstream project is GPL-2.0-or-later; preserve this notice and the
   corresponding source/license when distributing modified binaries.
+
+## Telegram audio waveform seek bar
+
+The experimental client includes a focused adaptation of the drawing and touch
+interaction model from Telegram Android's
+`TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarWaveform.java`.
+
+- Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramWaveformSeekBarView.java`
+- The rounded vertical-bar waveform, played/unplayed coloring, progress interaction,
+  and drag-to-seek behavior are adapted to a standalone Android View.
+- Telegram's `MessageObject`, `MediaController`, `Theme`, animation, and message-cell
+  dependencies are not imported. Playback remains on Rozhinagram's Media3 player.
+- Rozhinagram samples real microphone peak amplitude from `MediaRecorder` while a
+  voice message is recorded, stores 64 compact 5-bit samples in the message's
+  nullable `audio_waveform` column, and restores them through the existing upload
+  worker and message repository. Existing messages and non-recorded audio files
+  without waveform metadata continue to use the ordinary Telegram-adapted seek bar.
+- This is a focused adaptation of selected behavior, not a complete port of
+  Telegram's original class. The upstream project is GPL-2.0-or-later; retain this
+  notice and the corresponding source/license when distributing modified binaries.
