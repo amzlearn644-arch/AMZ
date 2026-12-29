@@ -26,4 +26,6 @@ internal object TelegramEasings {
     val easeInOutQuad: Easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f)
 
     val easeOutBack: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+    // Telegram CubicBezierInterpolator.EASE_OUT_QUINT (.23, 1, .32, 1).
+    val easeOutQuint: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 }
