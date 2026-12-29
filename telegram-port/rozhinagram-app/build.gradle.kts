@@ -20,6 +20,9 @@ android {
             assets.setSrcDirs(listOf(sharedMessengerApp.resolve("src/main/assets")))
             manifest.srcFile(sharedMessengerApp.resolve("src/main/AndroidManifest.xml"))
         }
+        getByName("test") {
+            java.setSrcDirs(listOf(sharedMessengerApp.resolve("src/test/java")))
+        }
     }
 
     defaultConfig {
