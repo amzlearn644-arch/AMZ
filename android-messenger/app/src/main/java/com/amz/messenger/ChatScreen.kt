@@ -2261,7 +2261,10 @@ fun MessengerChatScreen(
                     senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
                     senderAvatarUrl = chatMemberProfiles[message.senderId]
                         ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
-                    showGroupAvatar = isGroupConversation && groupLast && message.senderId != userId
+                    showGroupAvatar = isGroupConversation && message.senderId != userId &&
+                        (index == displayedMessages.lastIndex ||
+                            displayedMessages[index + 1].senderId != message.senderId ||
+                            messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt))
                     )
                 }
             }
