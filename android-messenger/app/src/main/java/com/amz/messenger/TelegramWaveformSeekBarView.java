@@ -111,7 +111,7 @@ public final class TelegramWaveformSeekBarView extends View {
                     return false;
                 }
                 dragging = true;
-                getParent().requestDisallowInterceptTouchEvent(true);
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 if (listener != null) {
                     listener.onDragStarted();
                 }
@@ -119,14 +119,14 @@ public final class TelegramWaveformSeekBarView extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (dragging) {
-                    updateFromTouch(event.getX(), false);
+                    updateFromTouch(event.getX());
                     return true;
                 }
                 return false;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (dragging) {
-                    updateFromTouch(event.getX(), false);
+                    updateFromTouch(event.getX());
                     dragging = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     if (listener != null) {
