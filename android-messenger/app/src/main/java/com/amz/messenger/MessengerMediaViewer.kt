@@ -9,10 +9,12 @@
 package com.amz.messenger
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,15 +25,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +71,126 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.util.Rational
+
+
+@Composable
+internal fun MessengerSharedMediaGallery(
+    messages: List<ChatMessage>,
+    repository: ChatRepository,
+    onDismiss: () -> Unit,
+    onSelect: (ChatMessage, String) -> Unit
+) {
+    val mediaMessages = remember(messages) {
+        messages.filter {
+            it.attachmentPath != null && it.messageType in setOf("image", "gif", "video")
+        }.asReversed()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(0.dp)
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "بستن")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("رسانه‌های گفتگو", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${mediaMessages.size} رسانه از پیام‌های بارگذاری‌شده",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (mediaMessages.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("هنوز رسانه‌ای در پیام‌های بارگذاری‌شده وجود ندارد.")
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 112.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        items(mediaMessages, key = { it.id }) { message ->
+                            MessengerSharedMediaTile(
+                                message = message,
+                                repository = repository,
+                                onSelect = { url -> onSelect(message, url) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessengerSharedMediaTile(
+    message: ChatMessage,
+    repository: ChatRepository,
+    onSelect: (String) -> Unit
+) {
+    var url by remember(message.id) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var failed by remember(message.id) { androidx.compose.runtime.mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(message.attachmentPath) {
+        url = runCatching {
+            repository.getAttachmentUrl(message.attachmentPath.orEmpty())
+        }.getOrNull()
+        failed = url == null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(5.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(enabled = url != null) { url?.let(onSelect) },
+        contentAlignment = Alignment.Center
+    ) {
+        if (url != null) {
+            AMZAnimatedImage(
+                model = url,
+                contentDescription = message.attachmentName ?: "رسانهٔ گفتگو",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else if (failed) {
+            Text("دریافت ناموفق", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+        } else {
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+        }
+
+        if (message.messageType == "video") {
+            Icon(
+                Icons.Filled.Videocam,
+                contentDescription = "ویدئو",
+                tint = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .background(Color(0x88000000), CircleShape)
+                    .padding(3.dp)
+            )
+        }
+    }
+}
 
 @Composable
 internal fun MessengerMediaViewer(
