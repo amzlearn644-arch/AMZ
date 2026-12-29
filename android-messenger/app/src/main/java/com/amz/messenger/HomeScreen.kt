@@ -2295,16 +2295,26 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     LaunchedEffect(userId) { photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(emptyList()) }
 
     MessengerFullScreenPage("ویرایش پروفایل", onDismiss) {
+        TelegramSettingsSection("تصویر حساب")
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             MessengerAvatar(avatarUrl, name, 112)
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = { picker.launch("image/*") }) { Text("تغییر عکس اصلی پروفایل") }
-            if (!avatarUrl.isNullOrBlank()) TextButton(onClick = { showDeleteMainAvatarConfirm = true }) {
-                Text("حذف عکس اصلی پروفایل", color = MaterialTheme.colorScheme.error)
-            }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        MessengerSettingRow(
+            Icons.Filled.PhotoCamera,
+            "تغییر عکس اصلی پروفایل",
+            "انتخاب تصویر جدید برای حساب",
+            onClick = { picker.launch("image/*") }
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            TelegramSettingsCell(
+                title = "حذف عکس اصلی پروفایل",
+                subtitle = "عکس‌های گالری جداگانه باقی می‌مانند",
+                icon = Icons.Filled.DeleteOutline,
+                onClick = { showDeleteMainAvatarConfirm = true },
+                destructive = true
+            )
+        }
+        TelegramSettingsSection("گالری عکس‌های پروفایل")
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             photos.forEach { photo ->
@@ -2325,12 +2335,14 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                 }
             }
         }
-        OutlinedButton(
-            enabled = photos.size < 6 && !galleryBusy,
-            onClick = { galleryPicker.launch("image/*") },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (galleryBusy) "در حال افزودن..." else "افزودن عکس پروفایل (${photos.size}/6)") }
-        Spacer(Modifier.height(18.dp))
+        TelegramSettingsCell(
+            title = if (galleryBusy) "در حال افزودن عکس..." else "افزودن عکس پروفایل",
+            subtitle = "حداکثر ۶ تصویر • ${photos.size}/6",
+            icon = Icons.Filled.AddPhotoAlternate,
+            onClick = { if (photos.size < 6 && !galleryBusy) galleryPicker.launch("image/*") },
+            showChevron = true
+        )
+        TelegramSettingsSection("اطلاعات عمومی")
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(40) },
