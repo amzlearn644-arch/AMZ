@@ -11,6 +11,7 @@ on:
     paths:
       - "telegram-port/**"
       - "android-messenger/**"
+      - "supabase/**"
       - ".github/workflows/tgport-android.yml"
   pull_request:
     branches:
@@ -18,6 +19,7 @@ on:
     paths:
       - "telegram-port/**"
       - "android-messenger/**"
+      - "supabase/**"
       - ".github/workflows/tgport-android.yml"
   workflow_dispatch:
 
