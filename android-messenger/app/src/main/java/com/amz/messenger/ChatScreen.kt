@@ -2420,17 +2420,41 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
         Column(Modifier.weight(1f)) {
             Text(if (playbackError) "پخش این فایل ممکن نیست" else "پیام صوتی", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (duration > 0L) {
-                Slider(
-                    value = position.coerceIn(0L, duration).toFloat() / duration.toFloat(),
-                    onValueChange = {
-                        isSeeking = true
-                        position = (it * duration).toLong()
+                AndroidView(
+                    factory = { viewContext ->
+                        TelegramSeekBarView(viewContext).apply {
+                            setListener(object : TelegramSeekBarView.Listener {
+                                override fun onDragStarted() {
+                                    isSeeking = true
+                                }
+
+                                override fun onProgressChanged(progress: Float) {
+                                    position = (progress * duration).toLong().coerceIn(0L, duration)
+                                }
+
+                                override fun onDragFinished(progress: Float) {
+                                    player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
+                                    isSeeking = false
+                                }
+                            })
+                        }
                     },
-                    onValueChangeFinished = {
-                        player.seekTo(position.coerceIn(0L, duration))
-                        isSeeking = false
+                    update = { seekBar ->
+                        val colors = MaterialTheme.colorScheme
+                        seekBar.setColors(
+                            colors.onSurfaceVariant.copy(alpha = 0.24f).toArgb(),
+                            colors.onSurfaceVariant.copy(alpha = 0.42f).toArgb(),
+                            Color(0xFF55A9E8).toArgb(),
+                            colors.onSurface.toArgb(),
+                            colors.onSurfaceVariant.copy(alpha = 0.24f).toArgb()
+                        )
+                        if (!isSeeking) {
+                            seekBar.setProgress(
+                                position.coerceIn(0L, duration).toFloat() / duration.toFloat()
+                            )
+                        }
                     },
-                    modifier = Modifier.fillMaxWidth().height(24.dp)
+                    modifier = Modifier.fillMaxWidth().height(32.dp)
                 )
             } else {
                 Text(sizeLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
