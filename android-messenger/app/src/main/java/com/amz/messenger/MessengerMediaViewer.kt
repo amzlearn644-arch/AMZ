@@ -14,6 +14,7 @@ import com.amz.messenger.data.ChatRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -82,12 +88,52 @@ internal fun MessengerSharedMediaGallery(
     messages: List<ChatMessage>,
     repository: ChatRepository,
     onDismiss: () -> Unit,
-    onSelect: (ChatMessage, String) -> Unit
+    onLoadOlder: suspend (String) -> List<ChatMessage>,
+    onSelect: (ChatMessage, String, List<ChatMessage>) -> Unit
 ) {
-    val mediaMessages = remember(messages) {
-        messages.filter {
+    var allMessages by remember(messages) { mutableStateOf(messages) }
+    var selectedCategory by remember { mutableStateOf("all") }
+    var loadingOlder by remember { mutableStateOf(false) }
+    var hasOlderHistory by remember { mutableStateOf(true) }
+    val gridState = rememberLazyGridState()
+    val allMediaMessages = remember(allMessages) {
+        allMessages.filter {
             it.attachmentPath != null && it.messageType in setOf("image", "gif", "video")
         }.asReversed()
+    }
+    val mediaMessages = remember(allMediaMessages, selectedCategory) {
+        when (selectedCategory) {
+            "photos" -> allMediaMessages.filter { it.messageType in setOf("image", "gif") }
+            "videos" -> allMediaMessages.filter { it.messageType == "video" }
+            else -> allMediaMessages
+        }
+    }
+
+    LaunchedEffect(gridState, hasOlderHistory, loadingOlder, allMessages.size, mediaMessages.size) {
+        snapshotFlow {
+            Triple(
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                mediaMessages.size,
+                allMessages.size
+            )
+        }.collectLatest { (lastVisible, visibleCount, loadedCount) ->
+            if (hasOlderHistory && !loadingOlder && visibleCount > 0 &&
+                lastVisible >= visibleCount - 6
+            ) {
+                val cursor = allMessages.minByOrNull {
+                    runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(Long.MAX_VALUE)
+                }?.createdAt ?: return@collectLatest
+                loadingOlder = true
+                val older = runCatching { onLoadOlder(cursor) }.getOrDefault(emptyList())
+                if (older.isEmpty()) {
+                    hasOlderHistory = false
+                } else {
+                    allMessages = (older + allMessages).distinctBy { it.id }
+                    if (older.size < 50) hasOlderHistory = false
+                }
+                loadingOlder = false
+            }
+        }
     }
 
     Dialog(
@@ -110,9 +156,21 @@ internal fun MessengerSharedMediaGallery(
                     Column(Modifier.weight(1f)) {
                         Text("رسانه‌های گفتگو", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${mediaMessages.size} رسانه از پیام‌های بارگذاری‌شده",
+                            "${mediaMessages.size} رسانه",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("all" to "همه", "photos" to "عکس‌ها", "videos" to "ویدئوها").forEach { (key, title) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = selectedCategory == key,
+                            onClick = { selectedCategory = key },
+                            label = { Text(title) }
                         )
                     }
                 }
@@ -124,6 +182,7 @@ internal fun MessengerSharedMediaGallery(
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 112.dp),
                         modifier = Modifier.fillMaxSize(),
+                        state = gridState,
                         contentPadding = PaddingValues(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -132,8 +191,15 @@ internal fun MessengerSharedMediaGallery(
                             MessengerSharedMediaTile(
                                 message = message,
                                 repository = repository,
-                                onSelect = { url -> onSelect(message, url) }
+                                onSelect = { url -> onSelect(message, url, allMediaMessages) }
                             )
+                        }
+                        if (loadingOlder) {
+                            item(key = "loading-older-media") {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -203,7 +269,9 @@ internal fun MessengerMediaViewer(
     caption: String,
     fileName: String,
     onDismiss: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onPrevious: () -> Unit = {},
+    onNext: () -> Unit = {}
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -219,7 +287,9 @@ internal fun MessengerMediaViewer(
                     url = url,
                     caption = caption,
                     onDismiss = onDismiss,
-                    onDownload = onDownload
+                    onDownload = onDownload,
+                    onPrevious = onPrevious,
+                    onNext = onNext
                 )
             } else {
                 MessengerFullscreenImage(
@@ -227,7 +297,9 @@ internal fun MessengerMediaViewer(
                     caption = caption,
                     fileName = fileName,
                     onDismiss = onDismiss,
-                    onDownload = onDownload
+                    onDownload = onDownload,
+                    onPrevious = onPrevious,
+                    onNext = onNext
                 )
             }
         }
@@ -240,8 +312,11 @@ private fun MessengerFullscreenImage(
     caption: String,
     fileName: String,
     onDismiss: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
 ) {
+    var horizontalDrag by remember(url) { mutableFloatStateOf(0f) }
     var scale by remember(url) { mutableFloatStateOf(1f) }
     var offsetX by remember(url) { mutableFloatStateOf(0f) }
     var offsetY by remember(url) { mutableFloatStateOf(0f) }
@@ -259,7 +334,20 @@ private fun MessengerFullscreenImage(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).pointerInput(url) {
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { _, amount -> horizontalDrag += amount },
+                onDragEnd = {
+                    if (scale <= 1.05f && kotlin.math.abs(horizontalDrag) > 80f) {
+                        if (horizontalDrag < 0f) onNext() else onPrevious()
+                    }
+                    horizontalDrag = 0f
+                },
+                onDragCancel = { horizontalDrag = 0f }
+            )
+        }
+    ) {
         AMZAnimatedImage(
             model = url,
             contentDescription = fileName,
@@ -338,9 +426,12 @@ private fun MessengerFullscreenVideo(
     url: String,
     caption: String,
     onDismiss: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
 ) {
     val context = LocalContext.current
+    var horizontalDrag by remember(url) { mutableFloatStateOf(0f) }
     val player = remember(url) { ExoPlayer.Builder(context).build() }
 
     DisposableEffect(player) {
@@ -351,7 +442,18 @@ private fun MessengerFullscreenVideo(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
+        modifier = Modifier.fillMaxSize().background(Color.Black).pointerInput(url) {
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { _, amount -> horizontalDrag += amount },
+                onDragEnd = {
+                    if (kotlin.math.abs(horizontalDrag) > 80f) {
+                        if (horizontalDrag < 0f) onNext() else onPrevious()
+                    }
+                    horizontalDrag = 0f
+                },
+                onDragCancel = { horizontalDrag = 0f }
+            )
+        },
         verticalArrangement = Arrangement.Center
     ) {
         Row(
