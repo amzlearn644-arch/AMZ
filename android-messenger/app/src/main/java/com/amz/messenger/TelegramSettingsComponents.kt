@@ -68,6 +68,7 @@ fun TelegramSettingsCell(
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
     showChevron: Boolean = onClick != null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
     divider: Boolean = true
 ) {
     val titleColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -124,7 +125,10 @@ fun TelegramSettingsCell(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (showChevron) {
+            if (trailingContent != null) {
+                Spacer(Modifier.width(8.dp))
+                trailingContent()
+            } else if (showChevron) {
                 Spacer(Modifier.width(5.dp))
                 Icon(
                     Icons.Filled.ChevronLeft,
