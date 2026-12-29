@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 
 class AttachmentUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -17,6 +19,9 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         val topicId = inputData.getString(TOPIC_ID)?.takeIf { it.isNotBlank() }
         val caption = inputData.getString(CAPTION).orEmpty()
         val mimeType = inputData.getString(MIME_TYPE)
+        val audioWaveform = inputData.getString(WAVEFORM)?.takeIf { it.isNotBlank() }?.let { encoded ->
+            runCatching { Json.decodeFromString<List<Int>>(encoded) }.getOrNull()
+        }
         val store = AttachmentTransferStore(applicationContext)
         return try {
             store.update(id, "uploading", 0)
@@ -30,7 +35,8 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
                 displayName = name,
                 topicId = topicId,
                 caption = caption,
-                overrideMimeType = mimeType
+                overrideMimeType = mimeType,
+                audioWaveform = audioWaveform
             ) { uploadedBytes, totalBytes ->
                 store.updateProgress(id, uploadedBytes, totalBytes)
             }
@@ -55,5 +61,6 @@ class AttachmentUploadWorker(context: Context, params: WorkerParameters) : Corou
         const val TOPIC_ID = "topic_id"
         const val CAPTION = "caption"
         const val MIME_TYPE = "mime_type"
+        const val WAVEFORM = "audio_waveform"
     }
 }
