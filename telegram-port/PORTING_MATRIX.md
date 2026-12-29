@@ -69,6 +69,24 @@ The waveform view uses the upstream 5-bit sample range and width-dependent bar s
 
 Do not copy Telegram's `MessagesController`, `MediaController`, TLObjects, MTProto transport, Firebase notification stack, or Telegram account/session classes into the Supabase client.
 
+## Dialog list and chat header work completed
+
+The conversation list now uses `TelegramDialogCell.kt`, a focused Compose adaptation
+of Telegram Android's `org.telegram.ui.Cells.DialogCell`. It replaces the prior
+rounded-card row with Telegram-style flat list geometry, avatar sizing, title and
+preview hierarchy, timestamp placement, unread badge, muted/verified indicators,
+and outgoing delivery ticks. The existing `ConversationItem`, avatar loader,
+`MessageStatusStore`, click/long-press selection, folder filtering, and unread
+counts remain owned by Rozhinagram.
+
+The chat header now uses `TelegramChatHeaderAvatar.kt`, a small Compose adaptation
+of Telegram's chat avatar/status treatment. It displays the online dot only when
+Rozhinagram's existing last-seen privacy rules permit it. The existing Supabase
+presence source and privacy filtering remain unchanged.
+
+These are focused UI adaptations, not imports of Telegram's complete
+`DialogsActivity`, `ChatActivity`, `DialogCell`, or account/presence controllers.
+
 ## Settings and profile work completed
 
 The settings workstream now has a reusable Compose cell layer adapted from the pinned
