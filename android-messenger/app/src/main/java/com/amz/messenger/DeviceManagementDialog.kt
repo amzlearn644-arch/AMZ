@@ -46,33 +46,20 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
             // The parent page already scrolls; keep one scroll container instead of
             // nesting a LazyColumn inside its verticalScroll.
             Column(Modifier.fillMaxWidth()) {
-                devices.forEach { device ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.PhoneAndroid, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(device.deviceName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                                Text(
-                                    "آخرین فعالیت: " + runCatching {
-                                        DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(device.lastActiveAt))
-                                    }.getOrDefault(device.lastActiveAt),
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"),
-                                    fontSize = 10.sp,
-                                    color = if (device.deviceId == currentDeviceId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                devices.forEachIndexed { index, device ->
+                    val lastActive = runCatching {
+                        DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
+                            .withZone(ZoneId.systemDefault())
+                            .format(Instant.parse(device.lastActiveAt))
+                    }.getOrDefault(device.lastActiveAt)
+                    TelegramSettingsCell(
+                        title = device.deviceName,
+                        subtitle = "آخرین فعالیت: $lastActive • " +
+                            if (device.deviceId == currentDeviceId) "این دستگاه" else "نسخه " + (device.appVersion ?: "نامشخص"),
+                        icon = Icons.Filled.PhoneAndroid,
+                        showChevron = false,
+                        divider = index != devices.lastIndex,
+                        trailingContent = {
                             if (device.deviceId != currentDeviceId) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -86,9 +73,11 @@ fun DeviceManagementDialog(repository: ChatRepository, currentDeviceId: String, 
                                             .onFailure { onError(it.message ?: "لغو دستگاه ناموفق بود.") }
                                     }
                                 }) { Text("لغو", color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                Text("فعال", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                             }
                         }
-                    }
+                    )
                 }
             }
         }
