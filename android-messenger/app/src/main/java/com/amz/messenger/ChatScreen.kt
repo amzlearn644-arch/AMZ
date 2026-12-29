@@ -2261,10 +2261,7 @@ fun MessengerChatScreen(
                     senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
                     senderAvatarUrl = chatMemberProfiles[message.senderId]
                         ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
-                    showGroupAvatar = isGroupConversation && index == displayedMessages.indexOfLast {
-                        it.senderId == message.senderId &&
-                            messengerDateKey(it.createdAt) == messengerDateKey(message.createdAt)
-                    } && message.senderId != userId
+                    showGroupAvatar = isGroupConversation && groupLast && message.senderId != userId
                     )
                 }
             }
@@ -2683,7 +2680,8 @@ private fun MessengerMessageBubble(
             MessengerAvatar(
                 url = senderAvatarUrl,
                 name = senderDisplayName.orEmpty(),
-                size = 28
+                size = 28,
+                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp)
             )
         }
         Surface(
