@@ -1,13 +1,24 @@
 # Third-party notices
 
-## Telegram for Android
+## Telegram Android — selected motion curves
 
-Source: https://github.com/TelegramMessenger/Telegram-Android
-Pinned commit: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
-License: GNU General Public License, version 2 (GPL-2.0). See the complete upstream `LICENSE` in the submodule at `vendor/Telegram-Android/LICENSE`.
+This project includes an adaptation of the cubic-bezier timing curves declared in
+`TMessagesProj/src/main/java/org/telegram/ui/Components/Easings.java` from the official
+Telegram Android source repository:
 
-The Telegram Android source is included as a Git submodule rather than copied into the Rozhinagram application tree. Review the exact upstream license and all third-party notices before modifying or distributing it. Distribution of a modified/combined GPL-covered application requires compliance with the applicable GPL-2.0 terms, including corresponding-source and notice obligations.
+- Project: https://github.com/TelegramMessenger/Telegram-Android
+- Pinned source commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+- Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramEasings.kt`
+- Upstream license: GNU General Public License version 2 or later (GPL-2.0-or-later)
+- Full upstream license text: `vendor/Telegram-Android/LICENSE`
 
-The upstream README asks downstream developers to obtain their own API ID if using Telegram's platform, not to use the Telegram name/logo as their own app identity, to follow security guidance, and to publish source as required by the licenses.
+The adapted curves are exposed through Jetpack Compose's `Easing` API. No Telegram
+network protocol, Telegram API credentials, Telegram server integration, or Telegram
+branding is included. Rozhinagram remains an independent application and backend.
 
-Rozhinagram is an independent, unofficial app and is not endorsed by Telegram.
+The official upstream README requests that applications using its source obtain their
+own API ID if connecting to Telegram's platform, avoid using the Telegram name and
+standard logo, protect user data, and publish source code to comply with the applicable
+licenses. Rozhinagram does not connect to Telegram's platform.
+
+See also `vendor/Telegram-Android/README.md` and `vendor/Telegram-Android/LICENSE`.

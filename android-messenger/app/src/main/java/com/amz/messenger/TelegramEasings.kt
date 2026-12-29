@@ -14,10 +14,8 @@ import androidx.compose.animation.core.Easing
 
 /**
  * Telegram's published cubic-bezier motion curves, adapted to Compose's Easing API.
- *
- * Keeping these as shared immutable curves means message, drawer and selection
- * animations can use consistent timing without bringing Telegram's MTProto stack
- * or custom View hierarchy into this Compose application.
+ * This reuses motion definitions without importing Telegram's native View stack or
+ * coupling Rozhinagram to MTProto or Telegram's production services.
  */
 internal object TelegramEasings {
     val easeOutSine: Easing = CubicBezierEasing(0.39f, 0.575f, 0.565f, 1f)
