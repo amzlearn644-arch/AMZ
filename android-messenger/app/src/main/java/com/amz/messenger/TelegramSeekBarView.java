@@ -161,14 +161,14 @@ public final class TelegramSeekBarView extends View {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (x < -addition || x > getWidth() + addition || y < 0 || y > getHeight()) return false;
-                float currentX = thumbX();
-                if (x < currentX - addition || x > currentX + thumbWidth + addition) {
-                    currentX = Math.max(0, Math.min(trackWidth(), x - thumbWidth / 2f));
-                    progress = clamp(currentX / trackWidth());
+                float thumbCenter = thumbWidth / 2f + thumbX();
+                float hitRadius = thumbWidth / 2f + addition;
+                if (x < thumbCenter - hitRadius || x > thumbCenter + hitRadius) {
+                    progress = clamp((x - thumbWidth / 2f) / trackWidth());
                 }
                 dragging = true;
                 draggingX = progress * trackWidth();
-                touchOffset = x - draggingX;
+                touchOffset = x - (thumbWidth / 2f + draggingX);
                 if (listener != null) {
                     listener.onDragStarted();
                     listener.onProgressChanged(progress);
@@ -178,7 +178,9 @@ public final class TelegramSeekBarView extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!dragging) return false;
-                draggingX = Math.max(0, Math.min(trackWidth(), x - touchOffset));
+                float centerX = Math.max(thumbWidth / 2f,
+                        Math.min(getWidth() - thumbWidth / 2f, x - touchOffset));
+                draggingX = centerX - thumbWidth / 2f;
                 progress = clamp(draggingX / trackWidth());
                 if (listener != null) listener.onProgressChanged(progress);
                 invalidate();
@@ -187,7 +189,9 @@ public final class TelegramSeekBarView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (!dragging) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                    draggingX = Math.max(0, Math.min(trackWidth(), x - touchOffset));
+                    float centerX = Math.max(thumbWidth / 2f,
+                            Math.min(getWidth() - thumbWidth / 2f, x - touchOffset));
+                    draggingX = centerX - thumbWidth / 2f;
                     progress = clamp(draggingX / trackWidth());
                     if (listener != null) listener.onProgressChanged(progress);
                 }
