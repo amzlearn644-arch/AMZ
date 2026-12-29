@@ -12,11 +12,13 @@ package com.amz.messenger
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,15 +47,21 @@ internal fun Modifier.telegramMessageSelectionBackground(
         label = "telegram-message-selection"
     )
 
-    return this
-        .clip(shape)
-        .drawBehind {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            drawOutline(outline, backgroundColor)
-            if (progress > 0f) {
-                val radius = kotlin.math.sqrt(
-                    size.width * size.width + size.height * size.height
-                ) * 0.5f * progress
+    return this.drawBehind {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        drawOutline(outline, backgroundColor)
+        if (progress > 0f) {
+            val shapePath = Path().apply {
+                when (outline) {
+                    is Outline.Rectangle -> addRect(outline.rect)
+                    is Outline.Rounded -> addRoundRect(outline.roundRect)
+                    is Outline.Generic -> addPath(outline.path)
+                }
+            }
+            val radius = kotlin.math.sqrt(
+                size.width * size.width + size.height * size.height
+            ) * 0.5f * progress
+            clipPath(shapePath) {
                 drawCircle(
                     color = selectedColor,
                     radius = radius,
@@ -61,4 +69,5 @@ internal fun Modifier.telegramMessageSelectionBackground(
                 )
             }
         }
+    }
 }
