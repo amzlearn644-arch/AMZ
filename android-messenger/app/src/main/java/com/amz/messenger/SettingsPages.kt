@@ -41,16 +41,27 @@ fun MessengerFullScreenPage(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().height(58.dp).background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(56.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary) }
-                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Column(
                     Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
-                        .padding(18.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     content = content
                 )
             }
