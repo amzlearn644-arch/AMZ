@@ -68,3 +68,41 @@ The waveform view uses the upstream 5-bit sample range and width-dependent bar s
 - [ ] Add regression coverage for waveform progress, RTL, message selection and media lifecycle before promoting the experiment.
 
 Do not copy Telegram's `MessagesController`, `MediaController`, TLObjects, MTProto transport, Firebase notification stack, or Telegram account/session classes into the Supabase client.
+
+## Settings and profile work completed
+
+The settings workstream now has a reusable Compose cell layer adapted from the pinned
+Telegram Android settings components. The complete Telegram Activities were not
+copied because they are coupled to Telegram account/session APIs and MTProto models.
+
+| Telegram upstream | Rozhinagram port | State |
+|---|---|---|
+| `SettingsActivity.java` | `TelegramSettingsComponents.kt` + settings list in `HomeScreen.kt` | UI structure adapted; existing app callbacks retained |
+| `Cells/TextSettingsCell.java` | `TelegramSettingsCell` | title/value/subtitle row, 50–62dp cell sizing, inset divider and RTL-aware start/end layout |
+| `Cells/TextCheckCell.java` | `TelegramSettingsSwitchCell` | setting toggle row with subtitle and divider |
+| `Cells/HeaderCell.java` | `TelegramSettingsSection` | section header typography and spacing |
+| `Cells/TextDetailSettingsCell.java` | `TelegramSettingsCell` | detail/subtitle row |
+| `Cells/ShadowSectionCell.java` | section spacing and Material divider | Compose equivalent |
+| `PrivacySettingsActivity.java` | privacy screen in `HomeScreen.kt` | existing Supabase privacy controls now use Telegram-style setting cells |
+| `NotificationsSettingsActivity.java` | `NotificationPreferencesDialog.kt` | existing Pushy notification preferences now use Telegram-style setting cells |
+| `DataSettingsActivity.java` | `SettingsPages.kt` / `MessengerDataStoragePage` | existing local encrypted cache management retained |
+| `ThemeActivity.java` | `ChatAppearanceSettings.kt` | full-screen accent, wallpaper and font-size screen; Rozhinagram preferences retained |
+| `ProfileActivity.java` | profile editor in `HomeScreen.kt` | existing Supabase profile editor retained; no Telegram account APIs imported |
+| Telegram sessions/devices UI | `DeviceManagementDialog.kt` | existing device registration/revocation API retained, Telegram-style rows |
+
+### Boundaries
+
+- No Telegram phone-number login, Telegram account/session model or Telegram cloud
+  preference storage was copied.
+- Privacy rules continue to be saved with the Rozhinagram repository.
+- Notification preferences continue to be saved through Rozhinagram and delivered
+  by Pushy; no Telegram notification service or Firebase was added.
+- Theme, language, accent, wallpaper and message font settings continue to use
+  Rozhinagram's existing preference keys and state objects.
+- Data/storage management remains scoped to Rozhinagram's encrypted local cache.
+- GPL attribution and pinned upstream paths are recorded in
+  `THIRD_PARTY_NOTICES.md`.
+
+This completes the first settings presentation port. It does not claim that every
+Telegram settings capability (passkeys, Telegram cloud password, proxy, Telegram
+media download presets, Telegram sessions, etc.) is available in Rozhinagram.
