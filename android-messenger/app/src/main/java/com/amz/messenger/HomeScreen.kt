@@ -1208,7 +1208,6 @@ private fun MessengerBottomBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerConversationRow(
     item: ConversationItem,
@@ -1217,88 +1216,13 @@ private fun MessengerConversationRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val canonicalLastStatus = item.lastMessage?.let { MessageStatusStore.status(it.id, item.lastMessageStatus) } ?: item.lastMessageStatus
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (AMZThemeState.dark) .48f else .72f),
-        shadowElevation = 3.dp,
-        tonalElevation = 2.dp
-    ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selected) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
-            }
-        } else MessengerAvatar(item.avatarUrl, item.title, 52)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                val typeLabel = when (item.conversation.conversationType) { "group" -> "گروه"; "channel" -> "کانال"; else -> "خصوصی" }
-                val typeIcon = when (item.conversation.conversationType) { "group" -> Icons.Filled.Groups; "channel" -> Icons.Filled.Campaign; else -> Icons.Filled.Person }
-                Row(
-                    Modifier.padding(start = 4.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(typeIcon, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(2.dp))
-                    Text(typeLabel, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (item.conversation.isVerified) Icon(Icons.Filled.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                if (item.muted) Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
-            }
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (item.lastMessage?.messageType in setOf("image", "gif", "video")) {
-                    Icon(
-                        when (item.lastMessage?.messageType) {
-                            "video" -> Icons.Filled.Videocam
-                            "gif" -> Icons.Filled.Image
-                            else -> Icons.Filled.Image
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    item.lastMessage?.let { messengerPreview(it) } ?: item.subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(item.lastMessage?.createdAt?.let { messengerListTimestamp(it) }.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-            Spacer(Modifier.height(5.dp))
-            if (item.unreadCount > 0) {
-                Box(
-                    Modifier.defaultMinSize(minWidth = 19.dp, minHeight = 19.dp)
-                        .clip(CircleShape).background(if (item.muted) Color(0xFF687582) else messengerAccent).padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(messengerPersianDigits(if (item.unreadCount > 99) "99+" else item.unreadCount.toString()), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            } else if (item.lastMessage?.senderId == userId) {
-                when (canonicalLastStatus) {
-                    MessageDeliveryStatus.SENDING -> Icon(Icons.Filled.Schedule, "در حال ارسال", tint = messengerAccent, modifier = Modifier.size(14.dp))
-                    MessageDeliveryStatus.SENT -> Icon(Icons.Filled.Done, "ارسال‌شده", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    MessageDeliveryStatus.DELIVERED -> Icon(Icons.Filled.DoneAll, "تحویل‌شده", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    MessageDeliveryStatus.READ -> Icon(Icons.Filled.DoneAll, "خوانده‌شده", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-    }
-    }
+    TelegramDialogCell(
+        item = item,
+        userId = userId,
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick
+    )
 }
 
 @Composable
