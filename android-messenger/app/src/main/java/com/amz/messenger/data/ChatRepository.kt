@@ -882,12 +882,20 @@ class ChatRepository {
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
         }
-        // Dispatch push out-of-band: message delivery must never wait for FCM.
-        // Only a newly inserted message triggers a push; idempotent retries do not duplicate it.
+        // Persist push dispatch in WorkManager so leaving the Activity or process
+        // recreation cannot silently discard the notification request. Only a newly
+        // inserted message is enqueued; idempotent retries do not create duplicates.
         if (inserted) {
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                runCatching { dispatchPushNotification(clientMessageId) }
-                    .onFailure { Log.w("AMZ-Push", "Push notification dispatch failed; message remains sent.", it) }
+            runCatching {
+                PushNotificationWorker.enqueue(SupabaseProvider.applicationContext(), clientMessageId)
+            }.onFailure { enqueueError ->
+                // Keep the successful message send independent from push scheduling.
+                // This fallback preserves best-effort delivery if WorkManager cannot initialize.
+                Log.w("Rozhinagram-Push", "Could not enqueue durable push work; trying immediate delivery.", enqueueError)
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    runCatching { dispatchPushNotification(clientMessageId) }
+                        .onFailure { Log.w("Rozhinagram-Push", "Immediate push dispatch failed; message remains sent.", it) }
+                }
             }
         }
 
@@ -924,7 +932,12 @@ class ChatRepository {
                 connection.setRequestProperty("apikey", com.amz.messenger.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.outputStream.use { it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8)) }
-                connection.responseCode
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val response = (if (status >= 400) connection.errorStream else connection.inputStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty().take(240)
+                    throw java.io.IOException("Push dispatch failed (HTTP $status): $response")
+                }
             } finally { connection.disconnect() }
         }
     }
