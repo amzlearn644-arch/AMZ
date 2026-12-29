@@ -2677,12 +2677,13 @@ private fun MessengerMessageBubble(
             contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
         ) {
         if (showGroupAvatar && !mine) {
-            MessengerAvatar(
-                url = senderAvatarUrl,
-                name = senderDisplayName.orEmpty(),
-                size = 28,
-                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp)
-            )
+            Box(Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp)) {
+                MessengerAvatar(
+                    url = senderAvatarUrl,
+                    name = senderDisplayName.orEmpty(),
+                    size = 28
+                )
+            }
         }
         Surface(
             modifier = Modifier
