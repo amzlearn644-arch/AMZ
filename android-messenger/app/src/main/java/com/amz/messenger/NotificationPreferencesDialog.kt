@@ -42,21 +42,21 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
                 subtitle = "اعلان پیام‌های گفتگوهای دونفره",
                 checked = preferences.messagesEnabled,
                 onCheckedChange = { preferences = preferences.copy(messagesEnabled = it) },
-                icon = androidx.compose.material.icons.Icons.Filled.Person
+                icon = null
             )
             TelegramSettingsSwitchCell(
                 title = "گروه‌ها",
                 subtitle = "اعلان پیام‌های گروهی",
                 checked = preferences.groupsEnabled,
                 onCheckedChange = { preferences = preferences.copy(groupsEnabled = it) },
-                icon = androidx.compose.material.icons.Icons.Filled.Groups
+                icon = null
             )
             TelegramSettingsSwitchCell(
                 title = "کانال‌ها",
                 subtitle = "اعلان پست‌های کانال‌ها",
                 checked = preferences.channelsEnabled,
                 onCheckedChange = { preferences = preferences.copy(channelsEnabled = it) },
-                icon = androidx.compose.material.icons.Icons.Filled.Campaign
+                icon = null
             )
             TelegramSettingsSection("استوری و پیش‌نمایش")
             TelegramSettingsSwitchCell(
@@ -64,14 +64,14 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
                 subtitle = "اعلان استوری‌های جدید",
                 checked = preferences.storiesEnabled,
                 onCheckedChange = { preferences = preferences.copy(storiesEnabled = it) },
-                icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome
+                icon = null
             )
             TelegramSettingsSwitchCell(
                 title = "نمایش متن پیام در اعلان",
                 subtitle = "در صورت خاموش‌بودن، محتوای پیام در اعلان پنهان می‌شود.",
                 checked = preferences.previewEnabled,
                 onCheckedChange = { preferences = preferences.copy(previewEnabled = it) },
-                icon = androidx.compose.material.icons.Icons.Filled.Visibility,
+                icon = null,
                 divider = false
             )
         }
