@@ -92,6 +92,13 @@ retrieval within the current Supabase repository. The rest of the message body,
 reply, media, selection, delivery and deletion flows remain in the existing
 Rozhinagram Compose implementation.
 
+For incoming group message clusters, the last bubble in a sender's consecutive
+message group can also display that sender's avatar beside the bubble. Avatar
+URLs are used only when the member's existing `profilePhotoVisibility` is
+`everyone`; otherwise the existing local initial-based avatar is shown. This
+preserves the profile-photo visibility preference and does not introduce a new
+data source or widen access to profile media.
+
 These are focused UI adaptations, not imports of Telegram's complete
 `DialogsActivity`, `ChatActivity`, `DialogCell`, or account/presence controllers.
 
