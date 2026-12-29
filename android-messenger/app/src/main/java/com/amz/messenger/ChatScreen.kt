@@ -227,6 +227,8 @@ fun MessengerChatScreen(
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var showSharedMediaGallery by remember(item.conversation.id) { mutableStateOf(false) }
     var selectedGalleryMedia by remember(item.conversation.id) { mutableStateOf<Pair<ChatMessage, String>?>(null) }
+    var selectedGalleryItems by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var selectedGalleryIndex by remember(item.conversation.id) { mutableIntStateOf(-1) }
     var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
     val refreshMutex = remember(item.conversation.id) { Mutex() }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
@@ -1464,7 +1466,30 @@ fun MessengerChatScreen(
             messages = messages,
             repository = repository,
             onDismiss = { showSharedMediaGallery = false },
-            onSelect = { mediaMessage, mediaUrl ->
+            onLoadOlder = { beforeCreatedAt ->
+                val accumulated = mutableListOf<ChatMessage>()
+                var cursor = beforeCreatedAt
+                var exhausted = false
+                var pages = 0
+                // Search older message pages until media is found or history ends.
+                while (accumulated.none {
+                    it.attachmentPath != null && it.messageType in setOf("image", "gif", "video")
+                } && !exhausted && pages < 8) {
+                    val page = repository.getOlderMessages(item.conversation.id, userId, cursor, 50)
+                    if (page.isEmpty()) {
+                        exhausted = true
+                    } else {
+                        accumulated += page
+                        cursor = page.first().createdAt
+                        exhausted = page.size < 50
+                    }
+                    pages++
+                }
+                accumulated
+            },
+            onSelect = { mediaMessage, mediaUrl, mediaItems ->
+                selectedGalleryItems = mediaItems
+                selectedGalleryIndex = mediaItems.indexOfFirst { it.id == mediaMessage.id }
                 selectedGalleryMedia = mediaMessage to mediaUrl
                 showSharedMediaGallery = false
             }
@@ -1479,6 +1504,28 @@ fun MessengerChatScreen(
             }.orEmpty(),
             fileName = mediaMessage.attachmentName ?: if (mediaMessage.messageType == "video") "video.mp4" else "image",
             onDismiss = { selectedGalleryMedia = null },
+            onPrevious = {
+                val target = selectedGalleryIndex - 1
+                if (target >= 0) scope.launch {
+                    val nextMessage = selectedGalleryItems[target]
+                    val nextUrl = runCatching { repository.getAttachmentUrl(nextMessage.attachmentPath.orEmpty()) }.getOrNull()
+                    if (nextUrl != null) {
+                        selectedGalleryIndex = target
+                        selectedGalleryMedia = nextMessage to nextUrl
+                    }
+                }
+            },
+            onNext = {
+                val target = selectedGalleryIndex + 1
+                if (target in selectedGalleryItems.indices) scope.launch {
+                    val nextMessage = selectedGalleryItems[target]
+                    val nextUrl = runCatching { repository.getAttachmentUrl(nextMessage.attachmentPath.orEmpty()) }.getOrNull()
+                    if (nextUrl != null) {
+                        selectedGalleryIndex = target
+                        selectedGalleryMedia = nextMessage to nextUrl
+                    }
+                }
+            },
             onDownload = {
                 downloadAttachment(
                     context,
