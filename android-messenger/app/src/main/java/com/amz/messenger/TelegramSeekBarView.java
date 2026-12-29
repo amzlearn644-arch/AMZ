@@ -179,9 +179,9 @@ public final class TelegramSeekBarView extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!dragging) return false;
-                float centerX = Math.max(thumbWidth / 2f,
+                float moveCenterX = Math.max(thumbWidth / 2f,
                         Math.min(getWidth() - thumbWidth / 2f, x - touchOffset));
-                draggingX = centerX - thumbWidth / 2f;
+                draggingX = moveCenterX - thumbWidth / 2f;
                 progress = clamp(draggingX / trackWidth());
                 if (listener != null) listener.onProgressChanged(progress);
                 invalidate();
@@ -190,9 +190,9 @@ public final class TelegramSeekBarView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (!dragging) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                    float centerX = Math.max(thumbWidth / 2f,
+                    float upCenterX = Math.max(thumbWidth / 2f,
                             Math.min(getWidth() - thumbWidth / 2f, x - touchOffset));
-                    draggingX = centerX - thumbWidth / 2f;
+                    draggingX = upCenterX - thumbWidth / 2f;
                     progress = clamp(draggingX / trackWidth());
                     if (listener != null) listener.onProgressChanged(progress);
                 }
