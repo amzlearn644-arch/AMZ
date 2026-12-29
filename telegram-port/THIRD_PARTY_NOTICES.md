@@ -39,3 +39,19 @@ standard logo, protect user data, and publish source code to comply with the app
 licenses. Rozhinagram does not connect to Telegram's platform.
 
 See also `vendor/Telegram-Android/README.md` and `vendor/Telegram-Android/LICENSE`.
+
+## Telegram audio seek bar
+
+The experimental Android client now includes a focused adaptation of the drawing
+and touch-interaction portion of Telegram Android's
+`TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java`.
+
+- Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramSeekBarView.java`
+- The adaptation retains Telegram's custom rounded progress track, buffered track,
+  thumb sizing/hit area, drag handling, and animated thumb radius.
+- Telegram-only timestamp/caption parsing, message-model integration, and helper
+  dependencies were intentionally excluded. Playback remains connected to
+  Rozhinagram's existing AndroidX Media3 ExoPlayer instance.
+- This is a partial component port/adaptation, not the complete upstream SeekBar
+  class. The upstream project is GPL-2.0-or-later; preserve this notice and the
+  corresponding source/license when distributing modified binaries.
