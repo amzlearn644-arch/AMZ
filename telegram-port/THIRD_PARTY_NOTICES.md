@@ -166,3 +166,16 @@ GPL corresponding-source requirements.
   No Telegram message models, account controller or network stack is used.
 - This is a focused behavior adaptation, not a port of the complete Telegram
   ChatMessageCell. Preserve the upstream GPL-2.0-or-later notice and source/license.
+
+## Telegram group sender avatar treatment
+
+- Adapted in `android-messenger/app/src/main/java/com/amz/messenger/ChatScreen.kt`
+  alongside the sender-name treatment.
+- Upstream reference: Telegram Android
+  `TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java`,
+  pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- Incoming group message clusters may display the sender avatar next to the last
+  bubble in the cluster. Avatar URLs are shown only when the existing profile
+  visibility setting is `everyone`; otherwise the existing initial avatar is
+  rendered. This is a focused Compose adaptation, not a complete ChatMessageCell
+  port. Preserve GPL-2.0-or-later notices and source obligations.
