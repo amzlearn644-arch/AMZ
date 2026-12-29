@@ -46,17 +46,19 @@ class PushReceiver : BroadcastReceiver() {
         val genericBody = if (isEnglish) "New message" else "پیام جدید"
         // The app name is always the notification title. Keep sender identity
         // in the message line, including for older payloads that used title=sender.
-        val title = "Rozhinagram"
         val senderName = intent.getStringExtra("sender")?.trim()?.takeIf { it.isNotEmpty() }
             ?: intent.getStringExtra("title")?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.equals("Rozhinagram", ignoreCase = true) }
+                ?.takeIf { it.isNotEmpty() && !it.equals(NotificationContentFormatter.APP_TITLE, ignoreCase = true) }
         val rawBody = intent.getStringExtra("body")
             ?.takeIf { it.isNotBlank() }
             ?: intent.getStringExtra("message")?.takeIf { it.isNotBlank() }
             ?: genericBody
-        val previewEnabled = notificationPrefs.getBoolean("preview", true)
-        val messagePreview = if (previewEnabled) rawBody else genericBody
-        val body = senderName?.let { "$it: $messagePreview" } ?: messagePreview
+        val body = NotificationContentFormatter.body(
+            senderName = senderName,
+            rawBody = rawBody,
+            previewEnabled = notificationPrefs.getBoolean("preview", true),
+            genericBody = genericBody
+        )
 
         val messageId = intent.getStringExtra("message_id")
         val openApp = Intent(context, MainActivity::class.java).apply {
@@ -101,7 +103,7 @@ class PushReceiver : BroadcastReceiver() {
 
         val builder = NotificationCompat.Builder(context)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
+            .setContentTitle(NotificationContentFormatter.APP_TITLE)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pendingIntent)
