@@ -2425,41 +2425,77 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
             Text(if (playbackError) "پخش این فایل ممکن نیست" else "پیام صوتی", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (duration > 0L) {
                 val seekBarColors = MaterialTheme.colorScheme
-                AndroidView(
-                    factory = { viewContext ->
-                        TelegramSeekBarView(viewContext).apply {
-                            setListener(object : TelegramSeekBarView.Listener {
-                                override fun onDragStarted() {
-                                    isSeeking = true
-                                }
+                if (!waveform.isNullOrEmpty()) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            TelegramWaveformSeekBarView(viewContext).apply {
+                                setWaveform(waveform.toIntArray())
+                                setListener(object : TelegramWaveformSeekBarView.Listener {
+                                    override fun onDragStarted() {
+                                        isSeeking = true
+                                    }
 
-                                override fun onProgressChanged(progress: Float) {
-                                    position = (progress * duration).toLong().coerceIn(0L, duration)
-                                }
+                                    override fun onProgressChanged(progress: Float) {
+                                        position = (progress * duration).toLong().coerceIn(0L, duration)
+                                    }
 
-                                override fun onDragFinished(progress: Float) {
-                                    player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
-                                    isSeeking = false
-                                }
-                            })
-                        }
-                    },
-                    update = { seekBar ->
-                        seekBar.setColors(
-                            seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb(),
-                            seekBarColors.onSurfaceVariant.copy(alpha = 0.42f).toArgb(),
-                            Color(0xFF55A9E8).toArgb(),
-                            seekBarColors.onSurface.toArgb(),
-                            seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb()
-                        )
-                        if (!isSeeking) {
-                            seekBar.setProgress(
-                                position.coerceIn(0L, duration).toFloat() / duration.toFloat()
+                                    override fun onDragFinished(progress: Float) {
+                                        player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
+                                        isSeeking = false
+                                    }
+                                })
+                            }
+                        },
+                        update = { seekBar ->
+                            seekBar.setColors(
+                                Color(0xFF55A9E8).toArgb(),
+                                seekBarColors.onSurfaceVariant.copy(alpha = 0.34f).toArgb()
                             )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(32.dp)
-                )
+                            if (!isSeeking) {
+                                seekBar.setProgress(
+                                    position.coerceIn(0L, duration).toFloat() / duration.toFloat()
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(38.dp)
+                    )
+                } else {
+                    AndroidView(
+                        factory = { viewContext ->
+                            TelegramSeekBarView(viewContext).apply {
+                                setListener(object : TelegramSeekBarView.Listener {
+                                    override fun onDragStarted() {
+                                        isSeeking = true
+                                    }
+
+                                    override fun onProgressChanged(progress: Float) {
+                                        position = (progress * duration).toLong().coerceIn(0L, duration)
+                                    }
+
+                                    override fun onDragFinished(progress: Float) {
+                                        player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
+                                        isSeeking = false
+                                    }
+                                })
+                            }
+                        },
+                        update = { seekBar ->
+                            seekBar.setColors(
+                                seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb(),
+                                seekBarColors.onSurfaceVariant.copy(alpha = 0.42f).toArgb(),
+                                Color(0xFF55A9E8).toArgb(),
+                                seekBarColors.onSurface.toArgb(),
+                                seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb()
+                            )
+                            if (!isSeeking) {
+                                seekBar.setProgress(
+                                    position.coerceIn(0L, duration).toFloat() / duration.toFloat()
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(32.dp)
+                    )
+                }
             } else {
                 Text(sizeLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
