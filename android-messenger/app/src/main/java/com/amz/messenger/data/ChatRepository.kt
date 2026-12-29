@@ -1039,7 +1039,7 @@ class ChatRepository {
 
     suspend fun setConversationTopicClosed(topicId: String, closed: Boolean) {
         client.postgrest.rpc("set_topic_closed", buildJsonObject {
-            put("p_topic_id,audio_waveform", topicId)
+            put("p_topic_id", topicId)
             put("p_closed", closed)
         })
     }
@@ -1088,7 +1088,7 @@ class ChatRepository {
                 put("p_question", question.trim())
                 put("p_allow_multiple", allowMultiple)
                 put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
-                if (inTopic) put("p_topic_id,audio_waveform", topicId!!)
+                if (inTopic) put("p_topic_id", topicId!!)
             }
         ).decodeAs<String>()
     }
@@ -1113,7 +1113,7 @@ class ChatRepository {
                 put("p_options", buildJsonArray { clean.forEach { add(JsonPrimitive(it)) } })
                 put("p_correct_option_position", correctPosition)
                 put("p_explanation", explanation.take(500))
-                if (inTopic) put("p_topic_id,audio_waveform", topicId!!)
+                if (inTopic) put("p_topic_id", topicId!!)
             }
         ).decodeAs<String>()
     }
