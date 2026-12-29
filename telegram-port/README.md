@@ -1,43 +1,125 @@
 # Rozhinagram — Telegram UI/Client Port Experiment (TGPORT-7K29)
 
-This isolated branch is an experimental development track for Rozhinagram. It does not replace the production app and must not be merged into the production branch without explicit approval.
+> **وضعیت فعلی: بیلد آزمایشی اندروید و تست‌های CI موفق‌اند.** این موضوع به معنی تأیید کامل عملکرد روی دو گوشی یا آماده‌بودن انتشار عمومی نیست.
 
-## Branch and backend
+## آدرس‌های پروژه
+
+- مخزن: https://github.com/amzlearn644-arch/AMZ
+- شاخهٔ فعال آزمایشی: https://github.com/amzlearn644-arch/AMZ/tree/experiment/tgport-7k29
+- پوشهٔ پروژهٔ اندروید: [telegram-port/](https://github.com/amzlearn644-arch/AMZ/tree/experiment/tgport-7k29/telegram-port)
+- داشبورد Supabase: https://supabase.com/dashboard/project/jpimozrtiganabybumcp
+- اجرای موفق CI: https://github.com/amzlearn644-arch/AMZ/actions/runs/52602046848
+- SHA آخرین commit ثبت‌شده در این مرحله: `447f2d6c4db7b80ecdb3f82aff2af8e766c81353`
+
+## شاخه و شناسهٔ نصب
 
 - Git branch: `experiment/tgport-7k29`
 - Android project: `telegram-port/`
-- Application ID: `com.rozhinagram.experimental.tgport` (separate installation)
-- Existing Supabase project: `jpimozrtiganabybumcp` (EU West)
-- The user explicitly requested reuse of the existing Supabase database. The experimental app now uses the existing Android client's Supabase Auth, PostgREST, Realtime and Storage implementation.
-- Existing Supabase tables, policies, RPCs and Edge Functions are reused. Do not reset/truncate data or run broad/unreviewed migrations. Only add a narrowly scoped, reviewed migration if inspection proves one is required.
-- The standalone API scaffold in `backend/` is retained as historical experimental code but is not deployed or used by the connected Android app.
+- Application ID آزمایشی: `com.rozhinagram.experimental.tgport`
+- نسخهٔ آزمایشی کنار نسخهٔ اصلی نصب می‌شود و نباید برنامهٔ اصلی را جایگزین کند.
+- این شاخه مستقل از شاخهٔ تولیدی است؛ بدون تأیید صریح، آن را با شاخهٔ اصلی ادغام نکنید و نسخهٔ تولیدی را تغییر ندهید.
 
-## Telegram source
+## کارهای انجام‌شده
 
-- Upstream Android source: https://github.com/TelegramMessenger/Telegram-Android
-- Pinned upstream commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
-- Included as a Git submodule: `telegram-port/vendor/Telegram-Android`
-- Upstream license: GPL-2.0-or-later. Read upstream `LICENSE` and third-party notices before copying, modifying, or distributing code.
+### 1. اتصال به کلاینت و زیرساخت موجود
 
-Reuse mature Telegram UI and interaction components selectively where their dependencies can be isolated. Telegram's client is built around MTProto and Telegram's own backend; it is not a drop-in Supabase client or Compose UI library. Never connect Rozhinagram to Telegram's production services, use Telegram API credentials, or ship upstream dummy secrets/configuration.
+- ماژول آزمایشی از سورس، Android Manifest، منابع و assetهای کلاینت موجود در `android-messenger/app/src/main` استفاده می‌کند.
+- به‌جای نگهداری یک نمونهٔ محلی جدا، از پیاده‌سازی فعلی کلاینت روژیناگرام برای ورود بدون پیامک با نام کاربری/شماره، پروفایل، مخاطبان، گفت‌وگوها، گروه‌ها، کانال‌ها، پیام‌ها، رسانه، رسیدها و تنظیمات استفاده می‌شود.
+- هدف این مرحله استفاده از همان پروژهٔ Supabase موجود است؛ دیتابیس جدید یا بک‌اند آزمایشی جداگانه برای اپ اندروید ساخته نشده است.
 
-Keep the product identity **Rozhinagram**, not Telegram. Preserve source attribution and GPL compliance obligations for every reused component.
+### 2. Supabase
 
-## Current integration
+- پروژهٔ موجود: `jpimozrtiganabybumcp` (EU West).
+- کلاینت از Supabase Auth، PostgREST، Realtime و Storage موجود استفاده می‌کند.
+- بررسی ساختار دیتابیس نشان داد جدول‌های اصلی پیام‌رسانی و receiptها در publication مربوط به Realtime قرار دارند.
+- bucketهای موجود برای عکس پروفایل، فایل‌های چت و رسانه بررسی شدند.
+- در مرحلهٔ اتصال، migration جدیدی اجرا نشده و داده‌های موجود پاک یا بازنشانی نشده‌اند.
+- RLS نباید برای رفع خطا خاموش شود؛ دسترسی‌ها باید با policyهای محدود و صحیح کنترل شوند.
+- کلید publishable قابل استفاده در کلاینت است؛ کلید `service_role`، رمز دیتابیس و secretهای سرور هرگز نباید در APK یا سورس عمومی قرار بگیرند.
 
-The experimental Android module reuses the established source, manifest, resources and assets from `android-messenger/app/src/main`, but builds under its own application ID. This gives the isolated installation the existing client implementation for no-SMS username/phone login, profiles, contacts, conversations, groups/channels, messages, media, receipts, settings and Pushy integration instead of maintaining a second mock implementation.
+### 3. Pushy
 
-The existing database already contains the required messaging tables and RLS is enabled on the public application tables. The current connection step does not modify the database schema or existing records. The Supabase publishable key is public client configuration; no `service_role` key, database password or Pushy secret may enter the Android app.
+- Firebase جایگزین Pushy نشده است.
+- برای نصب آزمایشی، کد انتخاب شناسهٔ برنامهٔ Pushy موجود اضافه شده تا قبل از ثبت/شنود Pushy از همان app identity فعلی استفاده شود.
+- این تغییر در CI کامپایل شده است، اما دریافت اعلان در پس‌زمینه و حالت بسته‌بودن برنامه هنوز باید روی دستگاه واقعی آزمایش شود.
+- Pushy secret باید فقط سمت سرور نگهداری شود.
 
-## Non-negotiable safeguards
+### 4. استفادهٔ محدود از سورس تلگرام
 
-- Do not change the production application ID, release artifacts, production branch or production releases.
-- Keep the experimental app's application ID separate so it cannot overwrite the production installation.
-- Never expose service-role keys, database passwords or Pushy secret keys in Android code or the repository.
-- Preserve row-level security and authorization checks. Do not solve access problems by disabling RLS.
-- Do not claim successful device testing unless it was actually performed.
-- Keep Telegram GPL notices and source availability obligations for any reused GPL-covered code.
+- سورس رسمی Telegram Android به‌صورت submodule در `telegram-port/vendor/Telegram-Android` نگهداری می‌شود.
+- commit قفل‌شده: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- منحنی‌های cubic-bezier انیمیشن تلگرام به شکل سازگار با Jetpack Compose در فایل زیر اقتباس شده‌اند:
+  `android-messenger/app/src/main/java/com/amz/messenger/TelegramEasings.kt`.
+- انیمیشن حذف پیام از منحنی حرکتی اقتباس‌شده استفاده می‌کند.
+- منبع و مجوز در `telegram-port/THIRD_PARTY_NOTICES.md` ثبت شده‌اند.
+- کلاینت اصلی تلگرام مبتنی بر MTProto و سرورهای تلگرام است؛ یک کلاینت آمادهٔ Supabase یا کتابخانهٔ مستقیم Compose نیست. بنابراین نباید کلاینت MTProto یا APIهای تلگرام را به‌عنوان جایگزین بک‌اند روژیناگرام وارد کرد.
+- هر جزء مستقل دیگر باید پس از بررسی وابستگی‌ها و مجوز، جداگانه port شود.
 
-## Validation
+### 5. کد گروه‌ها و کانال‌ها
 
-CI compiles the experimental Android module and runs its configured tests. A successful build alone does not prove live sign-in, two-device messaging, media upload/download, Realtime recovery or Pushy background delivery. Those require runtime tests with real accounts and devices.
+در شاخهٔ آزمایشی، کارهای قبلی مدیریت گروه/کانال حفظ شده‌اند، از جمله:
+- APIهای فهرست اعضا، افزودن عضو، تغییر نقش، حذف عضو و ترک گروه/کانال.
+- رابط مدیریت اعضا در صفحهٔ گروه/کانال.
+- پیش‌نمایش کانال عمومی پیش از عضویت و رابط ورود با invite code برای کانال خصوصی.
+- اصلاح فیلدهای مجوز مالک و ارسال پیام در پاسخ‌های API و مدل اندروید.
+
+این موارد در سطح کد و CI بررسی شده‌اند؛ سناریوهای کامل چندحسابی هنوز نیازمند تست عملی‌اند.
+
+## نتیجهٔ آخرین CI و APK
+
+آخرین اجرای CI مربوط به commit بالا است:
+
+- Workflow: [TGPORT Android validation](https://github.com/amzlearn644-arch/AMZ/actions/runs/52602046848)
+- Job اندروید `build-and-test`: موفق
+- مرحلهٔ `Build and run repository tests`: موفق
+- مرحلهٔ `Upload experimental APK`: موفق
+- Job بک‌اند `backend-auth-validation`: موفق
+- Artifact: `Rozhinagram-TGPORT-debug`
+- حجم Artifact گزارش‌شده: 29,240,185 bytes
+- زمان انقضای Artifact: 2027-01-12
+- فایل خروجی، APK آزمایشی debug است؛ release امضاشدهٔ تولیدی نیست.
+
+برای دریافت artifact وارد لینک اجرای CI بالا شوید و از بخش **Artifacts** فایل `Rozhinagram-TGPORT-debug` را دریافت کنید. Artifactهای GitHub Actions موقت‌اند و پس از تاریخ انقضا حذف می‌شوند.
+
+## کارهای باقی‌مانده و معیار تکمیل
+
+موارد زیر هنوز نباید تکمیل‌شده فرض شوند:
+
+1. نصب APK آزمایشی روی حداقل دو گوشی واقعی.
+2. ثبت‌نام و ورود با دو حساب واقعی بدون SMS.
+3. ارسال/دریافت پیام فوری در هر دو جهت و بررسی ترتیب پیام‌ها.
+4. بررسی رسید تحویل و خواندن، وضعیت آنلاین/آخرین بازدید و بازیابی پس از قطع اینترنت.
+5. آپلود و دانلود عکس، فایل و رسانه از Supabase Storage.
+6. بررسی عضویت، نقش‌ها و محدودیت ارسال پیام در گروه و کانال با چند حساب.
+7. تست Pushy وقتی برنامه باز است، در پس‌زمینه است و کاملاً بسته شده است؛ همچنین اطمینان از اینکه هنگام حضور کاربر داخل همان چت اعلان تکراری نشان داده نمی‌شود.
+8. بررسی مجوزهای RLS و Edge Functionها با حساب‌های عادی و بدون استفاده از service-role در کلاینت.
+9. تست RTL فارسی، جای ایموجی در انتهای متن، اسکرول، کیبورد، پایداری و مصرف حافظه روی گوشی واقعی.
+10. بررسی و انتقال مرحله‌ای اجزای بیشتر Telegram Android که از نظر وابستگی، مجوز و سازگاری با Compose/Supabase مناسب باشند.
+
+**تعریف آمادهٔ انتشار:** فقط پس از عبور از تست‌های واقعی دو دستگاه، بررسی امنیت Supabase و Pushy، و ساخت نسخهٔ release امضاشده می‌توان برنامه را آمادهٔ انتشار عمومی دانست.
+
+## دستور ساخت محلی
+
+از پوشهٔ `telegram-port/`:
+
+```bash
+gradle --no-daemon :adapter-contract:test :rozhinagram-app:assembleDebug
+```
+
+یا پوشهٔ `telegram-port/` را در Android Studio باز کنید.
+
+## نکات امنیتی و نگهداری
+
+- هیچ‌وقت دیتابیس موجود را reset یا truncate نکنید.
+- هیچ‌وقت RLS را برای رفع سریع خطا خاموش نکنید.
+- secretها، رمز دیتابیس و service-role key را داخل Android، فایل‌های نمونهٔ عمومی یا Git commit نکنید.
+- applicationId نسخهٔ اصلی و releaseهای تولیدی را در این شاخه تغییر ندهید.
+- قبل از تغییرات گسترده، آخرین commit همین شاخه را بررسی کنید و تغییرات تأییدشدهٔ RTL و ایموجی را حفظ کنید.
+- موفقیت CI را با تست واقعی گوشی یا تأیید عملکرد نوتیفیکیشن اشتباه نگیرید.
+
+## منابع و مجوزها
+
+- Telegram Android: https://github.com/TelegramMessenger/Telegram-Android
+- نسخهٔ upstream قفل‌شده: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+- مجوز upstream: GPL-2.0-or-later
+- جزئیات اقتباس: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
