@@ -221,6 +221,7 @@ fun MessengerChatScreen(
     }
     var directBlockState by remember(directPeerId) { mutableIntStateOf(0) }
     var peerProfile by remember(directPeerId) { mutableStateOf<Profile?>(null) }
+    var chatMemberProfiles by remember(item.conversation.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
     var peerPhotos by remember(directPeerId) { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
     var showPeerProfile by remember { mutableStateOf(false) }
     var presenceByUser by remember(item.conversation.id) { mutableStateOf<Map<String, ChatPresence>>(emptyMap()) }
@@ -673,6 +674,14 @@ fun MessengerChatScreen(
             peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull()
             while (isActive) { delay(30_000); peerProfile = runCatching { repository.getProfile(directPeerId) }.getOrNull() ?: peerProfile }
         } else peerProfile = null
+    }
+
+    LaunchedEffect(item.conversation.id, isGroupConversation) {
+        chatMemberProfiles = if (isGroupConversation) {
+            runCatching { repository.getMembers(item.conversation.id).associate { it.first.id to it.first } }
+                .onFailure { Log.w("Rozhinagram-Chat", "Could not load group sender labels", it) }
+                .getOrDefault(emptyMap())
+        } else emptyMap()
     }
 
     LaunchedEffect(messageText, item.conversation.id) {
@@ -2248,7 +2257,8 @@ fun MessengerChatScreen(
                             reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                         }
                     },
-                    attachmentTransfer = pendingTransferById[message.id]
+                    attachmentTransfer = pendingTransferById[message.id],
+                    senderDisplayName = chatMemberProfiles[message.senderId]?.displayName
                     )
                 }
             }
@@ -2604,7 +2614,8 @@ private fun MessengerMessageBubble(
     pollState: PollUiState?,
     onPollVote: (String) -> Unit,
     onReaction: (String) -> Unit,
-    attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null
+    attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null,
+    senderDisplayName: String? = null
 ) {
     // Telegram removes deleted messages from the timeline; never render a tombstone.
     if (message.deletedAt != null) return
@@ -2748,6 +2759,17 @@ private fun MessengerMessageBubble(
             tonalElevation = if (mine) 2.dp else 1.dp
         ) {
             Column(Modifier.padding(horizontal = if (emojiOnly) 0.dp else 9.dp, vertical = if (emojiOnly) 0.dp else 7.dp)) {
+                if (!mine && groupFirst && !senderDisplayName.isNullOrBlank()) {
+                    Text(
+                        senderDisplayName,
+                        color = Color(0xFF67B8E8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
+                }
                 if (message.forwardedFrom != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Forward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
