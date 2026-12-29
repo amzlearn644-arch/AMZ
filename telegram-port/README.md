@@ -1,6 +1,6 @@
 # Rozhinagram — Telegram UI/Client Port Experiment (TGPORT-7K29)
 
-> **وضعیت فعلی: بیلد آزمایشی اندروید و تست‌های CI موفق‌اند.** این موضوع به معنی تأیید کامل عملکرد روی دو گوشی یا آماده‌بودن انتشار عمومی نیست.
+> **وضعیت فعلی: بیلد آزمایشی قبلی و تست‌های CI آن موفق‌اند؛ تغییرات جدیدتر هنوز CI تازه ندارند.** این موضوع به معنی تأیید کامل عملکرد روی دو گوشی یا آماده‌بودن انتشار عمومی نیست.
 
 ## آدرس‌های پروژه
 
@@ -9,7 +9,7 @@
 - پوشهٔ پروژهٔ اندروید: [telegram-port/](https://github.com/amzlearn644-arch/AMZ/tree/experiment/tgport-7k29/telegram-port)
 - داشبورد Supabase: https://supabase.com/dashboard/project/jpimozrtiganabybumcp
 - اجرای موفق CI: https://github.com/amzlearn644-arch/AMZ/actions/runs/52602046848
-- SHA آخرین commit ثبت‌شده در این مرحله: `447f2d6c4db7b80ecdb3f82aff2af8e766c81353`
+- آخرین commit دارای CI موفق در این گزارش: `b8f8fb83ff402e575c96d4069b2751c699f6adcd`
 
 ## شاخه و شناسهٔ نصب
 
@@ -82,8 +82,9 @@
 - حجم Artifact گزارش‌شده: 29,240,185 bytes
 - زمان انقضای Artifact: 2027-01-12
 - فایل خروجی، APK آزمایشی debug است؛ release امضاشدهٔ تولیدی نیست.
+- توجه: این اجرای موفق مربوط به commit `b8f8fb83ff402e575c96d4069b2751c699f6adcd` است و تغییرات بعدی در حباب پیام، انتخاب پیام، حذف tombstone، Migration امنیتی و فیلترهای CI را پوشش نمی‌دهد. برای APK متناظر با کد فعلی باید اجرای جدید CI موفق شود.
 
-برای دریافت artifact وارد لینک اجرای CI بالا شوید و از بخش **Artifacts** فایل `Rozhinagram-TGPORT-debug` را دریافت کنید. Artifactهای GitHub Actions موقت‌اند و پس از تاریخ انقضا حذف می‌شوند.
+برای دریافت artifact قبلی وارد لینک اجرای CI بالا شوید و از بخش **Artifacts** فایل `Rozhinagram-TGPORT-debug` را دریافت کنید. این فایل فقط بیلد قبلی است و نباید به‌عنوان APK شامل اصلاحات جدید معرفی شود. Artifactهای GitHub Actions موقت‌اند و پس از تاریخ انقضا حذف می‌شوند.
 
 ## کارهای باقی‌مانده و معیار تکمیل
 
