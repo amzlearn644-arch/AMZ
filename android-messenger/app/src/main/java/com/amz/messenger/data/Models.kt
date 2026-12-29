@@ -111,7 +111,8 @@ data class ChatMessage(
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
     @SerialName("is_pinned") val isPinned: Boolean = false,
     @SerialName("is_silent") val isSilent: Boolean = false,
-    @SerialName("topic_id") val topicId: String? = null
+    @SerialName("topic_id") val topicId: String? = null,
+    @SerialName("audio_waveform") val audioWaveform: List<Int>? = null
 )
 
 @Serializable
@@ -129,7 +130,8 @@ data class NewMessage(
     @SerialName("forwarded_from") val forwardedFrom: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("is_silent") val isSilent: Boolean = false,
-    @SerialName("topic_id") val topicId: String? = null
+    @SerialName("topic_id") val topicId: String? = null,
+    @SerialName("audio_waveform") val audioWaveform: List<Int>? = null
 )
 
 @Serializable
