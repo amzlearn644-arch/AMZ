@@ -47,6 +47,7 @@ and touch-interaction portion of Telegram Android's
 `TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java`.
 
 - Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramSeekBarView.java`
+- Pinned upstream revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
 - The adaptation retains Telegram's custom rounded progress track, buffered track,
   thumb sizing/hit area, drag handling, and animated thumb radius.
 - Telegram-only timestamp/caption parsing, message-model integration, and helper
