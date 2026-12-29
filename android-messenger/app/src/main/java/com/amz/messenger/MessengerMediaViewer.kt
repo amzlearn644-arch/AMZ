@@ -8,6 +8,9 @@
  */
 package com.amz.messenger
 
+import com.amz.messenger.data.ChatMessage
+import com.amz.messenger.data.ChatRepository
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
