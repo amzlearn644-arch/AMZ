@@ -3,16 +3,6 @@
 > **وضعیت فعلی: بیلد آزمایشی قبلی و تست‌های CI آن موفق‌اند؛ تغییرات جدیدتر هنوز CI تازه ندارند.** این موضوع به معنی تأیید کامل عملکرد روی دو گوشی یا آماده‌بودن انتشار عمومی نیست.
 
 
-### انتقال کامپوننت نوار پخش صوت از سورس Telegram Android
-
-- فایل `TelegramSeekBarView.java` به ماژول اندروید اضافه شد؛ این فایل از بخش رسم و تعامل لمسی کلاس رسمی `SeekBar.java` اقتباس شده است.
-- مسیر رسمی: `TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java`
-- نوار پخش پیام صوتی در `MessengerInlineAudioPlayer` اکنون از این کامپوننت استفاده می‌کند و همچنان به همان نمونهٔ ExoPlayer/Media3 متصل است.
-- رسم مسیر پخش، مسیر بافرشده، اندازه و محدودهٔ لمس thumb و انیمیشن شعاع thumb از رفتار تلگرام اقتباس شده‌اند.
-- بخش‌های وابسته به مدل پیام تلگرام، کپشن و timestamp حذف شده‌اند؛ بنابراین این یک انتقال کامل کلاس اصلی نیست.
-- جزئیات مجوز و انتساب در `THIRD_PARTY_NOTICES.md` ثبت شده است.
-- هنوز تست روی دستگاه واقعی انجام نشده؛ خروجی CI باید پیش از ارائهٔ APK بررسی شود.
-
 ## آدرس‌های پروژه
 
 - مخزن: https://github.com/amzlearn644-arch/AMZ
@@ -236,3 +226,16 @@ gradle --no-daemon :adapter-contract:test :rozhinagram-app:assembleDebug
 - اجرای [TGPORT Android validation](https://github.com/amzlearn644-arch/AMZ/actions/runs/52607057947) روی commit `2139878b54a8fe9af57abfd3b297eb226c24ad5d` موفق شد.
 - هر دو job یعنی `build-and-test` و `backend-auth-validation` موفق بودند.
 - Artifact آزمایشی `Rozhinagram-TGPORT-debug` با حجم 29,280,267 bytes و digest برابر `sha256:f7ccfb884a24ba60e348c41ad0c668df1ac5bf92abcb97b64e2d69b7625b8d55` ساخته شد. این artifact مربوط به کد پیش از صفحه‌بندی و ژست پیمایش این بخش است و نباید به‌عنوان APK شامل تغییرات همین مرحله معرفی شود.
+
+## پیشرفت انتقال سورس Telegram Android
+
+### انتقال کامپوننت نوار پخش صوت از سورس Telegram Android
+
+- فایل `TelegramSeekBarView.java` به ماژول اندروید اضافه شد؛ این فایل از بخش رسم و تعامل لمسی کلاس رسمی `SeekBar.java` اقتباس شده است.
+- مسیر رسمی: `TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java`
+- نوار پخش پیام صوتی در `MessengerInlineAudioPlayer` اکنون از این کامپوننت استفاده می‌کند و همچنان به همان نمونهٔ ExoPlayer/Media3 متصل است.
+- رسم مسیر پخش، مسیر بافرشده، اندازه و محدودهٔ لمس thumb و انیمیشن شعاع thumb از رفتار تلگرام اقتباس شده‌اند.
+- بخش‌های وابسته به مدل پیام تلگرام، کپشن و timestamp حذف شده‌اند؛ بنابراین این یک انتقال کامل کلاس اصلی نیست.
+- جزئیات مجوز و انتساب در `THIRD_PARTY_NOTICES.md` ثبت شده است.
+- هنوز تست روی دستگاه واقعی انجام نشده؛ خروجی CI باید پیش از ارائهٔ APK بررسی شود.
+
