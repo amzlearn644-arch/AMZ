@@ -2012,13 +2012,7 @@ private fun amzSwitchColors() = SwitchDefaults.colors(
 
 @Composable
 private fun MessengerSettingsSection(title: String) {
-    Text(
-        title,
-        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
-        color = messengerAccent,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold
-    )
+    TelegramSettingsSection(title)
 }
 
 @Composable
@@ -2026,8 +2020,8 @@ private fun MessengerSettingIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color
 ) {
-    Surface(color = tint.copy(alpha = .14f), shape = RoundedCornerShape(11.dp), modifier = Modifier.size(42.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
+    Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
     }
 }
 
@@ -2049,31 +2043,26 @@ private fun MessengerPrivacySettingsDialog(
     var busy by remember { mutableStateOf(false) }
 
     MessengerFullScreenPage("حریم خصوصی", onDismiss) {
+        TelegramSettingsSection("حریم خصوصی")
         PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
         PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
         PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("قابلیت جستجوی حساب", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(
-                    "اگر خاموش باشد، حساب تو در جستجوی کاربران نمایش داده نمی‌شود.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = searchable, onCheckedChange = { searchable = it }, colors = amzSwitchColors())
-        }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("رسید خواندن پیام‌ها", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = receipts, onCheckedChange = { receipts = it }, colors = amzSwitchColors())
-        }
+        TelegramSettingsSection("تعاملات")
+        TelegramSettingsSwitchCell(
+            title = "قابلیت جستجوی حساب",
+            subtitle = "اگر خاموش باشد، حساب تو در جستجوی کاربران نمایش داده نمی‌شود.",
+            checked = searchable,
+            onCheckedChange = { searchable = it },
+            icon = Icons.Filled.Search
+        )
+        TelegramSettingsSwitchCell(
+            title = "رسید خواندن پیام‌ها",
+            subtitle = "با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.",
+            checked = receipts,
+            onCheckedChange = { receipts = it },
+            icon = Icons.Filled.DoneAll,
+            divider = false
+        )
         Spacer(Modifier.height(8.dp))
         Text("«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
@@ -2098,15 +2087,22 @@ private fun MessengerPrivacySettingsDialog(
 @Composable
 private fun PrivacyVisibilityOptions(title: String, selected: String, onSelect: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        listOf("everyone" to "همه", "contacts" to "مخاطبین", "nobody" to "هیچ‌کس").forEach { (value, label) ->
+        TelegramSettingsCell(title = title, subtitle = "چه کسانی می‌توانند این مورد را ببینند؟", showChevron = false, divider = false)
+        listOf("everyone" to "همه", "contacts" to "مخاطبین", "nobody" to "هیچ‌کس").forEachIndexed { index, (value, label) ->
             Row(
-                Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 1.dp),
+                Modifier.fillMaxWidth()
+                    .clickable { onSelect(value) }
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp)
                 RadioButton(selected = selected == value, onClick = { onSelect(value) })
-                Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start, fontSize = 12.sp)
             }
+            if (index != 2) HorizontalDivider(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = .16f),
+                thickness = 0.5.dp
+            )
         }
     }
 }
@@ -2119,19 +2115,12 @@ private fun MessengerSettingRow(
     onClick: () -> Unit = {},
     tint: Color = messengerAccent
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MessengerSettingIcon(icon, tint)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
+    TelegramSettingsCell(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        onClick = onClick
+    )
 }
 
 @Composable
