@@ -1582,7 +1582,7 @@ fun MessengerChatScreen(
                         ) {
                             val headerAvatarUrl = if (directPeerId == null) item.avatarUrl
                                 else if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null
-                            MessengerAvatar(headerAvatarUrl, item.title, 42)
+                            TelegramChatHeaderAvatar(headerAvatarUrl, item.title, 42, online = peerOnline && canShowPeerLastSeen)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
