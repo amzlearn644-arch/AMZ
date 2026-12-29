@@ -135,3 +135,22 @@ remain the source of truth.
 The adaptations are derived from GPL-2.0-or-later components. Keep this notice and
 the upstream LICENSE with distributed source and binaries, and meet the applicable
 GPL corresponding-source requirements.
+
+## Telegram dialog list cell and chat header avatar
+
+- Adapted files:
+  - `android-messenger/app/src/main/java/com/amz/messenger/TelegramDialogCell.kt`
+  - `android-messenger/app/src/main/java/com/amz/messenger/TelegramChatHeaderAvatar.kt`
+- Upstream references:
+  - `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java`
+  - Telegram Android `ChatActivity` chat avatar/status presentation
+- Pinned source revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+- The Compose dialog cell adapts the flat row geometry, avatar/title/preview hierarchy,
+  timestamp and unread badge placement, muted/verified indicators and outgoing
+  delivery ticks. It is not a line-for-line port of Telegram's full DialogCell.
+- The chat header avatar adds a privacy-gated online indicator using Rozhinagram's
+  existing Supabase presence state. No Telegram presence/account API is included.
+- Conversation data, unread state, avatar loading, navigation and selection remain
+  connected to Rozhinagram's own repositories and UI state.
+- Preserve the upstream GPL-2.0-or-later license and this attribution when
+  distributing modified binaries and corresponding source.
