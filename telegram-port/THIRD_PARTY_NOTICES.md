@@ -94,3 +94,44 @@ interaction model from Telegram Android's
 - This coordinator is an original Rozhinagram implementation of the interaction
   pattern; Telegram's `MediaController` source is not copied. It keeps the
   existing Supabase Storage URLs and does not add Telegram networking.
+
+## Telegram settings cells — Compose adaptations
+
+The settings presentation layer includes focused Compose adaptations of the official
+Telegram Android settings-cell components at pinned revision
+`4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`:
+
+- `TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Cells/TextDetailSettingsCell.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Cells/ShadowSectionCell.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java`
+
+Rozhinagram implementation:
+`android-messenger/app/src/main/java/com/amz/messenger/TelegramSettingsComponents.kt`
+
+Integrated screens:
+- Main settings list and category headers in `HomeScreen.kt`
+- Privacy/security settings and visibility choices in `HomeScreen.kt`
+- Notification preferences in `NotificationPreferencesDialog.kt`
+- Active-device/session list in `DeviceManagementDialog.kt`
+- Theme/accent/wallpaper/message-font screen in `ChatAppearanceSettings.kt`
+- Full-screen settings action bar in `SettingsPages.kt`
+
+This is a Compose adaptation of the upstream cell layout and interaction patterns,
+not a binary or source-level import of Telegram's complete Activities. Telegram's
+settings Activities depend on `BaseFragment`, `MessagesController`, `TLRPC`,
+Telegram account preferences, and the Telegram notification/session services.
+Those dependencies are intentionally replaced by existing Rozhinagram callbacks,
+local preferences and Supabase repository operations. The existing Rozhinagram
+account flow, Pushy delivery, Persian/English strings and persisted setting keys
+remain the source of truth.
+
+The adaptations are derived from GPL-2.0-or-later components. Keep this notice and
+the upstream LICENSE with distributed source and binaries, and meet the applicable
+GPL corresponding-source requirements.
