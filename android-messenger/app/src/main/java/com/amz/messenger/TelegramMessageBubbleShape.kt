@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 
 /**
  * Reproduces Telegram's asymmetric grouped-message silhouette in Compose:
@@ -44,7 +45,7 @@ internal data class TelegramMessageBubbleShape(
         val bottom = size.height - top
         val outerRadius = with(density) { 17.dp.toPx() }
         val nearRadius = with(density) { 6.dp.toPx() }
-        val tailInset = if (hasTail) with(density) { 8.dp.toPx() } else 0f
+        val tailInset = if (hasTail && lastInGroup) with(density) { 8.dp.toPx() } else 0f
         val tailTipInset = with(density) { 2.dp.toPx() }
         val tailHeight = with(density) { 11.dp.toPx() }
 
