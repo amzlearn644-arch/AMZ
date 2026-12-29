@@ -2368,7 +2368,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
     var playbackError by remember(player) { mutableStateOf(false) }
     var isSeeking by remember(player) { mutableStateOf(false) }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, url) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing && MessengerAudioPlayback.isCurrent(url)
@@ -2379,6 +2379,18 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
                 ) {
                     duration = player.duration.takeIf { it > 0L } ?: 0L
                     if (state == Player.STATE_ENDED) position = duration
+                }
+            }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (MessengerAudioPlayback.isCurrent(url)) {
+                    isPlaying = player.isPlaying
+                    duration = player.duration.takeIf { it > 0L } ?: 0L
+                    position = player.currentPosition.coerceAtLeast(0L)
+                    playbackError = false
+                } else {
+                    isPlaying = false
+                    position = 0L
+                    duration = 0L
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -2475,7 +2487,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
                                     }
 
                                     override fun onDragFinished(progress: Float) {
-                                        player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
+                                        MessengerAudioPlayback.seekTo(url, (progress * duration).toLong().coerceIn(0L, duration))
                                         isSeeking = false
                                     }
                                 })
