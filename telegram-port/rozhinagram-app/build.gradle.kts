@@ -15,9 +15,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.setSrcDirs(listOf("src/main/java", sharedMessengerApp.resolve("src/main/java")))
-            res.setSrcDirs(listOf("src/main/res", sharedMessengerApp.resolve("src/main/res")))
-            assets.setSrcDirs(listOf("src/main/assets", sharedMessengerApp.resolve("src/main/assets")))
+            java.setSrcDirs(listOf(sharedMessengerApp.resolve("src/main/java")))
+            res.setSrcDirs(listOf(sharedMessengerApp.resolve("src/main/res")))
+            assets.setSrcDirs(listOf(sharedMessengerApp.resolve("src/main/assets")))
             manifest.srcFile(sharedMessengerApp.resolve("src/main/AndroidManifest.xml"))
         }
     }
@@ -34,10 +34,6 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"https://jpimozrtiganabybumcp.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_30CK_uveRK3rY2hRxqgCDQ_ygwb5Yt7\"")
         buildConfigField("String", "BUILD_DATE", "\"2026-12-29\"")
-
-        // Retained while the isolated prototype screens are phased out of the source set.
-        buildConfigField("String", "API_BASE_URL", "\""\"")
-        buildConfigField("String", "PUSHY_APP_ID", "\""\"")
     }
 
     buildFeatures {
@@ -57,8 +53,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":adapter-contract"))
-
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.activity:activity-compose:1.12.1")
     implementation("androidx.core:core-ktx:1.17.0")
