@@ -44,13 +44,19 @@ class PushReceiver : BroadcastReceiver() {
         val isEnglish = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
             .getString("app_language", "fa") == "en"
         val genericBody = if (isEnglish) "New message" else "پیام جدید"
-        val title = intent.getStringExtra("title")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "Rozhinagram"
+        // The app name is always the notification title. Keep sender identity
+        // in the message line, including for older payloads that used title=sender.
+        val title = "Rozhinagram"
+        val senderName = intent.getStringExtra("sender")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: intent.getStringExtra("title")?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("Rozhinagram", ignoreCase = true) }
         val rawBody = intent.getStringExtra("body")
             ?.takeIf { it.isNotBlank() }
             ?: intent.getStringExtra("message")?.takeIf { it.isNotBlank() }
             ?: genericBody
-        val body = if (notificationPrefs.getBoolean("preview", true)) rawBody else genericBody
+        val previewEnabled = notificationPrefs.getBoolean("preview", true)
+        val messagePreview = if (previewEnabled) rawBody else genericBody
+        val body = senderName?.let { "$it: $messagePreview" } ?: messagePreview
 
         val messageId = intent.getStringExtra("message_id")
         val openApp = Intent(context, MainActivity::class.java).apply {
