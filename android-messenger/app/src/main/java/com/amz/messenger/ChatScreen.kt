@@ -2258,7 +2258,13 @@ fun MessengerChatScreen(
                         }
                     },
                     attachmentTransfer = pendingTransferById[message.id],
-                    senderDisplayName = chatMemberProfiles[message.senderId]?.displayName
+                    senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
+                    senderAvatarUrl = chatMemberProfiles[message.senderId]
+                        ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
+                    showGroupAvatar = isGroupConversation && index == displayedMessages.indexOfLast {
+                        it.senderId == message.senderId &&
+                            messengerDateKey(it.createdAt) == messengerDateKey(message.createdAt)
+                    } && message.senderId != userId
                     )
                 }
             }
@@ -2615,7 +2621,9 @@ private fun MessengerMessageBubble(
     onPollVote: (String) -> Unit,
     onReaction: (String) -> Unit,
     attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null,
-    senderDisplayName: String? = null
+    senderDisplayName: String? = null,
+    senderAvatarUrl: String? = null,
+    showGroupAvatar: Boolean = false
 ) {
     // Telegram removes deleted messages from the timeline; never render a tombstone.
     if (message.deletedAt != null) return
@@ -2667,9 +2675,21 @@ private fun MessengerMessageBubble(
         // Physical anchors are stable on both RTL and LTR system locales.
         horizontalAlignment = if (mine) PhysicalRightAlignment else PhysicalLeftAlignment
     ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+        if (showGroupAvatar && !mine) {
+            MessengerAvatar(
+                url = senderAvatarUrl,
+                name = senderDisplayName.orEmpty(),
+                size = 28
+            )
+        }
         Surface(
             modifier = Modifier
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
+                .padding(start = if (showGroupAvatar && !mine) 34.dp else 0.dp)
                 .widthIn(max = maxBubbleWidth)
                 // Physically drag the bubble from right to left; snap back with a spring.
                 .graphicsLayer {
@@ -3096,6 +3116,7 @@ private fun MessengerMessageBubble(
                     }
                 }
             }
+        }
         }
         if (showMediaViewer && url != null) {
             MessengerMediaViewer(
