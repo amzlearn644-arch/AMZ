@@ -160,10 +160,7 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify({
               to: tokens,
               data: {
-                // Keep the app identity in the notification title; the sender is
-                // a separate field so Android can show both without brand confusion.
-                title: "Rozhinagram",
-                sender: senderName,
+                title: senderName,
                 body,
                 message: body,
                 conversation_id: message.conversation_id,
