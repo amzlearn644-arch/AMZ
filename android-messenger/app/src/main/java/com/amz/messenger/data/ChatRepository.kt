@@ -933,10 +933,18 @@ class ChatRepository {
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.outputStream.use { it.write(JSONObject().put("message_id", messageId).toString().toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
+                val response = (if (status >= 400) connection.errorStream else connection.inputStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
-                    val response = (if (status >= 400) connection.errorStream else connection.inputStream)
-                        ?.bufferedReader()?.use { it.readText() }.orEmpty().take(240)
-                    throw java.io.IOException("Push dispatch failed (HTTP $status): $response")
+                    throw java.io.IOException("Push dispatch failed (HTTP $status): ${response.take(240)}")
+                }
+                // The Edge Function reports provider-level failures in a 200 response.
+                // Treat those as retryable so WorkManager does not mark a failed Pushy
+                // delivery as completed merely because the HTTP request itself succeeded.
+                val failedGroups = runCatching { JSONObject(response).optInt("failed_groups", 0) }
+                    .getOrDefault(0)
+                if (failedGroups > 0) {
+                    throw java.io.IOException("Pushy rejected $failedGroups notification group(s)")
                 }
             } finally { connection.disconnect() }
         }
