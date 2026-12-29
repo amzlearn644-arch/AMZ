@@ -225,6 +225,8 @@ fun MessengerChatScreen(
     var fallbackTypingUsers by remember(item.conversation.id) { mutableStateOf<List<ChatTypingStatus>>(emptyList()) }
     var updateTypingPresence by remember { mutableStateOf<suspend (Boolean) -> Unit>({}) }
     var messages by remember(item.conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var showSharedMediaGallery by remember(item.conversation.id) { mutableStateOf(false) }
+    var selectedGalleryMedia by remember(item.conversation.id) { mutableStateOf<Pair<ChatMessage, String>?>(null) }
     var replyPreviews by remember(item.conversation.id) { mutableStateOf<Map<String, ChatMessage>>(emptyMap()) }
     val refreshMutex = remember(item.conversation.id) { Mutex() }
     var lastMarkedIncomingMessageId by remember(item.conversation.id) { mutableStateOf<String?>(null) }
@@ -1457,6 +1459,36 @@ fun MessengerChatScreen(
         )
     }
 
+    if (showSharedMediaGallery) {
+        MessengerSharedMediaGallery(
+            messages = messages,
+            repository = repository,
+            onDismiss = { showSharedMediaGallery = false },
+            onSelect = { mediaMessage, mediaUrl ->
+                selectedGalleryMedia = mediaMessage to mediaUrl
+                showSharedMediaGallery = false
+            }
+        )
+    }
+    selectedGalleryMedia?.let { (mediaMessage, mediaUrl) ->
+        MessengerMediaViewer(
+            url = mediaUrl,
+            isVideo = mediaMessage.messageType == "video",
+            caption = mediaMessage.body.takeIf {
+                it.isNotBlank() && it !in setOf("تصویر", "ویدئو")
+            }.orEmpty(),
+            fileName = mediaMessage.attachmentName ?: if (mediaMessage.messageType == "video") "video.mp4" else "image",
+            onDismiss = { selectedGalleryMedia = null },
+            onDownload = {
+                downloadAttachment(
+                    context,
+                    mediaUrl,
+                    mediaMessage.attachmentName ?: if (mediaMessage.messageType == "video") "video.mp4" else "image.jpg"
+                )
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MessengerChatStyleState.wallpaperColor(),
         snackbarHost = { SnackbarHost(chatSnackbarHostState) },
@@ -1569,6 +1601,13 @@ fun MessengerChatScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
                         DropdownMenu(menu, { menu = false }) {
+                            if (messages.any { it.attachmentPath != null && it.messageType in setOf("image", "gif", "video") }) {
+                                DropdownMenuItem(
+                                    text = { Text("رسانه‌های گفتگو") },
+                                    leadingIcon = { Icon(Icons.Filled.Collections, null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { menu = false; showSharedMediaGallery = true }
+                                )
+                            }
                             if (isGroupConversation) {
                                 DropdownMenuItem(
                                     text = { Text("موضوعات گروه") },
