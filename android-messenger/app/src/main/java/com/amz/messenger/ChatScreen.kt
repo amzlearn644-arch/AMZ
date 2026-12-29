@@ -2465,21 +2465,12 @@ private fun MessengerMessageBubble(
     // Telegram-style read receipts stay blue regardless of the app's selected theme color.
     val statusTextColor =
         if (messageStatus == MessageDeliveryStatus.READ) Color(0xFF63B8F4) else timeColor
-    val bubbleShape = if (mine) {
-        RoundedCornerShape(
-            topStart = if (groupFirst) 17.dp else 6.dp,
-            topEnd = if (groupFirst) 17.dp else 6.dp,
-            bottomEnd = if (groupLast) 17.dp else 6.dp,
-            bottomStart = if (groupLast) 4.dp else 6.dp
-        )
-    } else {
-        RoundedCornerShape(
-            topStart = if (groupFirst) 17.dp else 6.dp,
-            topEnd = if (groupFirst) 17.dp else 6.dp,
-            bottomEnd = if (groupLast) 4.dp else 6.dp,
-            bottomStart = if (groupLast) 17.dp else 6.dp
-        )
-    }
+    val bubbleShape = TelegramMessageBubbleShape(
+        outgoing = mine,
+        firstInGroup = groupFirst,
+        lastInGroup = groupLast,
+        hasTail = message.messageType !in setOf("image", "gif", "video", "voice", "file", "sticker")
+    )
     val bubbleBaseColor = when {
         emojiOnly -> Color.Transparent
         mine -> MessengerChatStyleState.accentColor()
