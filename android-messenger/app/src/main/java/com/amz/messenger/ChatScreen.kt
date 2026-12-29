@@ -2478,6 +2478,11 @@ private fun MessengerMessageBubble(
             bottomStart = if (groupLast) 17.dp else 6.dp
         )
     }
+    val bubbleBaseColor = when {
+        emojiOnly -> Color.Transparent
+        mine -> MessengerChatStyleState.accentColor()
+        else -> Color(0xFF182533)
+    }
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
     var imageLoading by remember(message.id) { mutableStateOf(false) }
     var imageFailed by remember(message.id) { mutableStateOf(false) }
@@ -2498,6 +2503,12 @@ private fun MessengerMessageBubble(
             modifier = Modifier
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
+                .telegramMessageSelectionBackground(
+                    shape = bubbleShape,
+                    backgroundColor = bubbleBaseColor,
+                    selectedColor = Color(0xFFA85F34),
+                    selected = selected && !emojiOnly
+                )
                 // Physically drag the bubble from right to left; snap back with a spring.
                 .graphicsLayer {
                     translationX = dragOffset
@@ -2570,12 +2581,7 @@ private fun MessengerMessageBubble(
                 }
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = bubbleShape,
-            color = when {
-                emojiOnly -> Color.Transparent
-                selected -> Color(0xFFA85F34)
-                mine -> MessengerChatStyleState.accentColor()
-                else -> Color(0xFF182533)
-            },
+            color = Color.Transparent,
             contentColor = Color.White,
             shadowElevation = when {
                 emojiOnly -> 0.dp
