@@ -173,7 +173,7 @@ public final class TelegramSeekBarView extends View {
                     listener.onDragStarted();
                     listener.onProgressChanged(progress);
                 }
-                getParent().requestDisallowInterceptTouchEvent(true);
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -193,7 +193,7 @@ public final class TelegramSeekBarView extends View {
                 }
                 dragging = false;
                 if (listener != null) listener.onDragFinished(progress);
-                getParent().requestDisallowInterceptTouchEvent(false);
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 invalidate();
                 performClick();
                 return true;
