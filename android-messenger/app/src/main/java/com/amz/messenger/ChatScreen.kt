@@ -2479,7 +2479,7 @@ private fun MessengerMessageBubble(
     var url by remember(message.attachmentPath) { mutableStateOf<String?>(null) }
     var imageLoading by remember(message.id) { mutableStateOf(false) }
     var imageFailed by remember(message.id) { mutableStateOf(false) }
-    var showInlineVideo by remember(message.id) { mutableStateOf(false) }
+    var showMediaViewer by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) {
             url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
@@ -2670,9 +2670,8 @@ private fun MessengerMessageBubble(
                                 AMZAnimatedImage(
                                     model = url,
                                     contentDescription = localizeUiText("تصویر پیام"),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp).clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
+                                        .clickable { showMediaViewer = true },
                                     onLoading = { imageLoading = true; imageFailed = false },
                                     onSuccess = { imageLoading = false; imageFailed = false },
                                     onError = { imageLoading = false; imageFailed = true }
@@ -2755,13 +2754,11 @@ private fun MessengerMessageBubble(
                                     )
                                 }
                             }
-                        } else if (showInlineVideo && url != null) {
-                            MessengerInlineVideoPlayer(url!!, onClose = { showInlineVideo = false })
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     enabled = url != null,
-                                    onClick = { showInlineVideo = true }
+                                    onClick = { showMediaViewer = true }
                                 ) {
                                     Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                                 }
@@ -2912,6 +2909,26 @@ private fun MessengerMessageBubble(
                     }
                 }
             }
+        }
+        if (showMediaViewer && url != null) {
+            MessengerMediaViewer(
+                url = url!!,
+                isVideo = message.messageType == "video",
+                caption = when (message.messageType) {
+                    "image", "gif" -> message.body.takeIf { it.isNotBlank() && it != "تصویر" }.orEmpty()
+                    "video" -> message.body.takeIf { it.isNotBlank() && it != "ویدئو" }.orEmpty()
+                    else -> ""
+                },
+                fileName = message.attachmentName ?: if (message.messageType == "video") "video.mp4" else "image",
+                onDismiss = { showMediaViewer = false },
+                onDownload = {
+                    downloadAttachment(
+                        context,
+                        url!!,
+                        message.attachmentName ?: if (message.messageType == "video") "video.mp4" else "image.jpg"
+                    )
+                }
+            )
         }
         val chips = reactions[message.id].orEmpty()
         if (chips.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
