@@ -1,3 +1,18 @@
+/*
+ * Rozhinagram adaptation of Telegram Android's SeekBarWaveform.java.
+ *
+ * Upstream: https://github.com/TelegramMessenger/Telegram-Android
+ * Pinned upstream revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+ * Upstream path: TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarWaveform.java
+ * Copyright (C) Nikolai Kudashov, 2013-2018.
+ * Licensed under GNU GPL v2 or later.
+ *
+ * Retains Telegram's 5-bit amplitude scale, width-dependent 3dp bar sampling,
+ * rounded waveform bars, played/unplayed coloring and drag-to-seek behavior.
+ * The upstream MessageObject/MediaController/Theme dependencies are replaced
+ * with a small API backed by Rozhinagram's Media3 player and Supabase message
+ * metadata. Keep the upstream license and notices when redistributing.
+ */
 package com.amz.messenger;
 
 import android.content.Context;
@@ -7,17 +22,17 @@ import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 
-/**
- * Focused adaptation of Telegram Android's SeekBarWaveform drawing and touch
- * model. Telegram message/player dependencies are replaced with a small
- * waveform/progress API so it can drive Rozhinagram's Media3 player.
- */
 public final class TelegramWaveformSeekBarView extends View {
     public interface Listener {
         void onDragStarted();
         void onProgressChanged(float progress);
         void onDragFinished(float progress);
     }
+
+    private static final int MAX_SAMPLE = 31;
+    private static final float BAR_STEP_DP = 3f;
+    private static final float BAR_WIDTH_DP = 2f;
+    private static final float MAX_HALF_HEIGHT_DP = 7f;
 
     private final Paint playedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint unplayedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -31,6 +46,7 @@ public final class TelegramWaveformSeekBarView extends View {
         super(context);
         setFocusable(true);
         setClickable(true);
+        setContentDescription("Audio waveform playback position");
         playedPaint.setStyle(Paint.Style.FILL);
         unplayedPaint.setStyle(Paint.Style.FILL);
     }
@@ -40,12 +56,12 @@ public final class TelegramWaveformSeekBarView extends View {
     }
 
     public void setWaveform(int[] values) {
-        if (values == null) {
+        if (values == null || values.length == 0) {
             waveform = new int[0];
         } else {
             waveform = values.clone();
             for (int i = 0; i < waveform.length; i++) {
-                waveform[i] = Math.max(0, Math.min(31, waveform[i]));
+                waveform[i] = Math.max(0, Math.min(MAX_SAMPLE, waveform[i]));
             }
         }
         invalidate();
@@ -69,8 +85,9 @@ public final class TelegramWaveformSeekBarView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int desiredHeight = dp(38);
+        int desiredWidth = getSuggestedMinimumWidth();
+        int width = resolveSize(desiredWidth, widthMeasureSpec);
         int height = resolveSize(desiredHeight, heightMeasureSpec);
-        int width = resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec);
         setMeasuredDimension(width, height);
     }
 
@@ -81,25 +98,41 @@ public final class TelegramWaveformSeekBarView extends View {
             return;
         }
 
-        final float step = getWidth() / (float) waveform.length;
-        final float barWidth = Math.max(dp(1), Math.min(dp(2), step * 0.66f));
+        // Telegram recalculates the number of bars from the available width.
+        // Resampling this way preserves the upstream 3dp rhythm on narrow and
+        // wide message bubbles instead of stretching a fixed 64-bar bitmap.
+        final int barCount = Math.max(1, (int) (getWidth() / dp(BAR_STEP_DP)));
+        final float step = getWidth() / (float) barCount;
+        final float barWidth = Math.min(dp(BAR_WIDTH_DP), step);
         final float centerY = getHeight() / 2f;
-        final float maxHalfHeight = getHeight() * 0.34f;
-        final float minHeight = dp(2);
+        final float maxHalfHeight = Math.min(dp(MAX_HALF_HEIGHT_DP), getHeight() * 0.42f);
+        final float minHeight = Math.max(1f, dp(1f));
         final float playedUntil = getWidth() * progress;
 
-        for (int i = 0; i < waveform.length; i++) {
-            float normalized = waveform[i] / 31f;
-            float barHeight = minHeight + normalized * (maxHalfHeight * 2f - minHeight);
+        for (int i = 0; i < barCount; i++) {
+            // Match Telegram's width-dependent sample-to-bar mapping: samples
+            // are distributed across the available bar slots, repeating a
+            // sample when the view is wider than the stored waveform.
+            int sampleIndex = Math.min(
+                waveform.length - 1,
+                (int) (((long) i * waveform.length) / barCount)
+            );
+            float normalized = waveform[sampleIndex] / (float) MAX_SAMPLE;
+            float halfHeight = Math.max(minHeight / 2f, normalized * maxHalfHeight);
             float x = (i + 0.5f) * step;
+
             barRect.set(
                 x - barWidth / 2f,
-                centerY - barHeight / 2f,
+                centerY - halfHeight,
                 x + barWidth / 2f,
-                centerY + barHeight / 2f
+                centerY + halfHeight
             );
-            canvas.drawRoundRect(barRect, barWidth / 2f, barWidth / 2f,
-                x <= playedUntil ? playedPaint : unplayedPaint);
+            canvas.drawRoundRect(
+                barRect,
+                barWidth / 2f,
+                barWidth / 2f,
+                x <= playedUntil ? playedPaint : unplayedPaint
+            );
         }
     }
 
@@ -111,31 +144,36 @@ public final class TelegramWaveformSeekBarView extends View {
                     return false;
                 }
                 dragging = true;
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 if (listener != null) {
                     listener.onDragStarted();
                 }
                 updateFromTouch(event.getX());
                 return true;
+
             case MotionEvent.ACTION_MOVE:
-                if (dragging) {
-                    updateFromTouch(event.getX());
-                    return true;
-                }
-                return false;
+                if (!dragging) return false;
+                updateFromTouch(event.getX());
+                return true;
+
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (dragging) {
+                if (!dragging) return false;
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                     updateFromTouch(event.getX());
-                    dragging = false;
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    if (listener != null) {
-                        listener.onDragFinished(progress);
-                    }
-                    performClick();
-                    return true;
                 }
-                return false;
+                dragging = false;
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                if (listener != null) {
+                    listener.onDragFinished(progress);
+                }
+                performClick();
+                return true;
+
             default:
                 return dragging;
         }
