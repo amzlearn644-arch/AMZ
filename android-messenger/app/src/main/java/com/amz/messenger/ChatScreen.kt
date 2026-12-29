@@ -2421,6 +2421,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
         Column(Modifier.weight(1f)) {
             Text(if (playbackError) "پخش این فایل ممکن نیست" else "پیام صوتی", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (duration > 0L) {
+                val seekBarColors = MaterialTheme.colorScheme
                 AndroidView(
                     factory = { viewContext ->
                         TelegramSeekBarView(viewContext).apply {
@@ -2441,13 +2442,12 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
                         }
                     },
                     update = { seekBar ->
-                        val colors = MaterialTheme.colorScheme
                         seekBar.setColors(
-                            colors.onSurfaceVariant.copy(alpha = 0.24f).toArgb(),
-                            colors.onSurfaceVariant.copy(alpha = 0.42f).toArgb(),
+                            seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb(),
+                            seekBarColors.onSurfaceVariant.copy(alpha = 0.42f).toArgb(),
                             Color(0xFF55A9E8).toArgb(),
-                            colors.onSurface.toArgb(),
-                            colors.onSurfaceVariant.copy(alpha = 0.24f).toArgb()
+                            seekBarColors.onSurface.toArgb(),
+                            seekBarColors.onSurfaceVariant.copy(alpha = 0.24f).toArgb()
                         )
                         if (!isSeeking) {
                             seekBar.setProgress(
