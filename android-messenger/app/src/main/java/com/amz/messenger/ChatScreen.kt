@@ -87,6 +87,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.amz.messenger.data.*
 import com.amz.messenger.media.VoiceRecorder
+import com.amz.messenger.media.MessengerAudioPlayback
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -2360,7 +2361,7 @@ private fun messengerPlaybackTime(milliseconds: Long): String {
 @Composable
 private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform: List<Int>? = null) {
     val context = LocalContext.current
-    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    val player = remember(context.applicationContext) { MessengerAudioPlayback.player(context) }
     var isPlaying by remember(player) { mutableStateOf(false) }
     var position by remember(player) { mutableStateOf(0L) }
     var duration by remember(player) { mutableStateOf(0L) }
@@ -2370,30 +2371,35 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
+                isPlaying = playing && MessengerAudioPlayback.isCurrent(url)
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY || state == Player.STATE_ENDED) {
+                if (MessengerAudioPlayback.isCurrent(url) &&
+                    (state == Player.STATE_READY || state == Player.STATE_ENDED)
+                ) {
                     duration = player.duration.takeIf { it > 0L } ?: 0L
                     if (state == Player.STATE_ENDED) position = duration
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
-                playbackError = true
-                isPlaying = false
+                if (MessengerAudioPlayback.isCurrent(url)) {
+                    playbackError = true
+                    isPlaying = false
+                }
             }
         }
         player.addListener(listener)
         onDispose {
+            // The shared player outlives individual lazy-list message cells.
+            // Releasing it here would break playback when a row is recycled.
             player.removeListener(listener)
-            player.release()
         }
     }
 
-    LaunchedEffect(player, isPlaying, isSeeking) {
-        while (isPlaying && !isSeeking) {
-            position = player.currentPosition.coerceAtLeast(0L)
-            duration = player.duration.takeIf { it > 0L } ?: duration
+    LaunchedEffect(player, isPlaying, isSeeking, url) {
+        while (isPlaying && !isSeeking && MessengerAudioPlayback.isCurrent(url)) {
+            position = MessengerAudioPlayback.currentPosition(url)
+            duration = MessengerAudioPlayback.currentDuration(url).takeIf { it > 0L } ?: duration
             delay(250)
         }
     }
@@ -2402,15 +2408,11 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
         IconButton(
             enabled = !playbackError,
             onClick = {
-                if (player.isPlaying) {
-                    player.pause()
+                if (player.isPlaying && MessengerAudioPlayback.isCurrent(url)) {
+                    MessengerAudioPlayback.pause(url)
                 } else {
-                    if (player.mediaItemCount == 0) {
-                        player.setMediaItem(MediaItem.fromUri(url))
-                        player.prepare()
-                    }
-                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
-                    player.play()
+                    playbackError = false
+                    MessengerAudioPlayback.play(context, url)
                 }
             }
         ) {
@@ -2440,7 +2442,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
                                     }
 
                                     override fun onDragFinished(progress: Float) {
-                                        player.seekTo((progress * duration).toLong().coerceIn(0L, duration))
+                                        MessengerAudioPlayback.seekTo(url, (progress * duration).toLong().coerceIn(0L, duration))
                                         isSeeking = false
                                     }
                                 })
