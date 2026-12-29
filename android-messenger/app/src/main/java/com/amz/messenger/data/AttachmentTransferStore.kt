@@ -20,6 +20,7 @@ data class AttachmentTransfer(
     val topicId: String? = null,
     val caption: String = "",
     val mimeType: String? = null,
+    val audioWaveform: List<Int>? = null,
     val status: String = "queued",
     val progress: Int = 0,
     val uploadedBytes: Long = 0L,
@@ -53,7 +54,8 @@ class AttachmentTransferStore(context: Context) {
         ttlSeconds: Long?,
         topicId: String? = null,
         caption: String = "",
-        mimeType: String? = null
+        mimeType: String? = null,
+        audioWaveform: List<Int>? = null
     ): String {
         val id = UUID.randomUUID().toString()
         val resolvedMime = mimeType ?: app.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -66,7 +68,8 @@ class AttachmentTransferStore(context: Context) {
             ttlSeconds = ttlSeconds ?: 0L,
             topicId = topicId,
             caption = caption,
-            mimeType = resolvedMime
+            mimeType = resolvedMime,
+            audioWaveform = audioWaveform?.take(64)?.map { it.coerceIn(0, 31) }
         )
         save(record)
         val request = OneTimeWorkRequestBuilder<AttachmentUploadWorker>()
@@ -79,7 +82,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.NAME to fileName,
                 AttachmentUploadWorker.TOPIC_ID to (topicId ?: ""),
                 AttachmentUploadWorker.CAPTION to caption,
-                AttachmentUploadWorker.MIME_TYPE to resolvedMime
+                AttachmentUploadWorker.MIME_TYPE to resolvedMime,
+                AttachmentUploadWorker.WAVEFORM to (record.audioWaveform?.let { json.encodeToString(it) } ?: "")
             ))
             .addTag("amz-attachment-upload")
             .build()
@@ -139,7 +143,8 @@ class AttachmentTransferStore(context: Context) {
                 AttachmentUploadWorker.NAME to record.fileName,
                 AttachmentUploadWorker.TOPIC_ID to (record.topicId ?: ""),
                 AttachmentUploadWorker.CAPTION to record.caption,
-                AttachmentUploadWorker.MIME_TYPE to (record.mimeType ?: "application/octet-stream")
+                AttachmentUploadWorker.MIME_TYPE to (record.mimeType ?: "application/octet-stream"),
+                AttachmentUploadWorker.WAVEFORM to (record.audioWaveform?.let { json.encodeToString(it) } ?: "")
             )).addTag("amz-attachment-upload").build()
         save(record.copy(status = "queued", progress = 0, uploadedBytes = 0L, totalBytes = 0L, error = null))
         WorkManager.getInstance(app).enqueueUniqueWork("amz-attachment-" + id, ExistingWorkPolicy.REPLACE, request)
