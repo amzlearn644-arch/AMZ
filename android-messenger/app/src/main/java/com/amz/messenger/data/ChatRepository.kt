@@ -360,7 +360,7 @@ class ChatRepository {
     suspend fun searchAllMessages(query: String, userId: String, pageSize: Int = 50): List<ChatMessage> {
         val clean = query.trim()
         if (clean.length < 2 || userId.isBlank()) return emptyList()
-        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
             filter { ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(pageSize.coerceIn(1, 100).toLong())
@@ -424,7 +424,7 @@ class ChatRepository {
             }.decodeList<MessageDeletionRow>().map { it.messageId }.toSet()
         }.getOrDefault(emptySet())
 
-        val recentMessages = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        val recentMessages = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
             filter { isIn("conversation_id", validIds) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(3000)
@@ -490,7 +490,7 @@ class ChatRepository {
         val visible = mutableListOf<ChatMessage>()
         var offset = 0L
         while (visible.size < requested) {
-            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
                 filter { eq("conversation_id", conversationId) }
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
                 order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -521,7 +521,7 @@ class ChatRepository {
         val visible = mutableListOf<ChatMessage>()
         var offset = 0L
         while (visible.size < requested) {
-            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+            val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
                 filter { eq("conversation_id", conversationId); lt("created_at", beforeCreatedAt) }
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
                 order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -559,7 +559,7 @@ class ChatRepository {
     suspend fun getMessagesByIds(messageIds: List<String>, userId: String? = null): Map<String, ChatMessage> {
         if (messageIds.isEmpty()) return emptyMap()
         val rows = messageIds.distinct().chunked(200).flatMap { batch ->
-            db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+            db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
                 filter { isIn("id", batch) }
                 limit(batch.size.toLong())
             }.decodeList<ChatMessage>()
@@ -575,7 +575,7 @@ class ChatRepository {
     }
 
     suspend fun getPinnedMessages(conversationId: String): List<ChatMessage> =
-        db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
             filter { eq("conversation_id", conversationId); eq("is_pinned", true) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(30)
@@ -877,7 +877,7 @@ class ChatRepository {
             inserted = true
         }.onFailure { insertError ->
             val alreadyStored = runCatching {
-                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
+                db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) { filter { eq("id", clientMessageId); eq("sender_id", senderId) } }
                     .decodeList<ChatMessage>().isNotEmpty()
             }.getOrDefault(false)
             if (!alreadyStored) throw insertError
@@ -1039,7 +1039,7 @@ class ChatRepository {
 
     suspend fun setConversationTopicClosed(topicId: String, closed: Boolean) {
         client.postgrest.rpc("set_topic_closed", buildJsonObject {
-            put("p_topic_id", topicId)
+            put("p_topic_id,audio_waveform", topicId)
             put("p_closed", closed)
         })
     }
@@ -1088,7 +1088,7 @@ class ChatRepository {
                 put("p_question", question.trim())
                 put("p_allow_multiple", allowMultiple)
                 put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
-                if (inTopic) put("p_topic_id", topicId!!)
+                if (inTopic) put("p_topic_id,audio_waveform", topicId!!)
             }
         ).decodeAs<String>()
     }
@@ -1113,7 +1113,7 @@ class ChatRepository {
                 put("p_options", buildJsonArray { clean.forEach { add(JsonPrimitive(it)) } })
                 put("p_correct_option_position", correctPosition)
                 put("p_explanation", explanation.take(500))
-                if (inTopic) put("p_topic_id", topicId!!)
+                if (inTopic) put("p_topic_id,audio_waveform", topicId!!)
             }
         ).decodeAs<String>()
     }
@@ -1414,7 +1414,7 @@ class ChatRepository {
     suspend fun searchMessages(conversationId: String, query: String, userId: String): List<ChatMessage> {
         val clean = query.trim()
         if (clean.isBlank() || userId.isBlank()) return emptyList()
-        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) {
+        val rows = db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) {
             filter { eq("conversation_id", conversationId); ilike("body", "%$clean%") }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(50)
@@ -1438,9 +1438,10 @@ class ChatRepository {
         topicId: String? = null,
         caption: String = "",
         overrideMimeType: String? = null,
+        audioWaveform: List<Int>? = null,
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ChatMessage {
-        val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
+        val existing = runCatching { db["messages"].select(columns = Columns.raw("id,conversation_id,sender_id,body,created_at,edited_at,expires_at,deleted_at,message_type,attachment_path,attachment_name,attachment_mime,attachment_size,reply_to,forwarded_from,is_pinned,is_silent,topic_id,audio_waveform")) { filter { eq("id", clientMessageId) } }.decodeList<ChatMessage>().firstOrNull() }.getOrNull()
         if (existing != null) return existing
         val mime = (overrideMimeType ?: context.contentResolver.getType(uri) ?: "application/octet-stream").lowercase()
         val name = displayName?.take(100) ?: runCatching {
@@ -1478,7 +1479,8 @@ class ChatRepository {
             messageType = type, attachmentPath = path, attachmentName = name,
             attachmentMime = uploadMime, attachmentSize = bytes.size.toLong(),
             expiresAt = ttlSeconds?.takeIf { it > 0L }?.let { Instant.now().plusSeconds(it).toString() },
-            topicId = topicId
+            topicId = topicId,
+            audioWaveform = audioWaveform?.take(64)?.map { it.coerceIn(0, 31) }
         )).decodeSingle()
     }
 
