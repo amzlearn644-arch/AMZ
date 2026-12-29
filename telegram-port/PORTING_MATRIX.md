@@ -44,3 +44,27 @@ Status: discovery baseline for TGPORT-7K29. This is not a claim that features ha
 ## Build compatibility note
 
 The upstream README at the pinned revision specifies Android Studio 2025.1.4, SDK 36 and NDK 27.2.12479018. The user's installed environment previously showed Android Studio JBR 21 and NDK 27.0.12077973, so an exact baseline build cannot be assumed. The required NDK/CMake components may need installation before a valid build test.
+
+## Implemented focused ports on the TGPORT branch
+
+The following are real client-side integrations, not mockups. They remain focused adaptations rather than wholesale imports of Telegram's View/controller stack.
+
+| Upstream component | Rozhinagram implementation | Integration |
+|---|---|---|
+| `Easings.java` / `CubicBezierInterpolator.java` | `TelegramEasings.kt` | Compose animation timing |
+| `MessageDrawable.java` | `TelegramMessageBubbleShape.kt` | Compose message bubble geometry |
+| `MessageBackgroundDrawable.java` | `TelegramMessageSelection.kt` | Compose message selection reveal |
+| `SeekBar.java` | `TelegramSeekBarView.java` | Media3 audio playback seek control |
+| `SeekBarWaveform.java` | `TelegramWaveformSeekBarView.java` | Voice-message waveform and seek control |
+
+The waveform view uses the upstream 5-bit sample range and width-dependent bar sampling. Rozhinagram's recorder captures microphone amplitude and stores up to 64 normalized samples in the existing message metadata; the view renders those samples at the available bubble width. The seek bar and waveform both drive the same Media3 player used by the message cell.
+
+## Remaining port candidates
+
+- [ ] Inspect and selectively port Telegram's avatar rendering primitives if they can be separated from Telegram theme/account models.
+- [ ] Inspect media viewer transitions and thumbnail-to-fullscreen gestures; current Compose viewer is behaviorally inspired, not a direct PhotoViewer port.
+- [ ] Inspect Telegram's voice-recording interaction states (hold-to-record, lock, cancel, waveform preview) and adapt only the interaction layer to Rozhinagram's existing recorder/upload pipeline.
+- [ ] Review dialog-list cell interactions and chat header components for low-coupling reuse.
+- [ ] Add regression coverage for waveform progress, RTL, message selection and media lifecycle before promoting the experiment.
+
+Do not copy Telegram's `MessagesController`, `MediaController`, TLObjects, MTProto transport, Firebase notification stack, or Telegram account/session classes into the Supabase client.
