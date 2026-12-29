@@ -1849,15 +1849,14 @@ private fun MessengerSettings(
         if (matches("درباره Rozhinagram", "نسخه")) MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ " + BuildConfig.VERSION_NAME, onAbout, Color(0xFF8F9DAA))
 
         if (matches("ظاهر", "تم")) MessengerSettingsSection("ظاهر")
-        if (matches("تم برنامه", "روشن تاریک")) Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
-            MessengerSettingIcon(Icons.Filled.DarkMode, Color(0xFF5288C1))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("تم برنامه", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text(if (AMZThemeState.dark) "تم تاریک" else "تم روشن", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = AMZThemeState.dark, onCheckedChange = { onTheme() }, colors = amzSwitchColors())
-        }
+        if (matches("تم برنامه", "روشن تاریک")) TelegramSettingsSwitchCell(
+            title = "تم برنامه",
+            subtitle = if (AMZThemeState.dark) "تم تاریک" else "تم روشن",
+            checked = AMZThemeState.dark,
+            onCheckedChange = { onTheme() },
+            icon = Icons.Filled.DarkMode,
+            divider = false
+        )
 
         if (matches("پشتیبانی", "support")) MessengerSettingsSection("پشتیبانی")
         if (matches("تماس با پشتیبانی", "@Ammmin_33")) MessengerSettingRow(Icons.Filled.HelpOutline, "تماس با پشتیبانی", "@Ammmin_33", {
