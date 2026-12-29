@@ -40,7 +40,7 @@ jobs:
           gradle-version: "8.13"
       - name: Build and run repository tests
         working-directory: telegram-port
-        run: gradle --no-daemon :adapter-contract:test :rozhinagram-app:assembleDebug
+        run: gradle --no-daemon :adapter-contract:test :rozhinagram-app:testDebugUnitTest :rozhinagram-app:assembleDebug
       - name: Upload experimental APK
         uses: actions/upload-artifact@v4
         with:
