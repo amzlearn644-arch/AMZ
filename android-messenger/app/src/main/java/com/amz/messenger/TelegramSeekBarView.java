@@ -3,6 +3,7 @@
  *
  * Upstream: https://github.com/TelegramMessenger/Telegram-Android
  * Upstream file: TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java
+ * Pinned upstream revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
  * Upstream project license: GNU GPL v2 or later.
  * Copyright (C) Nikolai Kudashov, 2013-2018.
  *
