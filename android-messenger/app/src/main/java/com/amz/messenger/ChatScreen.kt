@@ -2083,7 +2083,9 @@ fun MessengerChatScreen(
                                         }
                                     }
                                 } else {
-                                    val file = voiceRecorder?.stop()
+                                    val completedRecorder = voiceRecorder
+                                    val file = completedRecorder?.stop()
+                                    val audioWaveform = completedRecorder?.waveform
                                     voiceRecorder = null
                                     recording = false
                                     if (file != null) {
@@ -2095,7 +2097,8 @@ fun MessengerChatScreen(
                                                 fileName = "voice.m4a",
                                                 ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
                                                 topicId = activeTopicId,
-                                                mimeType = "audio/mp4"
+                                                mimeType = "audio/mp4",
+                                                audioWaveform = audioWaveform
                                             )
                                         }.onSuccess {
                                             conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
@@ -2355,7 +2358,7 @@ private fun messengerPlaybackTime(milliseconds: Long): String {
 }
 
 @Composable
-private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String) {
+private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform: List<Int>? = null) {
     val context = LocalContext.current
     val player = remember(url) { ExoPlayer.Builder(context).build() }
     var isPlaying by remember(player) { mutableStateOf(false) }
@@ -2912,7 +2915,8 @@ private fun MessengerMessageBubble(
                                         url = url!!,
                                         sizeLabel = message.attachmentSize?.let {
                                             (it / 1024).coerceAtLeast(1).toString().plus(" KB")
-                                        } ?: "صوت"
+                                        } ?: "صوت",
+                                        waveform = message.audioWaveform
                                     )
                                 }
                                 IconButton(onClick = { downloadAttachment(context, url!!, message.attachmentName ?: "audio.m4a") }) { Icon(Icons.Filled.Download, "دانلود صوت", tint = MaterialTheme.colorScheme.primary) }
