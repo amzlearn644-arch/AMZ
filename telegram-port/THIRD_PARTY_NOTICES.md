@@ -154,3 +154,15 @@ GPL corresponding-source requirements.
   connected to Rozhinagram's own repositories and UI state.
 - Preserve the upstream GPL-2.0-or-later license and this attribution when
   distributing modified binaries and corresponding source.
+
+## Telegram chat message sender label
+
+- Adapted behavior: incoming group message sender-name label at the start of each
+  sender group, in `android-messenger/app/src/main/java/com/amz/messenger/ChatScreen.kt`.
+- Upstream reference: `TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java`
+  at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- The label is rendered by Rozhinagram Compose and its name is resolved in one
+  batched call through the existing Supabase `ChatRepository.getMembers`.
+  No Telegram message models, account controller or network stack is used.
+- This is a focused behavior adaptation, not a port of the complete Telegram
+  ChatMessageCell. Preserve the upstream GPL-2.0-or-later notice and source/license.
