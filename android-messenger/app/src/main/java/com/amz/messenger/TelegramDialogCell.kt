@@ -16,6 +16,7 @@ package com.amz.messenger
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.amz.messenger.data.ConversationItem
+import com.amz.messenger.data.MessageDeliveryStatus
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,7 +167,7 @@ fun TelegramDialogCell(
                         Spacer(Modifier.width(3.dp))
                     }
                     Text(
-                        text = lastMessage?.let { messengerPreview(it) } ?: item.subtitle,
+                        text = lastMessage?.let { telegramDialogPreview(it) } ?: item.subtitle,
                         modifier = Modifier.weight(1f),
                         color = colors.onSurfaceVariant,
                         fontSize = 13.sp,
@@ -181,7 +184,7 @@ fun TelegramDialogCell(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = lastMessage?.createdAt?.let { messengerListTimestamp(it) }.orEmpty(),
+                    text = lastMessage?.createdAt?.let { messengerTime(it) }.orEmpty(),
                     color = if (item.unreadCount > 0) colors.primary else colors.onSurfaceVariant,
                     fontSize = 11.sp,
                     maxLines = 1
@@ -196,7 +199,7 @@ fun TelegramDialogCell(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = messengerPersianDigits(if (item.unreadCount > 999) "999+" else item.unreadCount.toString()),
+                            text = telegramDialogDigits(if (item.unreadCount > 999) "999+" else item.unreadCount.toString()),
                             color = colors.onPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
@@ -212,3 +215,19 @@ fun TelegramDialogCell(
         )
     }
 }
+
+
+private fun telegramDialogPreview(message: com.amz.messenger.data.ChatMessage): String = when {
+    message.deletedAt != null -> "این پیام حذف شد"
+    message.messageType == "image" -> "تصویر"
+    message.messageType == "gif" -> "GIF"
+    message.messageType == "video" -> "ویدئو"
+    message.messageType == "voice" -> "پیام صوتی"
+    message.messageType == "file" -> message.attachmentName ?: "فایل"
+    message.messageType == "poll" -> "نظرسنجی: " + message.body
+    else -> message.body
+}
+
+private fun telegramDialogDigits(value: String): String = value.map { ch ->
+    if (ch in '0'..'9') ('۰'.code + (ch.code - '0'.code)).toChar() else ch
+}.joinToString("")
