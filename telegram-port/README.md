@@ -48,12 +48,13 @@
 
 - سورس رسمی Telegram Android به‌صورت submodule در `telegram-port/vendor/Telegram-Android` نگهداری می‌شود.
 - commit قفل‌شده: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
-- منحنی‌های cubic-bezier انیمیشن تلگرام به شکل سازگار با Jetpack Compose در فایل زیر اقتباس شده‌اند:
-  `android-messenger/app/src/main/java/com/amz/messenger/TelegramEasings.kt`.
-- انیمیشن حذف پیام از منحنی حرکتی اقتباس‌شده استفاده می‌کند.
-- منبع و مجوز در `telegram-port/THIRD_PARTY_NOTICES.md` ثبت شده‌اند.
+- منحنی‌های cubic-bezier رسمی تلگرام در فایل `TelegramEasings.kt` به Compose منتقل شده‌اند.
+- کلاس رسمی `MessageBackgroundDrawable.java` و منحنی `EASE_OUT_QUINT` بررسی و رفتار انتخاب پیام آن (گسترش دایره‌ای رنگ انتخاب در ۲۴۰ میلی‌ثانیه) در فایل `TelegramMessageSelection.kt` برای حباب‌های پیام Compose بازنویسی و به UI متصل شده است.
+- انیمیشن پودرشدن حذف پیام حفظ شده و لایهٔ انتخاب طوری قرار گرفته که افکت پودرشدن را قطع یا clip نکند.
+- نمایش tombstone «این پیام حذف شد» از حباب‌ها حذف شده؛ پیام حذف‌شده در مسیر نمایش عادی اصلاً render نمی‌شود.
+- جزئیات اقتباس و مجوز GPL-2.0-or-later در `telegram-port/THIRD_PARTY_NOTICES.md` ثبت شده‌اند.
 - کلاینت اصلی تلگرام مبتنی بر MTProto و سرورهای تلگرام است؛ یک کلاینت آمادهٔ Supabase یا کتابخانهٔ مستقیم Compose نیست. بنابراین نباید کلاینت MTProto یا APIهای تلگرام را به‌عنوان جایگزین بک‌اند روژیناگرام وارد کرد.
-- هر جزء مستقل دیگر باید پس از بررسی وابستگی‌ها و مجوز، جداگانه port شود.
+- انتقال‌های بعدی باید روی اجزای مستقل‌تر مثل کنترل‌های رسانه/صوت و گالری متمرکز شوند؛ اجزای وابسته به MessagesController و MTProto را نمی‌توان بدون بازطراحی معماری به پروژهٔ Supabase وصل کرد.
 
 ### 5. کد گروه‌ها و کانال‌ها
 
