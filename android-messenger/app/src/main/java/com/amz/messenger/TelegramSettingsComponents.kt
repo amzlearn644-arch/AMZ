@@ -188,7 +188,6 @@ fun TelegramSettingsSwitchCell(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,
-                colors = amzSwitchColors()
             )
         }
         if (divider) {
