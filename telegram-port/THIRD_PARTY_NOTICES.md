@@ -65,6 +65,10 @@ interaction model from Telegram Android's
 - Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramWaveformSeekBarView.java`
 - The rounded vertical-bar waveform, played/unplayed coloring, progress interaction,
   and drag-to-seek behavior are adapted to a standalone Android View.
+- The current implementation also follows Telegram's width-dependent sampling rhythm:
+  it recalculates the visible bar count at approximately 3dp per bar, maps the stored
+  5-bit amplitude samples to that width, and uses the upstream 7dp half-height scale.
+  This keeps the waveform proportions consistent across different bubble widths.
 - Telegram's `MessageObject`, `MediaController`, `Theme`, animation, and message-cell
   dependencies are not imported. Playback remains on Rozhinagram's Media3 player.
 - Rozhinagram samples real microphone peak amplitude from `MediaRecorder` while a
@@ -73,5 +77,7 @@ interaction model from Telegram Android's
   worker and message repository. Existing messages and non-recorded audio files
   without waveform metadata continue to use the ordinary Telegram-adapted seek bar.
 - This is a focused adaptation of selected behavior, not a complete port of
-  Telegram's original class. The upstream project is GPL-2.0-or-later; retain this
-  notice and the corresponding source/license when distributing modified binaries.
+  Telegram's original class. The upstream source revision is pinned to
+  `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`. The upstream project is
+  GPL-2.0-or-later; retain this notice and the corresponding source/license when
+  distributing modified binaries.
