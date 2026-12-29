@@ -84,6 +84,14 @@ of Telegram's chat avatar/status treatment. It displays the online dot only when
 Rozhinagram's existing last-seen privacy rules permit it. The existing Supabase
 presence source and privacy filtering remain unchanged.
 
+Group message cells now show the sender's display name at the start of each incoming
+sender group, using one batched read through Rozhinagram's existing
+`ChatRepository.getMembers`. This adapts the sender-name treatment found in
+Telegram's `ChatMessageCell` while keeping member/profile authorization and data
+retrieval within the current Supabase repository. The rest of the message body,
+reply, media, selection, delivery and deletion flows remain in the existing
+Rozhinagram Compose implementation.
+
 These are focused UI adaptations, not imports of Telegram's complete
 `DialogsActivity`, `ChatActivity`, `DialogCell`, or account/presence controllers.
 
