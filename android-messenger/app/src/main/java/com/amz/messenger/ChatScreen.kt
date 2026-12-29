@@ -2442,13 +2442,15 @@ private fun MessengerMessageBubble(
     onReaction: (String) -> Unit,
     attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null
 ) {
+    // Telegram removes deleted messages from the timeline; never render a tombstone.
+    if (message.deletedAt != null) return
     val mine = message.senderId == userId
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val imageScope = rememberCoroutineScope()
-    val emojiOnly = message.deletedAt == null &&
-        (message.messageType == "sticker" || (message.messageType == "text" && isEmojiOnlyMessage(message.body)))
-    val inlineTextMetadata = message.deletedAt == null &&
+    val emojiOnly =
+        message.messageType == "sticker" || (message.messageType == "text" && isEmojiOnlyMessage(message.body))
+    val inlineTextMetadata =
         message.messageType !in setOf("sticker", "poll", "image", "gif", "video", "voice", "file") &&
         !emojiOnly
     val maxBubbleWidth = (configuration.screenWidthDp.dp - 16.dp) * 0.80f
@@ -2613,9 +2615,7 @@ private fun MessengerMessageBubble(
                     }
                     Spacer(Modifier.height(5.dp))
                 }
-                if (message.deletedAt != null) {
-                    Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else when (message.messageType) {
+                when (message.messageType) {
                     "sticker" -> Text(
                         message.body,
                         fontSize = if (emojiOnly) 40.sp else 46.sp,
@@ -2857,9 +2857,7 @@ private fun MessengerMessageBubble(
                         }
                     }
                     else -> {
-                        if (message.deletedAt != null) {
-                            Text("این پیام حذف شد", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else if (emojiOnly) {
+                        if (emojiOnly) {
                             Text(
                                 message.body,
                                 fontSize = 40.sp,
