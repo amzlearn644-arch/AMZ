@@ -109,7 +109,7 @@ internal fun MessengerSharedMediaGallery(
         }
     }
 
-    LaunchedEffect(gridState, hasOlderHistory, loadingOlder, allMessages.size, mediaMessages.size) {
+    LaunchedEffect(gridState, hasOlderHistory, allMessages.size, mediaMessages.size) {
         snapshotFlow {
             Triple(
                 gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
@@ -117,8 +117,8 @@ internal fun MessengerSharedMediaGallery(
                 allMessages.size
             )
         }.collectLatest { (lastVisible, visibleCount, loadedCount) ->
-            if (hasOlderHistory && !loadingOlder && visibleCount > 0 &&
-                lastVisible >= visibleCount - 6
+            if (hasOlderHistory && !loadingOlder &&
+                (visibleCount == 0 || lastVisible >= visibleCount - 6)
             ) {
                 val cursor = allMessages.minByOrNull {
                     runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(Long.MAX_VALUE)
