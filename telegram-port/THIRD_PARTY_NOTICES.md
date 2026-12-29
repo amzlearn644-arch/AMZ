@@ -81,3 +81,15 @@ interaction model from Telegram Android's
   `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`. The upstream project is
   GPL-2.0-or-later; retain this notice and the corresponding source/license when
   distributing modified binaries.
+
+## Shared voice playback behavior
+
+- Rozhinagram now routes all inline voice-message cells through
+  `com.amz.messenger.media.MessengerAudioPlayback`, a single AndroidX Media3
+  player for the app process.
+- This reproduces the single-active-voice interaction expected from Telegram's
+  media-controller architecture: starting another voice message replaces the
+  current item instead of allowing multiple message rows to play independently.
+- This coordinator is an original Rozhinagram implementation of the interaction
+  pattern; Telegram's `MediaController` source is not copied. It keeps the
+  existing Supabase Storage URLs and does not add Telegram networking.
