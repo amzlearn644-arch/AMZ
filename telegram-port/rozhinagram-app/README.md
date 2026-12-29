@@ -19,6 +19,10 @@ The app connects to the existing Supabase API URL with its public publishable ke
 
 Existing account, profile, conversation, message, receipt, device-registration, storage and Edge Function infrastructure is reused. No database schema migration is required for this first connection step. Do not reset, truncate, rename or delete existing data.
 
+## Push notifications
+
+The experimental package explicitly selects the existing production Pushy app identity (`com.rozhinagram.app`) before Pushy is initialized, while keeping the Pushy secret API key server-side. This must be validated on a physical device after build.
+
 ## Telegram source
 
 The official Telegram Android source remains pinned as a Git submodule. Its client is built around Telegram's own MTProto backend and is not a drop-in Supabase client or Compose UI library. Reuse its UI/interaction components selectively where their dependencies can be isolated, retain GPL notices/source obligations, and keep Rozhinagram branding and service identity. Do not connect this application to Telegram's production services.
