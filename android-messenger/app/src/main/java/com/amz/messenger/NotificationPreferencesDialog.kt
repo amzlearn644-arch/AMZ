@@ -31,13 +31,49 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
         loading = false
     }
     MessengerFullScreenPage("تنظیمات اعلان‌ها", onDismiss) {
-        if (loading) CircularProgressIndicator()
-        else {
-            PreferenceSwitch("پیام‌های خصوصی", preferences.messagesEnabled) { preferences = preferences.copy(messagesEnabled = it) }
-            PreferenceSwitch("گروه‌ها", preferences.groupsEnabled) { preferences = preferences.copy(groupsEnabled = it) }
-            PreferenceSwitch("کانال‌ها", preferences.channelsEnabled) { preferences = preferences.copy(channelsEnabled = it) }
-            PreferenceSwitch("استوری‌ها", preferences.storiesEnabled) { preferences = preferences.copy(storiesEnabled = it) }
-            PreferenceSwitch("نمایش متن پیام در اعلان", preferences.previewEnabled) { preferences = preferences.copy(previewEnabled = it) }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            TelegramSettingsSection("اعلان‌های گفتگو")
+            TelegramSettingsSwitchCell(
+                title = "پیام‌های خصوصی",
+                subtitle = "اعلان پیام‌های گفتگوهای دونفره",
+                checked = preferences.messagesEnabled,
+                onCheckedChange = { preferences = preferences.copy(messagesEnabled = it) },
+                icon = androidx.compose.material.icons.Icons.Filled.Person
+            )
+            TelegramSettingsSwitchCell(
+                title = "گروه‌ها",
+                subtitle = "اعلان پیام‌های گروهی",
+                checked = preferences.groupsEnabled,
+                onCheckedChange = { preferences = preferences.copy(groupsEnabled = it) },
+                icon = androidx.compose.material.icons.Icons.Filled.Groups
+            )
+            TelegramSettingsSwitchCell(
+                title = "کانال‌ها",
+                subtitle = "اعلان پست‌های کانال‌ها",
+                checked = preferences.channelsEnabled,
+                onCheckedChange = { preferences = preferences.copy(channelsEnabled = it) },
+                icon = androidx.compose.material.icons.Icons.Filled.Campaign
+            )
+            TelegramSettingsSection("استوری و پیش‌نمایش")
+            TelegramSettingsSwitchCell(
+                title = "استوری‌ها",
+                subtitle = "اعلان استوری‌های جدید",
+                checked = preferences.storiesEnabled,
+                onCheckedChange = { preferences = preferences.copy(storiesEnabled = it) },
+                icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome
+            )
+            TelegramSettingsSwitchCell(
+                title = "نمایش متن پیام در اعلان",
+                subtitle = "در صورت خاموش‌بودن، محتوای پیام در اعلان پنهان می‌شود.",
+                checked = preferences.previewEnabled,
+                onCheckedChange = { preferences = preferences.copy(previewEnabled = it) },
+                icon = androidx.compose.material.icons.Icons.Filled.Visibility,
+                divider = false
+            )
         }
         Spacer(Modifier.height(20.dp))
         Button(enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -59,10 +95,3 @@ fun NotificationPreferencesDialog(userId: String, repository: ChatRepository, on
     }
 }
 
-@Composable
-private fun PreferenceSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
