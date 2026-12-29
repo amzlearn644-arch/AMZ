@@ -12,6 +12,7 @@ import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 
 object MessengerAudioPlayback {
@@ -48,7 +49,7 @@ object MessengerAudioPlayback {
             player.setMediaItem(MediaItem.fromUri(url))
             player.prepare()
         }
-        if (player.playbackState == ExoPlayer.STATE_ENDED) {
+        if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
         }
         player.play()
