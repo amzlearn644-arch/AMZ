@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material.icons.Icons
@@ -94,6 +95,7 @@ internal fun MessengerSharedMediaGallery(
     var allMessages by remember(messages) { mutableStateOf(messages) }
     var selectedCategory by remember { mutableStateOf("all") }
     var loadingOlder by remember { mutableStateOf(false) }
+    val loadingOlderState by rememberUpdatedState(loadingOlder)
     var hasOlderHistory by remember { mutableStateOf(true) }
     val gridState = rememberLazyGridState()
     val allMediaMessages = remember(allMessages) {
@@ -117,7 +119,7 @@ internal fun MessengerSharedMediaGallery(
                 allMessages.size
             )
         }.collectLatest { (lastVisible, visibleCount, loadedCount) ->
-            if (hasOlderHistory && !loadingOlder &&
+            if (hasOlderHistory && !loadingOlderState &&
                 (visibleCount == 0 || lastVisible >= visibleCount - 6)
             ) {
                 val cursor = allMessages.minByOrNull {
