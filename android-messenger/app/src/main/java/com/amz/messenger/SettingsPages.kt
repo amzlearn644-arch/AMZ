@@ -111,19 +111,16 @@ fun MessengerDataStoragePage(onDismiss: () -> Unit) {
     }
 
     MessengerFullScreenPage("داده و حافظه", onDismiss) {
-        Text("حافظهٔ موقت برنامه", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (refreshing || clearing) "در حال محاسبه..." else formatRozhinaBytes(cacheBytes),
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
+        TelegramSettingsSection("مصرف حافظه")
+        TelegramSettingsCell(
+            title = "حافظهٔ موقت برنامه",
+            subtitle = "فایل‌های موقت، داده‌های آفلاین و ادامهٔ آپلود",
+            value = if (refreshing || clearing) "…" else formatRozhinaBytes(cacheBytes),
+            showChevron = false,
+            divider = false
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "با پاک‌کردن کش، فایل‌های موقت، پیام‌ها و گفتگوهای ذخیره‌شده برای مشاهدهٔ آفلاین و اطلاعات ادامهٔ آپلود حذف می‌شوند. پیام‌های اصلی روی سرور، حساب کاربری و تنظیمات برنامه حذف نمی‌شوند.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp
+        TelegramSettingsInfo(
+            "با پاک‌کردن کش، فایل‌های موقت، پیام‌ها و گفتگوهای ذخیره‌شده برای مشاهدهٔ آفلاین و اطلاعات ادامهٔ آپلود حذف می‌شوند. پیام‌های اصلی روی سرور، حساب کاربری و تنظیمات برنامه حذف نمی‌شوند."
         )
         Spacer(Modifier.height(18.dp))
         Button(
