@@ -2503,12 +2503,6 @@ private fun MessengerMessageBubble(
             modifier = Modifier
                 .padding(top = if (groupFirst) 5.dp else 2.dp, bottom = 0.dp)
                 .widthIn(max = maxBubbleWidth)
-                .telegramMessageSelectionBackground(
-                    shape = bubbleShape,
-                    backgroundColor = bubbleBaseColor,
-                    selectedColor = Color(0xFFA85F34),
-                    selected = selected && !emojiOnly
-                )
                 // Physically drag the bubble from right to left; snap back with a spring.
                 .graphicsLayer {
                     translationX = dragOffset
@@ -2550,6 +2544,12 @@ private fun MessengerMessageBubble(
                         }
                     }
                 }
+                .telegramMessageSelectionBackground(
+                    shape = bubbleShape,
+                    backgroundColor = bubbleBaseColor,
+                    selectedColor = Color(0xFFA85F34),
+                    selected = selected && !emojiOnly
+                )
                 .pointerInput(message.id) {
                     var horizontalDistance = 0f
                     val replyThreshold = 72.dp.toPx()
