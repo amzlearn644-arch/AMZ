@@ -94,8 +94,9 @@ internal data class TelegramMessageBubbleShape(
             path.quadraticTo(right, bottom, right, bottom - br)
             path.lineTo(right, top + tr)
             path.quadraticTo(right, top, right - tr, top)
-            path.lineTo(left + tl, top)
-            path.quadraticTo(left, top, left, top + tl)
+            val bubbleLeft = left + tailInset
+            path.lineTo(bubbleLeft + tl, top)
+            path.quadraticTo(bubbleLeft, top, bubbleLeft, top + tl)
             if (hasTail && lastInGroup) {
                 path.lineTo(left + tailInset, bottom - tailHeight)
                 path.cubicTo(
