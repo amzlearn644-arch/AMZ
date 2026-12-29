@@ -13,6 +13,12 @@ import java.io.File
 
 class AMZApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
+        // The isolated TGPORT package reuses the already-configured Pushy app identity
+        // from the production package. This must run before Pushy.register()/listen().
+        if (BuildConfig.APPLICATION_ID == "com.rozhinagram.experimental.tgport") {
+            runCatching { me.pushy.sdk.Pushy.setAppId("com.rozhinagram.app", this) }
+                .onFailure { android.util.Log.e("Rozhinagram-Push", "Could not select the shared Pushy app identity", it) }
+        }
         super.onCreate()
         runCatching { me.pushy.sdk.Pushy.toggleForegroundService(true, this) }
             .onFailure { android.util.Log.e("Rozhinagram-Push", "Could not enable Pushy foreground service", it) }
