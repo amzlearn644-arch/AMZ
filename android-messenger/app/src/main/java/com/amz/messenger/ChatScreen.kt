@@ -1884,121 +1884,38 @@ fun MessengerChatScreen(
                     )
                     }
 
-                    Box {
-                        IconButton(onClick = { attachmentMenuExpanded = true }) {
-                            Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                        }
-                        DropdownMenu(
-                            expanded = attachmentMenuExpanded,
-                            onDismissRequest = { attachmentMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("ارسال فایل") },
-                                leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    attachmentPicker.launch(arrayOf("*/*"))
+                    IconButton(onClick = { attachmentMenuExpanded = true }) {
+                        Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    }
+                    if (attachmentMenuExpanded) {
+                        com.amz.messenger.telegramport.TelegramAttachmentSheet(
+                            silentEnabled = silentNextMessage,
+                            canSchedule = messageText.isNotBlank() && !busy,
+                            onDismiss = { attachmentMenuExpanded = false },
+                            onAction = { action ->
+                                attachmentMenuExpanded = false
+                                when (action) {
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.PHOTO ->
+                                        imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.VIDEO ->
+                                        videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.FILE ->
+                                        attachmentPicker.launch(arrayOf("*/*"))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.AUDIO ->
+                                        attachmentPicker.launch(arrayOf("audio/*"))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.POLL ->
+                                        showCreatePollDialog = true
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.STICKERS ->
+                                        showStickerPicker = true
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.TTL ->
+                                        ttlMenuExpanded = true
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.SCHEDULE ->
+                                        showScheduleDialog = true
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.SILENT ->
+                                        silentNextMessage = !silentNextMessage
                                 }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("انتخاب چند فایل") },
-                                leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    multipleFilesPicker.launch(arrayOf("*/*"))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("انتخاب چند عکس و ویدئو") },
-                                leadingIcon = { Icon(Icons.Outlined.Collections, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    multipleMediaPicker.launch(
-                                        androidx.activity.result.PickVisualMediaRequest(
-                                            ActivityResultContracts.PickVisualMedia.ImageAndVideo
-                                        )
-                                    )
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("ارسال تصویر") },
-                                leadingIcon = { Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("ارسال ویدئو") },
-                                leadingIcon = { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("نظرسنجی") },
-                                leadingIcon = { Icon(Icons.Filled.Poll, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    showCreatePollDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("استیکرها") },
-                                leadingIcon = { Icon(Icons.Outlined.Stars, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    showStickerPicker = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("زمان حذف خودکار") },
-                                leadingIcon = { Icon(Icons.Filled.Timer, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    ttlMenuExpanded = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("زمان‌بندی ارسال") },
-                                leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
-                                enabled = messageText.isNotBlank() && !busy,
-                                onClick = {
-                                    attachmentMenuExpanded = false
-                                    showScheduleDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (silentNextMessage) "غیرفعال‌کردن ارسال بی‌صدا" else "ارسال بی‌صدا") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
-                                enabled = messageText.isNotBlank() && !busy,
-                                onClick = {
-                                    silentNextMessage = !silentNextMessage
-                                    attachmentMenuExpanded = false
-                                }
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = ttlMenuExpanded,
-                            onDismissRequest = { ttlMenuExpanded = false }
-                        ) {
-                            listOf(
-                                0L to "بدون زمان",
-                                60L to "۱ دقیقه",
-                                3600L to "۱ ساعت",
-                                86400L to "۱ روز",
-                                604800L to "۷ روز"
-                            ).forEach { (seconds, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        messageTtlSeconds = seconds
-                                        ttlMenuExpanded = false
-                                    }
-                                )
                             }
-                        }
+                        )
                     }
 
                     IconButton(
