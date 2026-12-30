@@ -1891,9 +1891,9 @@ fun MessengerChatScreen(
                                 attachmentMenuExpanded = false
                                 when (action) {
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.PHOTO ->
-                                        imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.VIDEO ->
-                                        videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.FILE ->
                                         attachmentPicker.launch(arrayOf("*/*"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.AUDIO ->
