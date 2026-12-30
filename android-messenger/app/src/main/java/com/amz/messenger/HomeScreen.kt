@@ -443,6 +443,12 @@ fun MessengerHome(
                     onClick = { tab = MessengerTab.CONTACTS; scope.launch { drawer.close() } }
                 )
                 DrawerButton(
+                    icon = Icons.Filled.Call,
+                    label = "تماس‌ها",
+                    selected = tab == MessengerTab.CALLS,
+                    onClick = { tab = MessengerTab.CALLS; scope.launch { drawer.close() } }
+                )
+                DrawerButton(
                     icon = Icons.Filled.Bookmark,
                     label = "پیام‌های ذخیره‌شده",
                     selected = tab == MessengerTab.SAVED,
@@ -502,21 +508,13 @@ fun MessengerHome(
                     title = {
                         if (selectedConversationIds.isNotEmpty()) {
                             Text("${selectedConversationIds.size} گفتگو انتخاب شد", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        } else Row(
-                            modifier = Modifier.clickable { showProfile = true },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "Rozhinagram", 36)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    if (connectionStatus == "Rozhinagram") "Rozhinagram" else "Connecting…",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                        } else Text(
+                            "Rozhinagram",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            maxLines = 1,
+                            modifier = Modifier.clickable { showProfile = true }
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = {
@@ -581,43 +579,18 @@ fun MessengerHome(
                             IconButton(onClick = { showSearch = true }) {
                                 Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary)
                             }
+                            IconButton(onClick = {
+                                newChatStartsInGroup = false
+                                showNewChat = true
+                            }) {
+                                Icon(Icons.Filled.Edit, "پیام جدید", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (selectedConversationIds.isEmpty()) MessengerBottomBar(selected = tab, onSelect = { next ->
-                    selectedConversationIds = emptySet()
-                    selected = null
-                    tab = next
-                    selectedCustomFolderId = null
-                    if (next == MessengerTab.CHATS) folder = MessengerFolder.ALL
-                })
-            },
-            floatingActionButton = {
-                if (tab == MessengerTab.CHATS && selectedConversationIds.isEmpty()) Box {
-                    FloatingActionButton(
-                        onClick = { addMenuExpanded = true },
-                        containerColor = messengerAccent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ) { Icon(Icons.Filled.Add, "گفتگوی جدید", tint = MaterialTheme.colorScheme.onPrimary) }
-                    DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("چت جدید") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = { addMenuExpanded = false; newChatStartsInGroup = false; showNewChat = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("گروه جدید") }, leadingIcon = { Icon(Icons.Filled.GroupAdd, null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = { addMenuExpanded = false; newChatStartsInGroup = true; showNewChat = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("کانال جدید") }, leadingIcon = { Icon(Icons.Filled.Campaign, null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = { addMenuExpanded = false; showNewChannel = true }
-                        )
-                    }
-                }
-            }
+
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 AnimatedContent(
