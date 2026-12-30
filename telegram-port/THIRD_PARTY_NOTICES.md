@@ -270,3 +270,12 @@ GPL corresponding-source requirements.
 - The adaptation reuses Telegram's member-list row hierarchy, avatar/name/subtitle layout and role/action presentation. It is connected to Rozhinagram Profile/MemberRow and existing Supabase repository callbacks; the helper rules only control UI affordances and do not replace server authorization.
 - Telegram's BaseFragment, MessagesController, TLRPC, account/session and MTProto member-management stack are not imported.
 - Preserve GPL-2.0-or-later attribution and corresponding source/license obligations for derivative distribution.
+
+
+## Telegram appearance/theme interaction adaptation — Phase 7
+
+- Rozhinagram file: `android-messenger/app/src/main/java/com/amz/messenger/MessengerAppearancePage.kt`.
+- Upstream source: `TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java`, Telegram Android pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- The Compose page adapts the theme-choice, accent-palette selection and live-preview interaction patterns. It uses Rozhinagram's `AMZThemeState`, `MessengerChatStyleState`, MaterialTheme and local SharedPreferences; Telegram Theme/ThemeDescription, account/session and storage internals are not imported.
+- Existing `TelegramSettingsComponents.kt` cells are reused; the new page does not introduce Telegram account, network or MTProto dependencies.
+- Preserve GPL-2.0-or-later attribution, upstream LICENSE and corresponding-source obligations for derivative distribution.
