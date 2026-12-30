@@ -41,6 +41,9 @@ import com.amz.messenger.telegramport.TelegramDrawerLayout
 import com.amz.messenger.telegramport.TelegramProfileIdentityHeader
 import com.amz.messenger.telegramport.TelegramAuthTextField
 import com.amz.messenger.telegramport.TelegramAuthPrimaryButton
+import com.amz.messenger.telegramport.TelegramPeopleSearchRules
+import com.amz.messenger.telegramport.TelegramPeopleSearchField
+import com.amz.messenger.telegramport.TelegramPersonRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1278,26 +1281,43 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        val clean = TelegramPeopleSearchRules.normalizeQuery(query)
+        if (!TelegramPeopleSearchRules.shouldSearch(query)) {
+            people = emptyList()
+            searching = false
+        } else {
+            delay(280)
+            searching = true
+            people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
+            searching = false
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        OutlinedTextField(query, {
-            query = it
-            scope.launch { people = runCatching { repository.searchUsers(it) }.getOrDefault(emptyList()) }
-        }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جستجوی نام کاربری") }, leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) })
-        if (query.trim().length < 3) MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
-        else if (people.isEmpty()) MessengerEmpty("کاربری پیدا نشد", "نام کاربری را دوباره بررسی کن.")
-        else LazyColumn {
-            items(people, key = { it.id }) { person ->
-                Row(Modifier.fillMaxWidth().clickable { onOpen(person) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val isContact = conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" }
-                    val canShowPhoto = person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && isContact)
-                    MessengerAvatar(if (canShowPhoto) person.avatarUrl else null, person.displayName, 45)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(person.displayName, fontWeight = FontWeight.SemiBold)
-                        Text(messengerUsername(person.username), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TelegramPeopleSearchField(value = query, onValueChange = { query = it })
+        Spacer(Modifier.height(10.dp))
+        when {
+            !TelegramPeopleSearchRules.shouldSearch(query) ->
+                MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
+            searching -> Row(
+                Modifier.fillMaxWidth().padding(18.dp),
+                horizontalArrangement = Arrangement.Center
+            ) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            people.isEmpty() -> MessengerEmpty("کاربری پیدا نشد", "نام یا نام کاربری را دوباره بررسی کن.")
+            else -> LazyColumn {
+                items(people, key = { it.id }) { person ->
+                    val isContact = conversations.any {
+                        it.peerId == person.id && it.conversation.conversationType == "direct"
                     }
-                    Icon(Icons.Filled.Chat, null, tint = messengerAccent)
+                    TelegramPersonRow(
+                        profile = person,
+                        isExistingContact = isContact,
+                        onClick = { onOpen(person) }
+                    )
+                    HorizontalDivider()
                 }
             }
         }
@@ -1320,11 +1340,10 @@ private fun MessengerNewChat(
     var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var selected by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(query) {
-        val clean = query.trim()
-        if (clean.length < 3) {
+        val clean = TelegramPeopleSearchRules.normalizeQuery(query)
+        if (!TelegramPeopleSearchRules.shouldSearch(query)) {
             people = emptyList()
             searching = false
         } else {
@@ -1362,40 +1381,47 @@ private fun MessengerNewChat(
             Spacer(Modifier.height(8.dp))
             Text("انتخاب اعضا • ${messengerPersianDigits(selected.size.toString())}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedTextField(
-            query,
-            { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("جستجوی نام کاربری (حداقل ۳ حرف)") },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) }
+        TelegramPeopleSearchField(
+            value = query,
+            onValueChange = { query = it },
+            hint = "جستجوی نام یا نام کاربری (حداقل ۳ حرف)"
         )
         Spacer(Modifier.height(8.dp))
         when {
-            query.trim().length < 3 -> MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
-            searching -> Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام کاربری را بررسی کن.")
+            !TelegramPeopleSearchRules.shouldSearch(query) ->
+                MessengerEmpty("جستجوی مخاطب", "برای نمایش پیشنهادها حداقل سه حرف وارد کن.")
+            searching -> Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.Center
+            ) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            people.isEmpty() -> MessengerEmpty("مخاطبی پیدا نشد", "نام یا نام کاربری را بررسی کن.")
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
                 items(people, key = { it.id }) { person ->
                     val checked = selected.any { it.id == person.id }
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            if (group) selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
-                            else onOpen(person)
-                        }.padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MessengerAvatar(
-                            if (person.profilePhotoVisibility == "everyone" || (person.profilePhotoVisibility == "contacts" && conversations.any { it.peerId == person.id && it.conversation.conversationType == "direct" })) person.avatarUrl else null,
-                            person.displayName, 42
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(person.displayName, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text(messengerUsername(person.username), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (group) Checkbox(checked, { selected = if (it) selected + person else selected.filterNot { p -> p.id == person.id } })
+                    val isContact = conversations.any {
+                        it.peerId == person.id && it.conversation.conversationType == "direct"
                     }
+                    TelegramPersonRow(
+                        profile = person,
+                        isExistingContact = isContact,
+                        onClick = {
+                            if (group) {
+                                selected = if (checked) selected.filterNot { it.id == person.id } else selected + person
+                            } else {
+                                onOpen(person)
+                            }
+                        },
+                        trailingContent = {
+                            if (group) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { enabled ->
+                                        selected = if (enabled) selected + person else selected.filterNot { it.id == person.id }
+                                    }
+                                )
+                            }
+                        }
+                    )
                     HorizontalDivider()
                 }
             }
@@ -1408,7 +1434,11 @@ private fun MessengerNewChat(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ساخت گروه") }
         } else {
-            OutlinedButton(onClick = { group = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.GroupAdd, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("ساخت گروه جدید") }
+            OutlinedButton(onClick = { group = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.GroupAdd, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("ساخت گروه جدید")
+            }
         }
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
