@@ -34,8 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -185,8 +183,7 @@ fun MessengerChatScreen(
     }
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
-    val listState = rememberLazyListState()
-    var hasPerformedInitialScroll by remember(item.conversation.id) { mutableStateOf(false) }
+    var pendingRestorePosition by remember(item.conversation.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -504,41 +501,7 @@ fun MessengerChatScreen(
         }.getOrDefault(0)
     }
 
-    LaunchedEffect(listState, item.conversation.id) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .collectLatest { firstVisible ->
-                if (firstVisible <= 1 && messages.isNotEmpty() && hasOlderMessages && !loadingOlderMessages && initialMessageId == null) {
-                    val cursor = messages.firstOrNull()?.createdAt ?: return@collectLatest
-                    loadingOlderMessages = true
-                    val oldIndex = listState.firstVisibleItemIndex
-                    val oldOffset = listState.firstVisibleItemScrollOffset
-                    val older = runCatching { repository.getOlderMessages(item.conversation.id, userId, cursor, 50) }.getOrDefault(emptyList())
-                    if (older.isEmpty()) hasOlderMessages = false
-                    else {
-                        val distinct = older.filterNot { old -> messages.any { it.id == old.id } }
-                        if (distinct.isEmpty()) hasOlderMessages = false
-                        else {
-                            val newDayHeaders = distinct.indices.count { i ->
-                                (i == 0 && messengerDateKey(distinct[i].createdAt) != messengerDateKey(messages.first().createdAt)) ||
-                                    (i > 0 && messengerDateKey(distinct[i - 1].createdAt) != messengerDateKey(distinct[i].createdAt))
-                            }
-                            messages = (distinct + messages).distinctBy { it.id }
-                            // Every older page extends the bounded encrypted offline window.
-                            runCatching {
-                                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    encryptedMessageCache.write(userId, item.conversation.id, messages)
-                                }
-                            }.onFailure { Log.w("AMZ-Chat", "Could not update offline cache after history paging", it) }
-                            withFrameNanos { }
-                            runCatching { listState.scrollToItem(oldIndex + distinct.size + newDayHeaders, oldOffset) }
-                            if (distinct.size < 50) hasOlderMessages = false
-                        }
-                    }
-                    loadingOlderMessages = false
-                }
-            }
-    }
+
 
     LaunchedEffect(chatRetryRequested) {
         if (chatRetryRequested) {
@@ -585,35 +548,7 @@ fun MessengerChatScreen(
         }
     }
 
-    LaunchedEffect(displayedMessages.size, autoScrollToLatest, activeTopicId) {
-        if (autoScrollToLatest && displayedMessages.isNotEmpty() && initialMessageId == null) {
-            val dateSeparators = displayedMessages.indices.count { index ->
-                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
-            }
-            val topicHeader = if (activeTopicName != null) 1 else 0
-            val targetIndex = (displayedMessages.lastIndex + dateSeparators + topicHeader).coerceAtLeast(0)
-            if (!hasPerformedInitialScroll) {
-                listState.scrollToItem(targetIndex)
-                hasPerformedInitialScroll = true
-            } else {
-                listState.animateScrollToItem(targetIndex)
-            }
-            autoScrollToLatest = false
-        }
-    }
 
-    var didJumpToSearchResult by remember(item.conversation.id, initialMessageId) { mutableStateOf(false) }
-    LaunchedEffect(initialMessageId, displayedMessages) {
-        val targetIndex = initialMessageId?.let { id -> displayedMessages.indexOfFirst { it.id == id } } ?: -1
-        if (!didJumpToSearchResult && targetIndex >= 0) {
-            val separatorCount = (0..targetIndex).count { index ->
-                index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(displayedMessages[index].createdAt)
-            }
-            val topicHeader = if (activeTopicName != null) 1 else 0
-            listState.animateScrollToItem(targetIndex + separatorCount + topicHeader)
-            didJumpToSearchResult = true
-        }
-    }
     fun enqueueAttachment(uri: android.net.Uri?, caption: String = "", requestCaption: Boolean = true) {
         if (uri == null) return
         runCatching {
@@ -2190,83 +2125,161 @@ fun MessengerChatScreen(
             }
         },
     ) { padding ->
-        if (displayedMessages.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor())) { MessengerEmpty(if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است", if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست.") }
-        else LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
-                .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor()),
-            contentPadding = PaddingValues(vertical = 9.dp),
-            verticalArrangement = Arrangement.Bottom
-        ) {
-            if (activeTopicName != null) item {
-                Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("موضوع: " + activeTopicName, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
-                    TextButton(onClick = { activeTopicId = null; activeTopicName = null }) { Text("نمایش همه") }
-                }
+        if (displayedMessages.isEmpty()) {
+            Box(
+                Modifier.fillMaxSize().padding(padding)
+                    .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor())
+            ) {
+                MessengerEmpty(
+                    if (activeTopicName == null) "گفتگو شروع نشده" else "موضوع خالی است",
+                    if (activeTopicName == null) "اولین پیام را بفرست." else "در این موضوع هنوز پیامی نیست."
+                )
             }
-            itemsIndexed(displayedMessages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, message ->
-                if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
-                            Text(messengerDateLabel(message.createdAt), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+        } else {
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (activeTopicName != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("موضوع: " + activeTopicName, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { activeTopicId = null; activeTopicName = null }) { Text("نمایش همه") }
                     }
                 }
-                Box(Modifier.animateItem()) {
-                    MessengerMessageBubble(
-                    message = message,
-                    replyPreview = message.replyTo?.let { replyPreviews[it] },
-                    userId = userId,
-                    repository = repository,
-                    reactions = reactions,
-                    messageStatus = if (localPendingMessages.any { it.id == message.id } || message.id in pendingTransferById) {
-                        MessageDeliveryStatus.SENDING
-                    } else {
-                        MessageStatusStore.status(message.id, messageStatuses[message.id] ?: MessageDeliveryStatus.SENT)
-                    },
-                    groupFirst = index == 0 ||
-                        displayedMessages[index - 1].senderId != message.senderId ||
-                        messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt),
-                    groupLast = index == displayedMessages.lastIndex ||
-                        displayedMessages[index + 1].senderId != message.senderId ||
-                        messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
-                    pollState = pollStates[message.id],
-                    selected = message.id in selectedMessageIds,
-                    powdering = message.id in powderingMessageIds,
-                    onReply = { replyTo = it; selectedMessage = null },
-                    onClick = {
-                        if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
-                        else quickReactionMessage = message
-                    },
-                    onLongClick = {
-                        selectedMessageIds = if (message.id in selectedMessageIds) selectedMessageIds - message.id else selectedMessageIds + message.id
-                    },
-                    onPollVote = { optionId ->
-                        scope.launch {
-                            runCatching { repository.voteInPoll(message.id, optionId, userId) }
-                                .onFailure { reportChatMessage(it.message ?: "ثبت رأی ناموفق بود.") }
-                            repository.getPollState(message.id, userId)?.let { updated ->
-                                pollStates = pollStates + (message.id to updated)
+                AndroidView(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
+                        .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor()),
+                    factory = { context -> com.amz.messenger.telegramport.TelegramChatRecyclerHost(context) },
+                    update = { host ->
+                        host.setPadding(0, (9 * host.resources.displayMetrics.density).toInt(), 0, (9 * host.resources.displayMetrics.density).toInt())
+                        host.onNearTop = { firstVisible, offsetPx ->
+                            if (
+                                firstVisible <= 1 && messages.isNotEmpty() && hasOlderMessages &&
+                                !loadingOlderMessages && initialMessageId == null
+                            ) {
+                                loadingOlderMessages = true
+                                scope.launch {
+                                    try {
+                                        val cursor = messages.firstOrNull()?.createdAt
+                                        if (cursor == null) {
+                                            hasOlderMessages = false
+                                        } else {
+                                            val older = runCatching {
+                                                repository.getOlderMessages(item.conversation.id, userId, cursor, 50)
+                                            }.getOrDefault(emptyList())
+                                            if (older.isEmpty()) {
+                                                hasOlderMessages = false
+                                            } else {
+                                                val distinct = older.filterNot { old -> messages.any { it.id == old.id } }
+                                                if (distinct.isEmpty()) {
+                                                    hasOlderMessages = false
+                                                } else {
+                                                    messages = (distinct + messages).distinctBy { it.id }
+                                                    pendingRestorePosition = (firstVisible + distinct.size) to offsetPx
+                                                    runCatching {
+                                                        withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            encryptedMessageCache.write(userId, item.conversation.id, messages)
+                                                        }
+                                                    }.onFailure { Log.w("AMZ-Chat", "Could not update offline cache after history paging", it) }
+                                                    if (distinct.size < 50) hasOlderMessages = false
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        loadingOlderMessages = false
+                                    }
+                                }
                             }
                         }
-                    },
-                    onReaction = { emoji ->
-                        scope.launch {
-                            runCatching { repository.toggleReaction(message.id, userId, emoji) }
-                                .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
-                            reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
+                        host.submitMessages(
+                            messages = displayedMessages,
+                            scrollToLatest = autoScrollToLatest && initialMessageId == null,
+                            jumpToMessageId = initialMessageId,
+                            restorePosition = pendingRestorePosition,
+                            onRestoreApplied = { pendingRestorePosition = null },
+                            renderItem = { message, index ->
+                                Column(Modifier.fillMaxWidth()) {
+                                    if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(20.dp)
+                                            ) {
+                                                Text(
+                                                    messengerDateLabel(message.createdAt),
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box {
+                                        MessengerMessageBubble(
+                                            message = message,
+                                            replyPreview = message.replyTo?.let { replyPreviews[it] },
+                                            userId = userId,
+                                            repository = repository,
+                                            reactions = reactions,
+                                            messageStatus = if (localPendingMessages.any { it.id == message.id } || message.id in pendingTransferById) {
+                                                MessageDeliveryStatus.SENDING
+                                            } else {
+                                                MessageStatusStore.status(message.id, messageStatuses[message.id] ?: MessageDeliveryStatus.SENT)
+                                            },
+                                            groupFirst = index == 0 ||
+                                                displayedMessages[index - 1].senderId != message.senderId ||
+                                                messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt),
+                                            groupLast = index == displayedMessages.lastIndex ||
+                                                displayedMessages[index + 1].senderId != message.senderId ||
+                                                messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt),
+                                            pollState = pollStates[message.id],
+                                            selected = message.id in selectedMessageIds,
+                                            powdering = message.id in powderingMessageIds,
+                                            onReply = { replyTo = it; selectedMessage = null },
+                                            onClick = {
+                                                if (selectedMessageIds.isNotEmpty()) toggleMessageSelection(message.id)
+                                                else quickReactionMessage = message
+                                            },
+                                            onLongClick = {
+                                                selectedMessageIds = if (message.id in selectedMessageIds) selectedMessageIds - message.id else selectedMessageIds + message.id
+                                            },
+                                            onPollVote = { optionId ->
+                                                scope.launch {
+                                                    runCatching { repository.voteInPoll(message.id, optionId, userId) }
+                                                        .onFailure { reportChatMessage(it.message ?: "ثبت رأی ناموفق بود.") }
+                                                    repository.getPollState(message.id, userId)?.let { updated ->
+                                                        pollStates = pollStates + (message.id to updated)
+                                                    }
+                                                }
+                                            },
+                                            onReaction = { emoji ->
+                                                scope.launch {
+                                                    runCatching { repository.toggleReaction(message.id, userId, emoji) }
+                                                        .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
+                                                    reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
+                                                }
+                                            },
+                                            attachmentTransfer = pendingTransferById[message.id],
+                                            senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
+                                            senderAvatarUrl = chatMemberProfiles[message.senderId]
+                                                ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
+                                            showGroupAvatar = isGroupConversation && message.senderId != userId &&
+                                                (index == displayedMessages.lastIndex ||
+                                                    displayedMessages[index + 1].senderId != message.senderId ||
+                                                    messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt))
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                        if (autoScrollToLatest && initialMessageId == null) {
+                            autoScrollToLatest = false
                         }
-                    },
-                    attachmentTransfer = pendingTransferById[message.id],
-                    senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
-                    senderAvatarUrl = chatMemberProfiles[message.senderId]
-                        ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
-                    showGroupAvatar = isGroupConversation && message.senderId != userId &&
-                        (index == displayedMessages.lastIndex ||
-                            displayedMessages[index + 1].senderId != message.senderId ||
-                            messengerDateKey(displayedMessages[index + 1].createdAt) != messengerDateKey(message.createdAt))
-                    )
-                }
+                    }
+                )
             }
         }
     }
