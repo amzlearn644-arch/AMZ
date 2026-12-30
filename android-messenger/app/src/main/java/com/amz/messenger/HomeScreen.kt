@@ -1356,7 +1356,7 @@ private fun MessengerContacts(
     val isSearchMode = query.isNotBlank()
     val displayedPeople = if (isSearchMode) searchResults else contacts
     val groupedPeople = displayedPeople
-        .sortedBy { (it.displayName.ifBlank { it.username }).lowercase(java.util.Locale.ROOT) }
+        .sortedBy { TelegramPeopleSearchRules.sortKey(it.displayName, it.username) }
         .groupBy { TelegramPeopleSearchRules.sectionKey(it.displayName, it.username) }
         .toSortedMap()
 
