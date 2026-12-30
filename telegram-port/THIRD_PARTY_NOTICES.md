@@ -223,3 +223,11 @@ GPL corresponding-source requirements.
   - Provides reusable auth header, section title, input, primary action, and profile identity header. Telegram authentication/session/network flows are not included.
 - Upstream: Telegram Android revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`; Copyright Nikolai Kudashov, 2013-2018; GNU GPL v. 2 or later.
 - The adaptation is connected to Rozhinagram's existing Supabase Auth and ChatRepository; no Telegram phone/SMS/OTP, MTProto, TLRPC, or Firebase code is imported. Preserve this attribution and satisfy GPL source/license obligations for distributions containing these derived components.
+
+
+## Telegram people search and contact-row presentation
+
+- Rozhinagram files: `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramPeopleComponents.kt` and `TelegramPeopleSearchRules.kt`.
+- Upstream references: `TMessagesProj/src/main/java/org/telegram/ui/ContactsActivity.java`, `Adapters/ContactsAdapter.java`, and `Cells/UserCell.java` at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- The Compose adaptation reuses the people-search/list hierarchy and user-row presentation patterns. It does not copy Telegram's `ContactsController`, `TLRPC`, account state, MTProto search, or phonebook storage.
+- Rozhinagram `Profile` models, `ChatRepository.searchUsers`, existing profile-visibility rules, and Supabase remain authoritative. Preserve GPL-2.0-or-later attribution and source/license obligations for this derivative presentation.
