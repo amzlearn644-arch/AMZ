@@ -193,22 +193,31 @@ private fun AMZMessengerTheme(content: @Composable () -> Unit) {
     var language by remember(preferences) {
         mutableStateOf(preferences.getString("app_language", "fa") ?: "fa")
     }
+    var preferencesLoaded by remember(preferences) { mutableStateOf(false) }
     LaunchedEffect(preferences) {
-        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0).coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
-        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0).coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
-        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f).coerceIn(12f, 22f)
+        MessengerChatStyleState.accentIndex = preferences.getInt("chat_accent_index", 0)
+            .coerceIn(0, MessengerChatStyleState.accentPalette.lastIndex)
+        MessengerChatStyleState.wallpaperIndex = preferences.getInt("chat_wallpaper_index", 0)
+            .coerceIn(0, MessengerChatStyleState.wallpaperPalette.lastIndex)
+        MessengerChatStyleState.messageFontSize = preferences.getFloat("chat_font_size", 14f)
+            .coerceIn(12f, 22f)
+        preferencesLoaded = true
     }
     val accentIndex = MessengerChatStyleState.accentIndex
     val wallpaperIndex = MessengerChatStyleState.wallpaperIndex
     val messageFontSize = MessengerChatStyleState.messageFontSize
     SideEffect {
-        preferences.edit()
-            .putBoolean("dark_theme", dark)
-            .putString("app_language", language)
-            .putInt("chat_accent_index", accentIndex)
-            .putInt("chat_wallpaper_index", wallpaperIndex)
-            .putFloat("chat_font_size", messageFontSize)
-            .apply()
+        // Do not write defaults before saved accent/wallpaper/font preferences
+        // have been restored; otherwise the first composition can erase them.
+        if (preferencesLoaded) {
+            preferences.edit()
+                .putBoolean("dark_theme", dark)
+                .putString("app_language", language)
+                .putInt("chat_accent_index", accentIndex)
+                .putInt("chat_wallpaper_index", wallpaperIndex)
+                .putFloat("chat_font_size", messageFontSize)
+                .apply()
+        }
     }
     AMZLanguageState.language = language
     AMZLanguageState.setLanguage = { language = if (it == "en") "en" else "fa" }
