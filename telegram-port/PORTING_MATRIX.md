@@ -279,3 +279,8 @@ Phase 7 is in progress. Do not mark complete until privacy/backend policy review
 CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52758619551 — both jobs passed. APK: https://github.com/amzlearn644-arch/AMZ/actions/runs/52758619551/artifacts/18244188606 (29,467,478 bytes; SHA-256 `b00e8493835e18889e2c3d33b59f0e10f9069fe7013c25000993fbeef59ea8a5`).
 
 Device-level validation and active-device/app-lock regression checks remain open.
+
+
+| Telegram-inspired settings / security area | Rozhinagram implementation | Status |
+|---|---|---|
+| PIN entry and secure local passcode handling | `AppLockGate.kt`, `AppLockSettingsDialog.kt`, `AppLockStore.kt`, `AppLockPinRules.kt` | Persian/Arabic/ASCII digits normalized; PBKDF2-HMAC-SHA256 salted storage retained; tests cover localized input |
