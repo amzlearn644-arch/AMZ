@@ -1500,6 +1500,7 @@ fun MessengerChatScreen(
             }.orEmpty(),
             fileName = mediaMessage.attachmentName ?: if (mediaMessage.messageType == "video") "video.mp4" else "image",
             onDismiss = { selectedGalleryMedia = null },
+            onShare = { shareAttachment(context, mediaUrl, mediaMessage.attachmentName ?: "media") },
             onPrevious = {
                 val target = selectedGalleryIndex - 1
                 if (target >= 0) scope.launch {
@@ -2616,7 +2617,20 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private fun downloadAttachment(context: android.content.Context, url: String, fileName: String) {
-    runCatching { DownloadHistoryStore(context).enqueue(url, fileName) }
+    runCatching {
+        com.amz.messenger.telegramport.RozhinagramTelegramMediaGateway(context).download(url, fileName)
+    }
+}
+
+private fun shareAttachment(context: android.content.Context, url: String, fileName: String) {
+    runCatching {
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, fileName)
+            putExtra(android.content.Intent.EXTRA_TEXT, url)
+        }
+        context.startActivity(android.content.Intent.createChooser(shareIntent, "اشتراک‌گذاری رسانه"))
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -3158,6 +3172,7 @@ private fun MessengerMessageBubble(
                 },
                 fileName = viewerMessage.attachmentName ?: if (viewerMessage.messageType == "video") "video.mp4" else "image",
                 onDismiss = { showMediaViewer = false },
+                onShare = { shareAttachment(context, url!!, message.attachmentName ?: "media") },
                 onDownload = {
                     downloadAttachment(
                         context,
