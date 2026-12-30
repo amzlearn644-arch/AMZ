@@ -1,7 +1,5 @@
 package com.amz.messenger.telegramport
 
-import java.util.Locale
-
 /**
  * Search normalization for Rozhinagram's people directory.
  * The interaction model follows Telegram Android ContactsActivity search mode,
