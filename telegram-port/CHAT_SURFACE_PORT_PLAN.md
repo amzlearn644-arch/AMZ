@@ -99,3 +99,22 @@ All actions flow back through a Rozhinagram gateway backed by the current ChatRe
 ## Acceptance criteria
 
 The work is complete only when the actual chat screen uses the integrated ported presentation clusters, all chat actions route through Rozhinagram's gateway, the old chat surface is no longer the primary renderer, CI passes, and the two-account regression suite passes. A build-only success is not sufficient.
+
+
+## Implementation progress — Phase 4 initial slice (2026-12-30)
+
+Status: **in progress; first native presentation and gateway layer committed, not yet wired as the primary renderer.**
+
+Implemented:
+- Added RecyclerView dependency to both the experimental client and the shared Android app module.
+- Added TelegramChatSurfaceView: native View header, RecyclerView timeline, message bubbles, sender label, time, edit marker, reaction summary, delivery/read ticks, long-press callback and a multi-line text composer.
+- Added RozhinagramTelegramChatGateway: maps a host-provided message Flow into Telegram presentation models and delegates send/edit/delete/reaction/read/typing/history/member operations to the existing ChatRepository.
+- Added TelegramChatPortMapper and unit tests for message kinds, delivery state, timestamps and channel posting permissions.
+- Adjusted history cursor contract to use the existing repository's timestamp cursor rather than requiring a Telegram-specific message object.
+- Added attribution and source mapping for the pinned upstream chat presentation sources.
+
+Not yet implemented:
+- The new View is not yet the primary chat renderer; the current Compose chat remains active to protect existing behavior.
+- The host Flow is not yet wired from the actual chat screen's Realtime/cache state.
+- Selection/action mode, reply/edit panels, forwarding, media cells, attachment sheet, emoji/sticker/GIF panel, voice recording and media viewer remain later slices.
+- No phase 4 completion claim until feature parity, CI, and two-account device regression pass.
