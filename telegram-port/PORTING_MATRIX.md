@@ -139,3 +139,14 @@ copied because they are coupled to Telegram account/session APIs and MTProto mod
 This completes the first settings presentation port. It does not claim that every
 Telegram settings capability (passkeys, Telegram cloud password, proxy, Telegram
 media download presets, Telegram sessions, etc.) is available in Rozhinagram.
+
+
+## Priority change: large integrated chat-surface port
+
+The next port is no longer a sequence of isolated small UI components. The approved target is a single integrated Android View-based chat surface adapted from Telegram's official client, hosted within Rozhinagram navigation and connected through a presentation-model/gateway boundary to the existing Supabase repository.
+
+The implementation scope and acceptance gates are specified in [CHAT_SURFACE_PORT_PLAN.md](CHAT_SURFACE_PORT_PLAN.md). The first vertical slice is the chat shell + message timeline + Telegram-derived message-cell cluster; the second is the composer + reply/edit panels + attachment sheet + emoji/sticker panel; the third is media viewer/playback/transfer presentation.
+
+Important: Telegram's ChatActivity.java is approximately 2.69 MB at the pinned upstream revision and depends directly on Telegram-specific MessageObject/TLRPC, MessagesController, MessagesStorage, SendMessagesHelper, MediaController, AccountInstance and many other controllers. ChatMessageCell, ChatActivityEnterView, ChatAttachAlert and EmojiView are also large and coupled. A one-file copy is not a functioning chat port. The migration must port a coherent presentation subsystem and replace its backend/controller boundary with Rozhinagram interfaces; it must not import Telegram accounts, MTProto, TLObjects, Telegram storage/network or Firebase delivery.
+
+This plan is a scope decision, not a claim that the large chat surface has already been ported. Existing Compose chat remains the active renderer until the replacement passes the documented regression gates.
