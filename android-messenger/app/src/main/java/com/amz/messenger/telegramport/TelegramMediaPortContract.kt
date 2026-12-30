@@ -12,6 +12,7 @@ data class TelegramPortMediaTransfer(
     val id: String,
     val conversationId: String,
     val userId: String,
+    val uri: String,
     val fileName: String,
     val caption: String,
     val topicId: String?,
