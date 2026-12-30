@@ -110,18 +110,25 @@ class RozhinagramTelegramChatGateway(
     override suspend fun sendText(
         conversationId: String,
         text: String,
-        replyToMessageId: String?
+        replyToMessageId: String?,
+        clientMessageId: String?,
+        ttlSeconds: Long?,
+        silent: Boolean,
+        topicId: String?
     ): TelegramPortSendResult {
         if (conversationId != item.conversation.id) return TelegramPortSendResult.Rejected("گفتگو پیدا نشد.")
         if (!TelegramChatPortMapper.canSend(item.conversation.conversationType, item.myRole)) return TelegramPortSendResult.Rejected("اجازهٔ ارسال پیام نداری.")
-        val id = UUID.randomUUID().toString()
+        val id = clientMessageId ?: UUID.randomUUID().toString()
         return try {
             repository.sendText(
                 conversationId = conversationId,
                 senderId = userId,
                 body = text,
                 replyTo = replyToMessageId,
-                clientMessageId = id
+                clientMessageId = id,
+                ttlSeconds = ttlSeconds,
+                silent = silent,
+                topicId = topicId
             )
             TelegramPortSendResult.Sent(id)
         } catch (cancelled: CancellationException) {
