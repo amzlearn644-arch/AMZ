@@ -122,7 +122,23 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                             LinearProgressIndicator(progress = { download.downloaded.toFloat() / download.total.toFloat() }, modifier = Modifier.fillMaxWidth())
                             Text((download.downloaded / 1024).toString() + " / " + (download.total / 1024).toString() + " KB", style = MaterialTheme.typography.bodySmall)
                         }
-                        if (download.status != "کامل" && download.status != "ناموفق") TextButton(onClick = { downloadStore.cancel(download.record.id); downloads = downloadStore.statuses() }) { Text("لغو دانلود") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            if (download.status == "ناموفق" || download.status == "پیدا نشد") {
+                                TextButton(
+                                    enabled = !download.record.url.isNullOrBlank(),
+                                    onClick = {
+                                        downloadStore.retry(download.record.id)
+                                        downloads = downloadStore.statuses()
+                                    }
+                                ) { Icon(Icons.Filled.Refresh, null); Text("تلاش مجدد") }
+                            }
+                            if (download.status != "کامل" && download.status != "ناموفق" && download.status != "پیدا نشد") {
+                                TextButton(onClick = {
+                                    downloadStore.cancel(download.record.id)
+                                    downloads = downloadStore.statuses()
+                                }) { Text("لغو دانلود") }
+                            }
+                        }
                     }
                 }
             }
