@@ -464,16 +464,23 @@ private fun MessengerFullscreenVideo(
             true
         )
         player.setHandleAudioBecomingNoisy(true)
+        var resumeAfterPause = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     val activity = context.mediaViewerFindActivity()
-                    if (activity?.isInPictureInPictureMode != true) player.pause()
+                    if (activity?.isInPictureInPictureMode != true) {
+                        resumeAfterPause = player.playWhenReady
+                        player.pause()
+                    }
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    if (player.mediaItemCount > 0 && player.playbackState != androidx.media3.common.Player.STATE_ENDED) {
-                        player.playWhenReady = true
+                    if (resumeAfterPause && player.mediaItemCount > 0 &&
+                        player.playbackState != androidx.media3.common.Player.STATE_ENDED
+                    ) {
+                        player.play()
                     }
+                    resumeAfterPause = false
                 }
                 else -> Unit
             }
