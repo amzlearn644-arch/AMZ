@@ -70,7 +70,8 @@ fun TelegramPersonRow(
     profile: Profile,
     isExistingContact: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     val canShowPhoto = profile.profilePhotoVisibility == "everyone" ||
         (profile.profilePhotoVisibility == "contacts" && isExistingContact)
@@ -99,7 +100,7 @@ fun TelegramPersonRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
+        if (trailingContent != null) trailingContent() else Icon(
             Icons.Filled.ChatBubbleOutline,
             contentDescription = "شروع گفتگو",
             tint = MaterialTheme.colorScheme.primary,
