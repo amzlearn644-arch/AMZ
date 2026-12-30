@@ -248,3 +248,18 @@ CI run https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187 passed b
 CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52755258524 — `build-and-test` and `backend-auth-validation` both passed. APK artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52755258524/artifacts/18243675391 (29,449,983 bytes; SHA-256 `5925f8e29b493bb0db61076c38040d8895eb5ab5a52ad2037a2ad2617574796e`).
 
 Physical-device and two-account regression testing remains a pre-release gate.
+
+
+## Phase 7 — settings, appearance and privacy (started)
+
+| Telegram Android source / behavior | Rozhinagram adaptation | Status |
+|---|---|---|
+| `ThemeActivity.java` theme selection, accent palette and preview | `MessengerAppearancePage.kt` | First Compose page wired into MessengerSettings; local SharedPreferences only |
+| Telegram settings cell and section hierarchy | `TelegramSettingsComponents.kt` | Existing Compose adaptations reused for the new page |
+| Palette bounds / safe selection | `TelegramAppearanceRules.kt`, `TelegramAppearanceRulesTest.kt` | Unit tests cover negative, oversized and empty-palette indices |
+| `SettingsActivity.java` settings grouping and search patterns | `MessengerSettings` in `HomeScreen.kt` | Existing settings retained; phase 7 review ongoing |
+| `PrivacySettingsActivity.java` privacy option grouping | `MessengerPrivacySettingsDialog` + `ChatRepository.updatePrivacySettings` | Existing Supabase-backed controls preserved; backend-policy audit remains |
+
+Pinned Telegram Android revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`. Initial CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52757020391 (both build-and-test and backend-auth-validation passed). Debug artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52757020391/artifacts/18243648120.
+
+Phase 7 is in progress. Do not mark complete until privacy/backend policy review, settings regression tests and device validation are complete.
