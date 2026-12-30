@@ -2130,9 +2130,9 @@ private fun MessengerPrivacySettingsDialog(
     onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var lastSeen by remember(profile.id) { mutableStateOf(profile.lastSeenVisibility) }
-    var photo by remember(profile.id) { mutableStateOf(profile.profilePhotoVisibility) }
-    var typing by remember(profile.id) { mutableStateOf(profile.typingVisibility) }
+    var lastSeen by remember(profile.id) { mutableStateOf(com.amz.messenger.telegramport.TelegramPrivacyRules.normalizeVisibility(profile.lastSeenVisibility)) }
+    var photo by remember(profile.id) { mutableStateOf(com.amz.messenger.telegramport.TelegramPrivacyRules.normalizeVisibility(profile.profilePhotoVisibility, "everyone")) }
+    var typing by remember(profile.id) { mutableStateOf(com.amz.messenger.telegramport.TelegramPrivacyRules.normalizeVisibility(profile.typingVisibility)) }
     var receipts by remember(profile.id) { mutableStateOf(profile.readReceiptsEnabled) }
     var searchable by remember(profile.id) { mutableStateOf(profile.isSearchable) }
     var busy by remember { mutableStateOf(false) }
@@ -2167,12 +2167,17 @@ private fun MessengerPrivacySettingsDialog(
             onClick = {
                 busy = true
                 scope.launch {
-                    runCatching {
+                    try {
                         repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts, searchable)
-                        repository.getProfile(userId)
-                    }.onSuccess(onSaved)
-                        .onFailure { onError(it.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.") }
-                    busy = false
+                        val updatedProfile = repository.getProfile(userId)
+                        onSaved(updatedProfile)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        onError(failure.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.")
+                    } finally {
+                        busy = false
+                    }
                 }
             }
         ) { Text(if (busy) "در حال ذخیره..." else "ذخیره تنظیمات") }
