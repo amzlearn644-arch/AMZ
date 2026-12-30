@@ -285,3 +285,11 @@
 - فهرست مخاطبین محلی، بخش‌بندی الفبایی/sticky headers، مدیریت/حذف مخاطب و سناریوهای privacy چندحسابی هنوز در vertical slice بعدی بررسی می‌شوند.
 - Attribution و GPL در `THIRD_PARTY_NOTICES.md` و mapping در `PORTING_MATRIX.md` ثبت شد.
 - تست‌های JUnit و assembleDebug برای این مرحله هنوز باید در CI سبز شوند؛ تست دستگاه واقعی نیز جداگانه انجام می‌شود.
+
+
+### Gate CI اولین بخش مرحلهٔ ۳
+
+- اجرای GitHub Actions روی commit `56a85155064534ac4391552f99ea853d026e4e99` موفق شد: `build-and-test = success` و `backend-auth-validation = success`.
+- Workflow: https://github.com/amzlearn644-arch/AMZ/actions/runs/52737908530
+- APK آزمایشی جدید با نام `Rozhinagram-TGPORT-debug` ساخته شد؛ حجم artifact برابر 29,369,527 بایت است.
+- اولین vertical slice مرحلهٔ ۳ اکنون **build-verified** است؛ تست دستی جستجوی چندحسابی، privacy، شروع گفتگو و انتخاب اعضای گروه روی دستگاه واقعی هنوز باقی است.
