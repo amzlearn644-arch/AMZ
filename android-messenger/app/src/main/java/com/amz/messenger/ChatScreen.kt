@@ -2125,7 +2125,7 @@ fun MessengerChatScreen(
                         emojiVisible = false
                     })
                 }
-                conversationTransfers.filter { it.status in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
+                conversationTransfers.filter { it.rawState in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
@@ -2679,7 +2679,7 @@ private fun MessengerMessageBubble(
     pollState: PollUiState?,
     onPollVote: (String) -> Unit,
     onReaction: (String) -> Unit,
-    attachmentTransfer: com.amz.messenger.data.AttachmentTransfer? = null,
+    attachmentTransfer: com.amz.messenger.telegramport.TelegramPortMediaTransfer? = null,
     senderDisplayName: String? = null,
     senderAvatarUrl: String? = null,
     showGroupAvatar: Boolean = false
@@ -2911,7 +2911,7 @@ private fun MessengerMessageBubble(
                                         modifier = Modifier.size(58.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            if (attachmentTransfer.status == "failed") {
+                                            if (attachmentTransfer.rawState == "failed") {
                                                 Icon(Icons.Filled.ErrorOutline, "ارسال ناموفق", tint = Color.White, modifier = Modifier.size(28.dp))
                                             } else {
                                                 CircularProgressIndicator(
