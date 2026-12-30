@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
+import com.amz.messenger.telegramport.TelegramPersonRow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -47,15 +48,11 @@ fun ContactsSyncDialog(repository: ChatRepository, onDismiss: () -> Unit, onErro
         else if (hasSynced && matches.isEmpty()) Text("هیچ مخاطب دارای شمارهٔ تأییدشده‌ای پیدا نشد.")
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
             items(matches, key = { it.id }) { person ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenChat(person) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MessengerAvatar(person.avatarUrl, person.displayName, 42)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(person.displayName)
-                        Text("@" + person.username, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "بازکردن گفتگو", tint = MaterialTheme.colorScheme.primary)
-                }
+                TelegramPersonRow(
+                    profile = person,
+                    isExistingContact = false,
+                    onClick = { onOpenChat(person) }
+                )
                 HorizontalDivider()
             }
         }
