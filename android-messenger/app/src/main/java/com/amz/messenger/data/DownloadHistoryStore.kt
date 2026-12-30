@@ -10,7 +10,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class DownloadRecord(val id: Long, val fileName: String, val createdAt: Long = System.currentTimeMillis())
+data class DownloadRecord(val id: Long, val fileName: String, val createdAt: Long = System.currentTimeMillis(), val url: String? = null)
 
 data class DownloadStatus(val record: DownloadRecord, val status: String, val downloaded: Long, val total: Long)
 
@@ -30,7 +30,7 @@ class DownloadHistoryStore(context: Context) {
             .setAllowedOverRoaming(false)
             .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, safeName)
         val id = manager.enqueue(request)
-        val records = all() + DownloadRecord(id, fileName)
+        val records = all() + DownloadRecord(id, fileName, url = url)
         prefs.edit().putString("records", json.encodeToString(records.takeLast(100))).apply()
         return id
     }
@@ -60,4 +60,11 @@ class DownloadHistoryStore(context: Context) {
     }
 
     fun cancel(id: Long) { manager.remove(id) }
+
+    /** Retry only while the original signed URL is still valid; otherwise caller must refresh it. */
+    fun retry(id: Long): Long? {
+        val record = all().firstOrNull { it.id == id } ?: return null
+        val source = record.url?.takeIf { it.startsWith("https://") } ?: return null
+        return enqueue(source, record.fileName)
+    }
 }
