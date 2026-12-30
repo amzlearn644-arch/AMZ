@@ -1,6 +1,7 @@
 package com.amz.messenger.telegramport
 
 import android.content.Context
+import com.amz.messenger.data.DownloadHistoryStore
 import com.amz.messenger.data.AttachmentTransferStore
 import com.amz.messenger.media.MessengerAudioPlayback
 
@@ -12,6 +13,7 @@ import com.amz.messenger.media.MessengerAudioPlayback
 class RozhinagramTelegramMediaGateway(context: Context) : TelegramMediaPortGateway {
     private val appContext = context.applicationContext
     private val transferStore = AttachmentTransferStore(appContext)
+    private val downloadStore = DownloadHistoryStore(appContext)
 
     override fun transfers(conversationId: String?, userId: String?): List<TelegramPortMediaTransfer> =
         transferStore.all()
@@ -43,6 +45,8 @@ class RozhinagramTelegramMediaGateway(context: Context) : TelegramMediaPortGatew
     override suspend fun cancel(transferId: String) = transferStore.cancel(transferId)
 
     override fun retry(transferId: String) = transferStore.retry(transferId)
+
+    override fun download(url: String, fileName: String): Long = downloadStore.enqueue(url, fileName)
 
     override fun playVoice(url: String) {
         MessengerAudioPlayback.play(appContext, url)
