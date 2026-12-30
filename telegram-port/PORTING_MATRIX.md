@@ -232,11 +232,19 @@ The initial Phase 5 CI gate (run 52746351426) and the follow-up gateway integrat
 
 CI run https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187 passed both jobs. APK artifact https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187/artifacts/18241214640, 29,450,118 bytes; artifact SHA-256 2f6207ffa1d78a6541f48f9b1b6d3c877176f389457ad69afe5ffd88d586d5f1. Device-level acceptance remains pending.
 
-## Phase 6 — groups and channels (first vertical slice)
+## Phase 6 — groups and channels (implementation + CI complete; device validation pending)
 
-| Telegram Android source | Rozhinagram adaptation | Status |
+| Telegram Android source / behavior | Rozhinagram adaptation | Status |
 |---|---|---|
-| ChatUsersActivity.java / Cells/ManageChatUserCell.java | TelegramConversationComponents.kt | Reusable member row and role presentation integrated in ConversationMembersDialog |
-| Telegram member action eligibility | TelegramConversationRules.kt + unit tests | Role labels and client-side management affordance rules are testable; Supabase remains final authority |
+| `ChatUsersActivity.java` / `Cells/ManageChatUserCell.java` | `TelegramConversationComponents.kt`, `ConversationMembersDialog` | Shared member row, avatar/name/subtitle and role presentation; GPL attribution recorded |
+| Telegram member action hierarchy | `TelegramConversationRules.kt`, `ConversationMembersDialog` | Owner/admin/member affordances, self/owner protection and admin hierarchy; unit tested |
+| Telegram admin management affordances | `AdminPermissionsDialog.kt` + `ChatRepository.setConversationAdminRole` | Granular group-admin permissions for members/topics/invites/info/messages/delete |
+| Telegram invite/join request flows | `InviteJoinDialog.kt`, `JoinRequestsDialog.kt`, ChatRepository RPC methods | Invite, expiry/use limits, join request approval/rejection |
+| Telegram public channel preview before joining | `PublicConversationPreviewDialog`, `MessengerSearchDialog` | Preview is explicit; opening search result does not auto-join |
+| Public/private discovery | `searchPublicGroups`, `searchPublicChannels`, group visibility controls | Only public groups/channels are discoverable; private groups require invite |
+| Channel publishing restrictions | ChatScreen composer gate + Supabase RLS insert policy | Subscribers cannot publish; current backend supports owner-only channel publishing and no separate channel-admin role |
+| Testable UI policy rules | `TelegramConversationRulesTest.kt` | Role labels, posting, discovery, member actions, invite and join-request permissions covered |
 
-Next Phase 6 tasks: channel preview-before-join, channel admin-only posting verification, group/channel member roles and permission flows, invite/join-request management, public/private discovery and multi-account/device validation.
+CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52755258524 — `build-and-test` and `backend-auth-validation` both passed. APK artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52755258524/artifacts/18243675391 (29,449,983 bytes; SHA-256 `5925f8e29b493bb0db61076c38040d8895eb5ab5a52ad2037a2ad2617574796e`).
+
+Physical-device and two-account regression testing remains a pre-release gate.
