@@ -2470,6 +2470,11 @@ private fun messengerPlaybackTime(milliseconds: Long): String {
 @Composable
 private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform: List<Int>? = null) {
     val context = LocalContext.current
+    val mediaGateway = remember(context.applicationContext) {
+        com.amz.messenger.telegramport.RozhinagramTelegramMediaGateway(context)
+    }
+    // Player listeners observe the shared Media3 instance; playback commands
+    // are routed through the media port boundary.
     val player = remember(context.applicationContext) { MessengerAudioPlayback.player(context) }
     var isPlaying by remember(player) { mutableStateOf(false) }
     var position by remember(player) { mutableStateOf(0L) }
@@ -2519,8 +2524,8 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
 
     LaunchedEffect(player, isPlaying, isSeeking, url) {
         while (isPlaying && !isSeeking && MessengerAudioPlayback.isCurrent(url)) {
-            position = MessengerAudioPlayback.currentPosition(url)
-            duration = MessengerAudioPlayback.currentDuration(url).takeIf { it > 0L } ?: duration
+            position = mediaGateway.voicePosition(url)
+            duration = mediaGateway.voiceDuration(url).takeIf { it > 0L } ?: duration
             delay(250)
         }
     }
@@ -2530,10 +2535,10 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
             enabled = !playbackError,
             onClick = {
                 if (player.isPlaying && MessengerAudioPlayback.isCurrent(url)) {
-                    MessengerAudioPlayback.pause(url)
+                    mediaGateway.pauseVoice(url)
                 } else {
                     playbackError = false
-                    MessengerAudioPlayback.play(context, url)
+                    mediaGateway.playVoice(url)
                 }
             }
         ) {
@@ -2563,7 +2568,7 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
                                     }
 
                                     override fun onDragFinished(progress: Float) {
-                                        MessengerAudioPlayback.seekTo(url, (progress * duration).toLong().coerceIn(0L, duration))
+                                        mediaGateway.seekVoice(url, (progress * duration).toLong().coerceIn(0L, duration))
                                         isSeeking = false
                                     }
                                 })
