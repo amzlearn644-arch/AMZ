@@ -287,3 +287,10 @@ GPL corresponding-source requirements.
 - Rozhinagram privacy settings use the existing Compose adaptations in `TelegramSettingsComponents.kt` (section headers, settings cells, switch rows, divider spacing and RTL-aware layout) inside `MessengerPrivacySettingsDialog`.
 - Telegram ContactsController, TLRPC privacy rules, MTProto requests and account/session state were not imported. Actual visibility, typing, search and read-receipt semantics are defined by Rozhinagram's Supabase migrations and tested by `TelegramPrivacyRulesTest.kt`.
 - Preserve GPL-2.0-or-later notices for the existing adapted presentation components; do not attribute Supabase privacy policy code to Telegram.
+
+
+## App lock localized input handling — Phase 7
+
+- Rozhinagram files: `AppLockPinRules.kt`, `AppLockStore.kt`, `AppLockGate.kt`, and `AppLockSettingsDialog.kt`.
+- This is a Rozhinagram-specific input-compatibility/security fix, not copied from Telegram. It normalizes Persian and Arabic-Indic digits before applying the existing salted PBKDF2-HMAC-SHA256 storage and constant-time verification.
+- No Telegram passcode/session storage implementation is imported; Telegram account, keychain and passcode internals remain excluded.
