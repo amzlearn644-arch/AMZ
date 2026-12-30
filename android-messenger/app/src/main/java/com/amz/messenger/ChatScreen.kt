@@ -266,8 +266,12 @@ fun MessengerChatScreen(
         }
     var showJoinRequests by remember(item.conversation.id) { mutableStateOf(false) }
     var showAttachmentTransfers by remember(item.conversation.id) { mutableStateOf(false) }
-    val attachmentTransferStore = remember(context) { com.amz.messenger.data.AttachmentTransferStore(context) }
-    var conversationTransfers by remember(item.conversation.id) { mutableStateOf<List<com.amz.messenger.data.AttachmentTransfer>>(emptyList()) }
+    val telegramMediaGateway = remember(context) {
+        com.amz.messenger.telegramport.RozhinagramTelegramMediaGateway(context)
+    }
+    var conversationTransfers by remember(item.conversation.id) {
+        mutableStateOf<List<com.amz.messenger.telegramport.TelegramPortMediaTransfer>>(emptyList())
+    }
     var pendingMediaUri by remember(item.conversation.id) { mutableStateOf<android.net.Uri?>(null) }
     var pendingMediaName by remember(item.conversation.id) { mutableStateOf("") }
     var pendingMediaMime by remember(item.conversation.id) { mutableStateOf("") }
@@ -277,16 +281,17 @@ fun MessengerChatScreen(
         while (isActive) {
             val snapshot = runCatching {
                 withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    attachmentTransferStore.all()
-                        .filter { it.conversationId == item.conversation.id }
-                        .sortedByDescending { it.createdAt }
+                    telegramMediaGateway.transfers(
+                        conversationId = item.conversation.id,
+                        userId = userId
+                    )
                 }
             }.getOrNull()
             if (snapshot != null && snapshot != conversationTransfers) {
                 conversationTransfers = snapshot
             }
             val hasActiveTransfer = snapshot?.any {
-                it.status in setOf("queued", "uploading", "retrying", "paused")
+                it.rawState in setOf("queued", "uploading", "retrying", "paused")
             } == true
             // Poll quickly only while an upload is active; idle chats should not
             // read SharedPreferences or trigger recomposition every 650 ms.
@@ -298,8 +303,8 @@ fun MessengerChatScreen(
         transfer.userId == userId &&
             transfer.topicId == activeTopicId &&
             transfer.id !in persistedMessageIdsForTransfers &&
-            (transfer.status in setOf("queued", "uploading", "retrying", "paused", "failed") ||
-                (transfer.status == "completed" && System.currentTimeMillis() - transfer.createdAt < 180_000L))
+            (transfer.rawState in setOf("queued", "uploading", "retrying", "paused", "failed") ||
+                (transfer.rawState == "completed" && System.currentTimeMillis() - transfer.createdAt < 180_000L))
     }
     val localAttachmentMessages = pendingAttachmentTransfers.map { transfer ->
         val mime = transfer.mimeType.orEmpty()
@@ -599,18 +604,20 @@ fun MessengerChatScreen(
             return
         }
         runCatching {
-            attachmentTransferStore.enqueue(
-                uri = uri,
-                conversationId = item.conversation.id,
-                userId = userId,
-                fileName = name,
-                ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
-                topicId = activeTopicId,
-                caption = caption,
-                mimeType = mime
+            telegramMediaGateway.enqueue(
+                com.amz.messenger.telegramport.TelegramPortMediaRequest(
+                    uri = uri,
+                    conversationId = item.conversation.id,
+                    userId = userId,
+                    fileName = name,
+                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                    topicId = activeTopicId,
+                    caption = caption,
+                    mimeType = mime
+                )
             )
         }.onSuccess {
-            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+            conversationTransfers = telegramMediaGateway.transfers(conversationId = item.conversation.id, userId = userId)
             autoScrollToLatest = true
             reportChatMessage("رسانه به گفتگو اضافه شد و در حال ارسال است.")
         }.onFailure { reportChatMessage(it.message ?: "ثبت فایل برای ارسال ناموفق بود.") }
@@ -2065,15 +2072,17 @@ fun MessengerChatScreen(
                                     recording = false
                                     if (file != null) {
                                         runCatching {
-                                            attachmentTransferStore.enqueue(
-                                                uri = android.net.Uri.fromFile(file),
-                                                conversationId = item.conversation.id,
-                                                userId = userId,
-                                                fileName = "voice.m4a",
-                                                ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
-                                                topicId = activeTopicId,
-                                                mimeType = "audio/mp4",
-                                                audioWaveform = audioWaveform
+                                            telegramMediaGateway.enqueue(
+                                                com.amz.messenger.telegramport.TelegramPortMediaRequest(
+                                                    uri = android.net.Uri.fromFile(file),
+                                                    conversationId = item.conversation.id,
+                                                    userId = userId,
+                                                    fileName = "voice.m4a",
+                                                    ttlSeconds = messageTtlSeconds.takeIf { it > 0L },
+                                                    topicId = activeTopicId,
+                                                    mimeType = "audio/mp4",
+                                                    waveform = audioWaveform
+                                                )
                                             )
                                         }.onSuccess {
                                             conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
