@@ -8,7 +8,12 @@ import android.graphics.Color as SystemBarColor
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.activity.compose.setContent
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.setContent
+import com.amz.messenger.telegramport.TelegramRootContainer
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -154,7 +159,21 @@ class MainActivity : FragmentActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        setContent { AMZMessengerTheme { AppLockGate { MessengerRoot() } } }
+        val composeHost = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { AMZMessengerTheme { AppLockGate { MessengerRoot() } } }
+        }
+        setContentView(
+            TelegramRootContainer(this).apply {
+                addView(
+                    composeHost,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+        )
     }
 }
 
