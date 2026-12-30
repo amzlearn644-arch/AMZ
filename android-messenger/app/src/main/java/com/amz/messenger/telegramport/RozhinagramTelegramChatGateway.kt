@@ -30,13 +30,22 @@ class RozhinagramTelegramChatGateway(
 
     override fun observeConversation(conversationId: String): Flow<List<TelegramPortMessage>> {
         require(conversationId == item.conversation.id) { "شناسهٔ گفتگو معتبر نیست." }
-        return messageSnapshots.transform { messages ->
+        return messageSnapshots.distinctUntilChanged().transform { messages ->
             val ids = messages.map { it.id }
-            val reactions = runCatching { repository.getReactionsForMessages(ids, userId) }
-                .getOrDefault(emptyMap())
-            val statuses = runCatching {
+            val reactions = try {
+                repository.getReactionsForMessages(ids, userId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                emptyMap()
+            }
+            val statuses = try {
                 repository.getMessageStatuses(messages.filter { it.senderId == userId }.map { it.id })
-            }.getOrDefault(emptyMap())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                emptyMap()
+            }
             emit(messages.map { message ->
                 message.toTelegramPortMessage(
                     userId = userId,
