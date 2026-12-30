@@ -98,6 +98,13 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
         }
     }
 
+    fun shouldFollowLatest(): Boolean {
+        val total = timelineAdapter.itemCount
+        if (total == 0) return true
+        val lastVisible = timelineLayout.findLastVisibleItemPosition()
+        return lastVisible == RecyclerView.NO_POSITION || lastVisible >= (total - 3).coerceAtLeast(0)
+    }
+
     fun scrollToLatest() {
         if (timelineAdapter.itemCount > 0) {
             timelineLayout.scrollToPosition(timelineAdapter.itemCount - 1)
