@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.amz.messenger.data.AttachmentTransfer
 import com.amz.messenger.telegramport.RozhinagramTelegramMediaGateway
 import com.amz.messenger.telegramport.TelegramPortTransferState
 import com.amz.messenger.data.DownloadHistoryStore
@@ -75,14 +74,14 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             if (transfer.state == TelegramPortTransferState.FAILED || transfer.state == TelegramPortTransferState.CANCELLED) {
                                 TextButton(onClick = {
-                                    store.retry(transfer.id)
-                                    transfers = store.all().sortedByDescending { it.createdAt }
+                                    mediaGateway.retry(transfer.id)
+                                    transfers = mediaGateway.transfers()
                                 }) { Icon(Icons.Filled.Refresh, null); Text("تلاش مجدد") }
                             }
                             if (transfer.state == TelegramPortTransferState.PAUSED) {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        store.resume(transfer.id)
+                                        mediaGateway.resume(transfer.id)
                                         transfers = store.all().sortedByDescending { it.createdAt }
                                     }
                                 }) { Icon(Icons.Filled.PlayArrow, null); Text("ادامه") }
@@ -90,7 +89,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                             if (transfer.state == TelegramPortTransferState.UPLOADING) {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        store.pause(transfer.id)
+                                        mediaGateway.pause(transfer.id)
                                         transfers = store.all().sortedByDescending { it.createdAt }
                                     }
                                 }) { Icon(Icons.Filled.Pause, null); Text("مکث") }
@@ -98,7 +97,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                             if (transfer.state in setOf(TelegramPortTransferState.QUEUED, TelegramPortTransferState.UPLOADING, TelegramPortTransferState.PAUSED, TelegramPortTransferState.RETRYING)) {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        store.cancel(transfer.id)
+                                        mediaGateway.cancel(transfer.id)
                                         transfers = store.all().sortedByDescending { it.createdAt }
                                         onError("انتقال لغو شد.")
                                     }
