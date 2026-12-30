@@ -279,3 +279,11 @@ GPL corresponding-source requirements.
 - The Compose page adapts the theme-choice, accent-palette selection and live-preview interaction patterns. It uses Rozhinagram's `AMZThemeState`, `MessengerChatStyleState`, MaterialTheme and local SharedPreferences; Telegram Theme/ThemeDescription, account/session and storage internals are not imported.
 - Existing `TelegramSettingsComponents.kt` cells are reused; the new page does not introduce Telegram account, network or MTProto dependencies.
 - Preserve GPL-2.0-or-later attribution, upstream LICENSE and corresponding-source obligations for derivative distribution.
+
+
+## Telegram privacy settings presentation review — Phase 7
+
+- Upstream source reviewed: `TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java`, Telegram Android pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- Rozhinagram privacy settings use the existing Compose adaptations in `TelegramSettingsComponents.kt` (section headers, settings cells, switch rows, divider spacing and RTL-aware layout) inside `MessengerPrivacySettingsDialog`.
+- Telegram ContactsController, TLRPC privacy rules, MTProto requests and account/session state were not imported. Actual visibility, typing, search and read-receipt semantics are defined by Rozhinagram's Supabase migrations and tested by `TelegramPrivacyRulesTest.kt`.
+- Preserve GPL-2.0-or-later notices for the existing adapted presentation components; do not attribute Supabase privacy policy code to Telegram.
