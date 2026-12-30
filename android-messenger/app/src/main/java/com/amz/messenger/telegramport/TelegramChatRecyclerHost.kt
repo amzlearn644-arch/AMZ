@@ -3,6 +3,7 @@ package com.amz.messenger.telegramport
 import android.content.Context
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -61,12 +62,13 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
     fun submitMessages(
         messages: List<TelegramPortMessage>,
         renderItem: @Composable (TelegramPortMessage, Int) -> Unit,
+        parentCompositionContext: CompositionContext,
         scrollToLatest: Boolean,
         jumpToMessageId: String?,
         restorePosition: Pair<Int, Int>?,
         onRestoreApplied: () -> Unit,
     ) {
-        timelineAdapter.updateRenderer(renderItem)
+        timelineAdapter.updateRenderer(renderItem, parentCompositionContext)
         for (index in 0 until childCount) {
             val holder = getChildViewHolder(getChildAt(index)) as? TelegramComposeMessageAdapter.MessageHolder
             holder?.updateRenderer(renderItem)
@@ -117,13 +119,21 @@ private class TelegramComposeMessageAdapter :
     ListAdapter<TelegramPortMessage, TelegramComposeMessageAdapter.MessageHolder>(DIFF) {
 
     private var renderItem: (@Composable (TelegramPortMessage, Int) -> Unit)? = null
+    private var parentCompositionContext: CompositionContext? = null
 
-    fun updateRenderer(renderer: @Composable (TelegramPortMessage, Int) -> Unit) {
+    fun updateRenderer(
+        renderer: @Composable (TelegramPortMessage, Int) -> Unit,
+        compositionContext: CompositionContext,
+    ) {
         renderItem = renderer
+        parentCompositionContext = compositionContext
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageHolder =
-        MessageHolder(ComposeView(parent.context))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageHolder {
+        val composeView = ComposeView(parent.context)
+        parentCompositionContext?.let(composeView::setParentCompositionContext)
+        return MessageHolder(composeView)
+    }
 
     override fun onBindViewHolder(holder: MessageHolder, position: Int) {
         holder.bind(getItem(position), position, renderItem)
