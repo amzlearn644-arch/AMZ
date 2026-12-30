@@ -93,3 +93,44 @@
 - هنوز تست دستگاه واقعی، back navigation، بازگشت از background، کیبورد/IME و تغییر اندازهٔ پنجره انجام نشده است.
 - مرحلهٔ ۱ برای تکمیل به انتقال/اتصال navigation stack، toolbar/action bar، drawer و tab navigation نیاز دارد.
 - هیچ APK جدیدی برای این مرحله تأیید یا منتشر نشده است.
+
+
+### تکمیل ناوبری و نوار ابزار — ادامهٔ مرحلهٔ ۱
+
+**وضعیت: پیاده‌سازی کد انجام شده؛ اعتبارسنجی CI نسخهٔ نهایی در انتظار است.**
+
+#### فایل‌های جدید
+
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramNavigationStack.kt`
+  - اقتباس از رفتار push/pop در `ActionBarLayout.java`.
+  - نگهداری stack مسیرها، جلوگیری از push تکراری روی مسیر جاری، pop، بازگشت به ریشه و ذخیره‌سازی مسیرها در وضعیت قابل بازیابی.
+  - routeها فقط کلیدهای داخلی روژیناگرام هستند و هیچ مدل Telegram/TLRPC وارد برنامه نشده است.
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramActionBar.kt`
+  - اقتباس از قرارداد چیدمان ActionBar تلگرام با ارتفاع ثابت، slot آیکون ناوبری، عنوان و actionها.
+  - محتوا و رنگ‌ها از Compose و MaterialTheme روژیناگرام دریافت می‌شوند.
+
+#### فایل‌های موجود که در این مرحله متصل/تغییر کردند
+
+- `MainActivity.kt`: ComposeView داخل TelegramRootContainer میزبانی می‌شود. import نادرست extension داخلی ComposeView که در اولین CI خطای کامپایل ایجاد کرده بود حذف شد تا از API عضو ComposeView استفاده شود.
+- `HomeScreen.kt`: TopAppBar با TelegramActionBar جایگزین شد؛ TelegramNavigationStack به مسیر گفتگوها متصل شد؛ BackHandler اکنون به‌ترتیب بازگشت از گفتگو، بستن Drawer و بازگشت از تب فرعی به گفتگوها را مدیریت می‌کند.
+
+#### اجزای حفظ‌شده و مرزهای دقیق
+
+- Drawer فعلی و gesture آن همچنان از `ModalNavigationDrawer` موجود در Material 3 استفاده می‌کند؛ در این commit هنوز پیاده‌سازی gesture اختصاصی DrawerLayout تلگرام جایگزین نشده است.
+- تب‌های CHATS/CONTACTS/CALLS/SAVED/SETTINGS و bottom navigation فعلی حفظ شده‌اند و از root host جدید استفاده می‌کنند؛ bottom bar هنوز انتقال منبعی مستقل از Telegram نشده است.
+- این مرحله به معنی انتقال کامل `LaunchActivity` یا `ActionBarLayout` اصلی نیست؛ این کلاس‌ها به‌علت وابستگی‌های سنگین Telegram account/controller حذف‌شده‌اند و فقط نقش‌های قابل جداسازی آن‌ها اقتباس شده‌اند.
+- Supabase Auth/Realtime/Storage، Pushy، AppLockGate، شناسهٔ برنامه و جریان ورود بدون پیامک دست‌نخورده باقی مانده‌اند.
+
+#### Commitهای جدید
+
+- `b5c03411038a78e6adf8776cbbb0749c65ac5f76` — TelegramNavigationStack.
+- `ac98c9bb3f5c982481f4b7b7d5859e3e98f3d849` — TelegramActionBar.
+- `2c5c0ed986b179c7fd706a739bb4c9a4fa3e73b5` — اصلاح ComposeView.setContent.
+- `310539809fea50db8f22f8c84126c686aad1f034` — اتصال ActionBar و stack به HomeScreen.
+
+#### تست و باقی‌مانده‌ها
+
+- اولین اجرای CI برای root host شکست کامپایل داشت؛ خطا از import اشتباه `androidx.compose.ui.platform.setContent` بود و در commit `2c5c0ed986b179c7fd706a739bb4c9a4fa3e73b5` اصلاح شد.
+- اجرای workflow روی commit `310539809fea50db8f22f8c84126c686aad1f034` با شناسهٔ `52733513498` در زمان ثبت این گزارش هنوز در حال اجرا بود؛ نتیجهٔ موفق اعلام نمی‌شود.
+- تست دستگاه واقعی، gesture/back روی دستگاه، IME، rotation و بازگشت از process recreation هنوز انجام نشده است.
+- انتقال Drawer gesture engine و bottom navigation به کد مستقل مشتق‌شده از Telegram، و تست دستگاه واقعی، قبل از اعلام تکمیل نهایی مرحله باید بررسی شوند.
