@@ -305,3 +305,16 @@ GPL corresponding-source requirements.
 - Their notification grouping, per-chat mute/priority, privacy/visibility, action and settings patterns are being mapped onto the existing Pushy + Supabase pipeline. No Telegram push token, Telegram server API or Telegram account state is used.
 - Original Rozhinagram files in this first slice: `ic_notification_rozhinagram.xml`, `PushReceiver.kt`, and `NotificationActionReceiver.kt`. The icon and cancellation behavior are Rozhinagram-specific changes; no Telegram source is claimed for them.
 - Preserve the existing GPL-2.0-or-later obligations for separately adapted Telegram-derived UI components elsewhere in this project.
+
+
+## Telegram main dialogs shell — Phase 8 / UI fidelity work
+
+- Upstream reviewed at pinned commit `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`:
+  - `TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java`
+- Adapted shell file: `android-messenger/app/src/main/java/com/amz/messenger/HomeScreen.kt`. The current change follows Telegram's dialogs ActionBar/drawer-first composition and search/compose affordances. It does not copy the full upstream Activity.
+- The upstream DialogsActivity/DialogCell/DialogsAdapter are not copied wholesale because their dependencies include Telegram account/session controllers, TLRPC, MessageObject, Theme, ImageReceiver, Stories and other Telegram-only infrastructure. Importing those blindly would violate the intended Supabase backend boundary.
+- Existing `TelegramDialogCell.kt` remains a focused visual adaptation, not a source copy. A later coherent port must either bring a minimal dependency slice with source attribution or document exactly which visual/interaction logic is adapted.
+- This adaptation is derived from GPL-2.0-or-later source; preserve the full license and attribution obligations for distribution.
