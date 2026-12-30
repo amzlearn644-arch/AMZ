@@ -2309,7 +2309,7 @@ fun MessengerChatScreen(
                                 }
                             }
                         )
-                        if (autoScrollToLatest && initialMessageId == null) {
+                        if (autoScrollToLatest && initialMessageId == null && telegramPortMessages.isNotEmpty()) {
                             autoScrollToLatest = false
                         }
                     }
