@@ -2297,6 +2297,18 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
             onClick = { if (photos.size < 6 && !galleryBusy) galleryPicker.launch("image/*") },
             showChevron = true
         )
+        TelegramSettingsSection("اطلاعات حساب")
+        TelegramSettingsCell(
+            title = "نام کاربری",
+            value = messengerUsername(profile.username),
+            showChevron = false
+        )
+        TelegramSettingsCell(
+            title = "شماره تلفن",
+            value = profile.phoneNumber,
+            subtitle = "برای امنیت حساب از این صفحه قابل تغییر نیست",
+            showChevron = false
+        )
         TelegramSettingsSection("اطلاعات عمومی")
         TelegramAuthTextField(
             value = name,
