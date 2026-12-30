@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.amz.messenger.telegramport.TelegramNavigationStack
+import com.amz.messenger.telegramport.TelegramActionBar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +93,9 @@ fun MessengerHome(
         scope.launch { snackbarHostState.showSnackbar(localizeUiText(message)) }
     }
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    val navigationStack = rememberSaveable(saver = TelegramNavigationStack.Saver) {
+        TelegramNavigationStack("tab:CHATS")
+    }
     var tab by rememberSaveable { mutableStateOf(MessengerTab.CHATS) }
     var folder by rememberSaveable { mutableStateOf(MessengerFolder.ALL) }
     var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
@@ -323,10 +328,30 @@ fun MessengerHome(
         onClearError()
     }
 
-    BackHandler(enabled = selected != null) {
+    LaunchedEffect(tab, selected?.conversation?.id) {
+        val conversationId = selected?.conversation?.id
+        if (conversationId != null) {
+            navigationStack.push("chat:$conversationId")
+        } else {
+            navigationStack.replaceRoot("tab:${tab.name}")
+        }
+    }
+
+    BackHandler(enabled = navigationStack.currentRoute.startsWith("chat:")) {
+        navigationStack.pop()
         selected = null
         jumpToMessageId = null
         reload()
+    }
+    BackHandler(enabled = selected == null && drawer.isOpen) {
+        scope.launch { drawer.close() }
+    }
+    BackHandler(enabled = selected == null && !drawer.isOpen && tab != MessengerTab.CHATS) {
+        navigationStack.popToRoot()
+        tab = MessengerTab.CHATS
+        folder = MessengerFolder.ALL
+        selectedCustomFolderId = null
+        selectedConversationIds = emptySet()
     }
 
     AnimatedContent(
@@ -464,7 +489,7 @@ fun MessengerHome(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
+                TelegramActionBar(
                     title = {
                         if (selectedConversationIds.isNotEmpty()) {
                             Text("${selectedConversationIds.size} گفتگو انتخاب شد", fontWeight = FontWeight.Bold, fontSize = 16.sp)
