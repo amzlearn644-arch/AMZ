@@ -60,7 +60,7 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
 
     fun submitMessages(
         messages: List<TelegramPortMessage>,
-        renderItem: @Composable (ChatMessage, Int) -> Unit,
+        renderItem: @Composable (TelegramPortMessage, Int) -> Unit,
         scrollToLatest: Boolean,
         jumpToMessageId: String?,
         restorePosition: Pair<Int, Int>?,
@@ -106,11 +106,11 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
 }
 
 private class TelegramComposeMessageAdapter :
-    ListAdapter<ChatMessage, TelegramComposeMessageAdapter.MessageHolder>(DIFF) {
+    ListAdapter<TelegramPortMessage, TelegramComposeMessageAdapter.MessageHolder>(DIFF) {
 
-    private var renderItem: (@Composable (ChatMessage, Int) -> Unit)? = null
+    private var renderItem: (@Composable (TelegramPortMessage, Int) -> Unit)? = null
 
-    fun updateRenderer(renderer: @Composable (ChatMessage, Int) -> Unit) {
+    fun updateRenderer(renderer: @Composable (TelegramPortMessage, Int) -> Unit) {
         renderItem = renderer
     }
 
@@ -134,9 +134,9 @@ private class TelegramComposeMessageAdapter :
             )
         }
 
-        private var currentMessage by mutableStateOf<ChatMessage?>(null)
+        private var currentMessage by mutableStateOf<TelegramPortMessage?>(null)
         private var currentPosition by mutableIntStateOf(0)
-        private var currentRenderer by mutableStateOf<(@Composable (ChatMessage, Int) -> Unit)?>(null)
+        private var currentRenderer by mutableStateOf<(@Composable (TelegramPortMessage, Int) -> Unit)?>(null)
 
         init {
             composeView.setContent {
@@ -147,26 +147,26 @@ private class TelegramComposeMessageAdapter :
         }
 
         fun bind(
-            message: ChatMessage,
+            message: TelegramPortMessage,
             position: Int,
-            renderer: (@Composable (ChatMessage, Int) -> Unit)?,
+            renderer: (@Composable (TelegramPortMessage, Int) -> Unit)?,
         ) {
             currentMessage = message
             currentPosition = position
             currentRenderer = renderer
         }
 
-        fun updateRenderer(renderer: @Composable (ChatMessage, Int) -> Unit) {
+        fun updateRenderer(renderer: @Composable (TelegramPortMessage, Int) -> Unit) {
             currentRenderer = renderer
         }
     }
 
     private companion object {
-        val DIFF = object : DiffUtil.ItemCallback<ChatMessage>() {
-            override fun areItemsTheSame(oldItem: ChatMessage, newItem: ChatMessage): Boolean =
+        val DIFF = object : DiffUtil.ItemCallback<TelegramPortMessage>() {
+            override fun areItemsTheSame(oldItem: TelegramPortMessage, newItem: TelegramPortMessage): Boolean =
                 oldItem.id == newItem.id
 
-            override fun areContentsTheSame(oldItem: ChatMessage, newItem: ChatMessage): Boolean =
+            override fun areContentsTheSame(oldItem: TelegramPortMessage, newItem: TelegramPortMessage): Boolean =
                 oldItem == newItem
         }
     }
