@@ -294,3 +294,14 @@ GPL corresponding-source requirements.
 - Rozhinagram files: `AppLockPinRules.kt`, `AppLockStore.kt`, `AppLockGate.kt`, and `AppLockSettingsDialog.kt`.
 - This is a Rozhinagram-specific input-compatibility/security fix, not copied from Telegram. It normalizes Persian and Arabic-Indic digits before applying the existing salted PBKDF2-HMAC-SHA256 storage and constant-time verification.
 - No Telegram passcode/session storage implementation is imported; Telegram account, keychain and passcode internals remain excluded.
+
+
+## Notifications subsystem source review — Phase 8
+
+- Reviewed Telegram Android pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`:
+  - `TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java`
+- These classes are deeply coupled to Telegram's account/session model, TLRPC, NotificationCenter, ConnectionsManager, LocaleController and Telegram server settings. They are not copied wholesale into Rozhinagram because that would import the wrong account/network backend.
+- Their notification grouping, per-chat mute/priority, privacy/visibility, action and settings patterns are being mapped onto the existing Pushy + Supabase pipeline. No Telegram push token, Telegram server API or Telegram account state is used.
+- Original Rozhinagram files in this first slice: `ic_notification_rozhinagram.xml`, `PushReceiver.kt`, and `NotificationActionReceiver.kt`. The icon and cancellation behavior are Rozhinagram-specific changes; no Telegram source is claimed for them.
+- Preserve the existing GPL-2.0-or-later obligations for separately adapted Telegram-derived UI components elsewhere in this project.
