@@ -31,12 +31,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
@@ -69,17 +66,6 @@ fun TelegramDialogCell(
     val delivery = lastMessage?.let {
         MessageStatusStore.status(it.id, item.lastMessageStatus)
     } ?: item.lastMessageStatus
-    val typeIcon = when (item.conversation.conversationType) {
-        "group" -> Icons.Filled.Groups
-        "channel" -> Icons.Filled.Campaign
-        else -> Icons.Filled.Person
-    }
-    val typeLabel = when (item.conversation.conversationType) {
-        "group" -> "گروه"
-        "channel" -> "کانال"
-        else -> "خصوصی"
-    }
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -88,7 +74,7 @@ fun TelegramDialogCell(
             .animateContentSize()
     ) {
         Row(
-            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 11.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -108,7 +94,7 @@ fun TelegramDialogCell(
                         }
                     }
                 } else {
-                    MessengerAvatar(item.avatarUrl, item.title, 54)
+                    MessengerAvatar(item.avatarUrl, item.title, 55)
                 }
             }
 
@@ -118,7 +104,7 @@ fun TelegramDialogCell(
                     Text(
                         text = item.title,
                         modifier = Modifier.weight(1f, fill = false),
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
                         maxLines = 1,
@@ -140,13 +126,6 @@ fun TelegramDialogCell(
                             modifier = Modifier.padding(start = 4.dp).size(14.dp)
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        typeIcon,
-                        contentDescription = typeLabel,
-                        tint = colors.onSurfaceVariant.copy(alpha = .8f),
-                        modifier = Modifier.size(13.dp)
-                    )
                 }
 
                 Spacer(Modifier.height(4.dp))
@@ -170,7 +149,7 @@ fun TelegramDialogCell(
                         text = lastMessage?.let { telegramDialogPreview(it) } ?: item.subtitle,
                         modifier = Modifier.weight(1f),
                         color = colors.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -209,7 +188,7 @@ fun TelegramDialogCell(
             }
         }
         androidx.compose.material3.HorizontalDivider(
-            modifier = Modifier.padding(start = 77.dp, end = 12.dp),
+            modifier = Modifier.padding(start = 72.dp, end = 11.dp),
             color = colors.outlineVariant.copy(alpha = .45f),
             thickness = .5.dp
         )
