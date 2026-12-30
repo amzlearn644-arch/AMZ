@@ -51,7 +51,7 @@ Implemented:
 - Attachment transfer manager now uses the media gateway for transfer listing and pause/resume/cancel/retry.
 - Unit tests cover MIME, state, waveform and transfer metadata.
 
-CI run 52746351426 passed both `build-and-test` and `backend-auth-validation`; APK artifact size 29,426,714 bytes.
+Initial CI run 52746351426 passed both `build-and-test` and `backend-auth-validation`. A follow-up after connecting the gateway to ChatScreen optimistic transfer bubbles and transfer-manager controls also passed both jobs: [run 52746984832](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746984832). Latest APK artifact size 29,426,707 bytes; SHA-256 `e77abf5ce39d81f9d0ff613e739243cd1baa1348952090f44cec18990000ee12`. This verifies compilation and automated tests only; device-level media checks remain outstanding.
 
 ## Remaining regression gates
 
