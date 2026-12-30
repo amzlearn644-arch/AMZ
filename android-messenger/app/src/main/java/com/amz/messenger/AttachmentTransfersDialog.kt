@@ -82,7 +82,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                 TextButton(onClick = {
                                     scope.launch {
                                         mediaGateway.resume(transfer.id)
-                                        transfers = store.all().sortedByDescending { it.createdAt }
+                                        transfers = mediaGateway.transfers()
                                     }
                                 }) { Icon(Icons.Filled.PlayArrow, null); Text("ادامه") }
                             }
@@ -90,7 +90,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                 TextButton(onClick = {
                                     scope.launch {
                                         mediaGateway.pause(transfer.id)
-                                        transfers = store.all().sortedByDescending { it.createdAt }
+                                        transfers = mediaGateway.transfers()
                                     }
                                 }) { Icon(Icons.Filled.Pause, null); Text("مکث") }
                             }
@@ -98,7 +98,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                 TextButton(onClick = {
                                     scope.launch {
                                         mediaGateway.cancel(transfer.id)
-                                        transfers = store.all().sortedByDescending { it.createdAt }
+                                        transfers = mediaGateway.transfers()
                                         onError("انتقال لغو شد.")
                                     }
                                 }) { Icon(Icons.Filled.Close, null); Text("لغو") }
@@ -128,7 +128,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
             }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
-                onClick = { transfers = store.all().sortedByDescending { it.createdAt }; downloads = downloadStore.statuses() },
+                onClick = { transfers = mediaGateway.transfers(); downloads = downloadStore.statuses() },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("تازه‌سازی") }
         }
