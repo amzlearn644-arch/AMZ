@@ -253,3 +253,35 @@
 - Artifact ساخته‌شده: `Rozhinagram-TGPORT-debug`، حجم 29,368,302 بایت، SHA-256 `71d9fbef2e6b121143aabdf064b2110d68214db58649e80063dae2360b962436`؛ artifact تا ۱۴ روز پس از ساخت در GitHub Actions نگهداری می‌شود.
 - **وضعیت مرحلهٔ ۲: تکمیل‌شده از نظر پیاده‌سازی، تست‌های خودکار و ساخت APK آزمایشی.**
 - تست واقعی روی گوشی فیزیکی هنوز انجام نشده و به‌عنوان تست دستی باقی می‌ماند؛ این محدودیت مانع شروع مرحلهٔ ۳ در شاخهٔ آزمایشی نیست، اما پیش از انتشار عمومی باید انجام شود.
+
+
+## مرحلهٔ ۳ — مخاطبین، فهرست افراد و جستجو (اولین بخش اجرایی)
+
+**وضعیت: اولین vertical slice پیاده‌سازی شده؛ اعتبارسنجی CI در انتظار است.**
+
+### ممیزی سورس Telegram Android
+
+در revision ثابت `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7` این منابع بررسی شدند:
+
+- `ContactsActivity.java` — ساختار صفحه، حالت جستجو و تغییر بین فهرست عادی و نتایج.
+- `Adapters/ContactsAdapter.java` — ساختار ردیف‌ها و داده‌های مخاطب.
+- `Cells/UserCell.java` — چیدمان مشترک آواتار، نام، وضعیت/شناسه و action هر شخص.
+
+این کلاس‌ها به ContactsController، TLRPC، MessagesController، Theme و account state تلگرام وابستگی دارند؛ بنابراین انتقال مستقیم آن‌ها بدون controllerهای تلگرام، برنامهٔ Supabase را خراب می‌کرد. به‌جای آن، لایهٔ presentation قابل جداسازی اقتباس شد و repository فعلی روژیناگرام حفظ شد.
+
+### پیاده‌سازی اولین vertical slice
+
+- `TelegramPeopleComponents.kt`: فیلد جستجوی یکپارچه و ردیف مخاطب با آواتار، نام، نام کاربری، رعایت visibility عکس و action شروع گفتگو؛ در حالت ساخت گروه، محتوای انتخاب عضو نیز قابل تزریق است.
+- `TelegramPeopleSearchRules.kt`: حذف @ ابتدایی، trim/collapse فاصله‌ها و حداقل طول سه حرف.
+- `TelegramPeopleSearchRulesTest.kt`: تست نرمال‌سازی query و حداقل طول.
+- `HomeScreen.kt`: تب مخاطبین و صفحه پیام/گروه جدید از اجزای مشترک استفاده می‌کنند؛ جستجو debounce شده و حالت‌های idle، loading، empty و results جدا هستند. انتخاب کاربر همچنان از `ChatRepository.searchUsers` و callbackهای فعلی شروع گفتگو/ساخت گروه را انجام می‌دهد.
+- `ContactsSyncDialog.kt`: نتایج همگام‌سازی دفترچه تلفن نیز از همان ردیف مخاطب استفاده می‌کنند؛ مجوز READ_CONTACTS و Edge Function فعلی حفظ شده‌اند.
+
+### مرزهای حفظ‌شده و کارهای باقی‌مانده
+
+- Supabase و privacy-aware `search_profiles_normalized`/`ChatRepository.searchUsers` منبع داده باقی مانده‌اند؛ هیچ Telegram account، TLRPC، ContactsController یا MTProto وارد مسیر محصول نشده است.
+- عکس پروفایل فقط طبق visibility فعلی و وجود گفتگوی مستقیم نمایش داده می‌شود.
+- همگام‌سازی دفترچه تلفن همچنان opt-in است؛ شماره‌ها در جدول مخاطبین ذخیره نمی‌شوند و فقط حساب‌های منطبق برگردانده می‌شوند.
+- فهرست مخاطبین محلی، بخش‌بندی الفبایی/sticky headers، مدیریت/حذف مخاطب و سناریوهای privacy چندحسابی هنوز در vertical slice بعدی بررسی می‌شوند.
+- Attribution و GPL در `THIRD_PARTY_NOTICES.md` و mapping در `PORTING_MATRIX.md` ثبت شد.
+- تست‌های JUnit و assembleDebug برای این مرحله هنوز باید در CI سبز شوند؛ تست دستگاه واقعی نیز جداگانه انجام می‌شود.
