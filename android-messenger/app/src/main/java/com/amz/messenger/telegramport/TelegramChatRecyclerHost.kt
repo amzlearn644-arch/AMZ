@@ -72,8 +72,9 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
             holder?.updateRenderer(renderItem)
         }
         val shouldJump = jumpToMessageId != null && jumpToMessageId != lastJumpTarget
-        val shouldScrollLatest = scrollToLatest && !lastLatestRequest
-        lastLatestRequest = scrollToLatest
+        val shouldScrollLatest = scrollToLatest && !lastLatestRequest && messages.isNotEmpty()
+        if (!scrollToLatest) lastLatestRequest = false
+        else if (messages.isNotEmpty()) lastLatestRequest = true
 
         timelineAdapter.submitList(messages) {
             when {
