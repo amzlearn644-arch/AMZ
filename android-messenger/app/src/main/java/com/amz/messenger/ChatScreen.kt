@@ -631,6 +631,20 @@ fun MessengerChatScreen(
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         enqueueAttachment(uri)
     }
+    // Telegram-style multi-selection, backed by Android Photo Picker rather than
+    // broad storage permissions or Telegram's media controller.
+    val multipleMediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        uris.forEach { selected -> enqueueAttachment(selected, requestCaption = false) }
+        if (uris.isNotEmpty()) reportChatMessage("${uris.size} رسانه به صف ارسال اضافه شد.")
+    }
+    val multipleFilesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        uris.forEach { selected -> enqueueAttachment(selected, requestCaption = false) }
+        if (uris.isNotEmpty()) reportChatMessage("${uris.size} فایل به صف ارسال اضافه شد.")
+    }
 
 
     LaunchedEffect(showPeerProfile, peerProfile?.id) {
@@ -1884,6 +1898,26 @@ fun MessengerChatScreen(
                                 onClick = {
                                     attachmentMenuExpanded = false
                                     attachmentPicker.launch(arrayOf("*/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("انتخاب چند فایل") },
+                                leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    multipleFilesPicker.launch(arrayOf("*/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("انتخاب چند عکس و ویدئو") },
+                                leadingIcon = { Icon(Icons.Outlined.Collections, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    attachmentMenuExpanded = false
+                                    multipleMediaPicker.launch(
+                                        androidx.activity.result.PickVisualMediaRequest(
+                                            ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                        )
+                                    )
                                 }
                             )
                             DropdownMenuItem(
