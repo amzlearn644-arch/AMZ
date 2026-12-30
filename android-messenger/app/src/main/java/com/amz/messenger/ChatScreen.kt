@@ -2556,8 +2556,20 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
 @Composable
 private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    val player = remember(url) {
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(com.amz.messenger.media.MessengerMediaCache.mediaSourceFactory(context))
+            .build()
+    }
     DisposableEffect(player) {
+        player.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true
+        )
+        player.setHandleAudioBecomingNoisy(true)
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         onDispose { player.release() }
@@ -2567,6 +2579,7 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
             factory = { viewContext ->
                 PlayerView(viewContext).apply {
                     useController = true
+                    keepScreenOn = true
                     this.player = player
                 }
             },
