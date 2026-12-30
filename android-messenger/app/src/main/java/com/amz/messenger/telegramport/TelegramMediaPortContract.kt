@@ -51,6 +51,7 @@ interface TelegramMediaPortGateway {
     suspend fun resume(transferId: String): Boolean
     suspend fun cancel(transferId: String)
     fun retry(transferId: String)
+    fun download(url: String, fileName: String): Long
     fun playVoice(url: String)
     fun pauseVoice(url: String)
     fun seekVoice(url: String, positionMs: Long)
