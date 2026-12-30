@@ -502,3 +502,41 @@
 - بررسی لغو نشست دستگاه دیگر و تأیید خروج آن در مهلت اعلام‌شده.
 
 مرحلهٔ ۷ هنوز باز است؛ CI سبز، جایگزین تست دستگاهی و پذیرش امنیتی نیست.
+
+
+## تصمیم اصلاح‌شدهٔ محصول — وفاداری بصری Telegram (۳۰ دسامبر ۲۰۲۶)
+
+درخواست مالک پروژه روشن شد: هدف فقط «رابط الهام‌گرفته از تلگرام» نیست. هدف، کلون تجربه و رابط کاربری Telegram Android با برند Rozhinagram و Backend مستقل Supabase است. ظاهر فعلی هنوز به این معیار نرسیده و نباید به‌عنوان Telegram clone نهایی توصیف شود.
+
+### معیار جدید پذیرش رابط
+- نوار بالا، فهرست گفتگوها، drawer، تب‌ها، پروفایل، تنظیمات، صفحه گفتگو، composer، منوهای پیوست، انتخاب رسانه، انتخاب پیام، انیمیشن‌ها و رفتار پیمایش باید تا حد امکان از ساختار/کد واقعی Telegram Android در revision پین‌شده منتقل شوند.
+- اولویت با انتقال خوشه‌های منسجم Java/View/RecyclerView از upstream است؛ فقط لایه‌های اتصال داده، حساب، ناوبری و ذخیره‌سازی که به Telegram account/MTProto وابسته‌اند با adapterهای Rozhinagram جایگزین می‌شوند.
+- Compose-only بازسازی‌شده فقط وقتی پذیرفته است که انتقال مستقیم آن کلاس به‌علت وابستگی‌های عمیق یا ناسازگاری معماری توجیه فنی مستند داشته باشد؛ در آن حالت باید component contract، اندازه‌گیری بصری و منبع upstream دقیق ثبت شود.
+- حفظ برند Rozhinagram، Supabase Auth/Postgres/Realtime/Storage، Pushy، ثبت‌نام بدون SMS، Persian RTL و اصلاحات قبلی الزامی است.
+- کلاس‌ها و منابع مشتق‌شده از Telegram باید همراه copyright header، GPL-2.0-or-later، منبع/commit پین‌شده و متناظر source/license در توزیع منتشر شوند.
+- «ظاهر هنوز شبیه Rozhinagram است» یک regression/acceptance issue باز است؛ مراحل بعدی باید به‌جای بستن صرفاً بر اساس CI، معیار بصری و رفتاری Telegram parity هم داشته باشند.
+
+### وضعیت نهایی مرحلهٔ ۷
+- از نظر پیاده‌سازی کد و CI، مرحلهٔ ۷ بسته شد؛ این به معنی پذیرش دستگاهی نیست.
+- اجرای CI نهایی: [52760219895](https://github.com/amzlearn644-arch/AMZ/actions/runs/52760219895) — build-and-test و backend-auth-validation موفق.
+- آخرین APK با اصلاحات آیکون اعلان/لغو Coroutine در گیت مرحلهٔ ۸: [52761551874](https://github.com/amzlearn644-arch/AMZ/actions/runs/52761551874) — هر دو job موفق؛ artifact [Rozhinagram-TGPORT-debug](https://github.com/amzlearn644-arch/AMZ/actions/runs/52761551874/artifacts/18245877206)، 29,469,099 بایت، SHA-256 `537f5ee38ad42acda02482045e8c8d282df1bf26fa17700d25a27dfc7da2b325`.
+- تست دستی گوشی برای biometric، force-stop/restart، دو حساب و لغو نشست‌ها هنوز توسط کاربر/دستگاه واقعی لازم است؛ ادعای تست فیزیکی نشده است.
+
+## مرحلهٔ ۸ — اعلان‌ها و اجرای پس‌زمینه با Pushy (شروع)
+
+### برش اول
+- آیکون اختصاصی تک‌رنگ اعلان Rozhinagram اضافه شد و PushReceiver از آیکون foreground عمومی به آن منتقل شد.
+- NotificationActionReceiver اکنون CancellationException را دوباره پرتاب می‌کند؛ لغو عملیات دیگر به‌اشتباه به‌عنوان خطای عادی بلعیده نمی‌شود.
+- بررسی منبع Telegram Android انجام شد: `NotificationsController.java` و `NotificationsSettingsActivity.java` در revision پین‌شده. الگوهای گروه‌بندی اعلان، کانال‌ها، visibility خصوصی، پاسخ سریع و تنظیمات بررسی می‌شوند؛ Telegram account/MTProto notification backend وارد نمی‌شود.
+- Pushy، Edge Function `notify-message`، WorkManager، device registration، mute/block/preferences و suppress کردن اعلان فقط در گفتگوی باز حفظ می‌شوند.
+
+### گیت CI برش اول مرحلهٔ ۸
+- اجرا: [52761551874](https://github.com/amzlearn644-arch/AMZ/actions/runs/52761551874) — هر دو job موفق.
+- artifact: `Rozhinagram-TGPORT-debug`, 29,469,099 bytes.
+- SHA-256: `537f5ee38ad42acda02482045e8c8d282df1bf26fa17700d25a27dfc7da2b325`.
+
+### ادامهٔ مرحلهٔ ۸
+- audit ثبت/به‌روزرسانی token، reinstall، logout/revoke و Pushy boot/restart.
+- بررسی notification channels و grouping per conversation، unread count و Android 13+ permission behavior.
+- بررسی cold-start action reply و mark-as-read با Supabase session restoration.
+- تست چند دستگاه/چند حساب، foreground chat suppression، app background و force-stop؛ تحویل push در force-stop وابسته به رفتار Android/Pushy/OEM است و باید روی دستگاه واقعی تأیید شود.
