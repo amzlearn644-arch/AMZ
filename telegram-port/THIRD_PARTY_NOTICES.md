@@ -231,3 +231,14 @@ GPL corresponding-source requirements.
 - Upstream references: `TMessagesProj/src/main/java/org/telegram/ui/ContactsActivity.java`, `Adapters/ContactsAdapter.java`, and `Cells/UserCell.java` at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
 - The Compose adaptation reuses the people-search/list hierarchy and user-row presentation patterns. It does not copy Telegram's `ContactsController`, `TLRPC`, account state, MTProto search, or phonebook storage.
 - Rozhinagram `Profile` models, `ChatRepository.searchUsers`, existing profile-visibility rules, and Supabase remain authoritative. Preserve GPL-2.0-or-later attribution and source/license obligations for this derivative presentation.
+
+
+## Telegram chat surface and timeline presentation (Phase 4 initial slice)
+
+- Upstream project: Telegram Android, pinned commit 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+- Reviewed upstream sources: TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java, Cells/ChatMessageCell.java, Cells/ChatUnreadCell.java, and Components/ChatActivityEnterView.java.
+- Rozhinagram adaptation files: TelegramChatSurfaceView.kt, RozhinagramTelegramChatGateway.kt, TelegramChatPortMapper.kt, and TelegramChatPortContract.kt.
+- The new native View shell and RecyclerView timeline adapt Telegram's integrated header/timeline/composer/message-cell interaction patterns. They are not verbatim copies of Telegram's controller-heavy Activities or cells.
+- The gateway maps only Rozhinagram domain models and delegates every operation to the existing ChatRepository; the message stream is injected by the host so the existing Supabase Realtime lifecycle, encrypted cache, and message reconciliation remain authoritative.
+- No Telegram MessageObject, TLRPC, MessagesController, account/session, MTProto, Telegram CDN, or Firebase code is included.
+- Derivative presentation work remains under GPL-2.0-or-later. Preserve this attribution and make corresponding source and license available with distributed builds.
