@@ -254,3 +254,19 @@ GPL corresponding-source requirements.
 - `MessengerMediaViewer.kt`, `VoiceRecorder.kt`, `AttachmentTransferStore.kt` and `AttachmentUploadWorker.kt` are existing Rozhinagram implementations; Telegram is the interaction reference, not their code origin.
 - No Telegram `FileLoader`, CDN, encrypted media key/session, account state, MTProto or Telegram download service is imported. Keep the existing Supabase authorization and Storage access controls authoritative.
 - Preserve GPL-2.0-or-later notices for Telegram-derived UI/interaction adaptations and make the corresponding source/license available with distributions.
+
+
+## Telegram media attachment sheet adaptation — Phase 5
+
+- Rozhinagram file: android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramAttachmentSheet.kt.
+- Upstream references: TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java and ChatAttachAlertPhotoLayout.java, Telegram Android revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+- This Compose sheet adapts the attachment-action grid and selection entry points. Android Photo Picker and Storage Access Framework callbacks replace Telegram's media controller, camera pipeline and FileLoader. No broad storage permission or Telegram backend was introduced.
+- Preserve the upstream GPL-2.0-or-later attribution and corresponding-source/license obligations.
+
+## Telegram group/channel member row adaptation — Phase 6
+
+- Rozhinagram files: android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramConversationComponents.kt and TelegramConversationRules.kt.
+- Upstream references: TMessagesProj/src/main/java/org/telegram/ui/ChatUsersActivity.java and TMessagesProj/src/main/java/org/telegram/ui/Cells/ManageChatUserCell.java, pinned revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+- The adaptation reuses Telegram's member-list row hierarchy, avatar/name/subtitle layout and role/action presentation. It is connected to Rozhinagram Profile/MemberRow and existing Supabase repository callbacks; the helper rules only control UI affordances and do not replace server authorization.
+- Telegram's BaseFragment, MessagesController, TLRPC, account/session and MTProto member-management stack are not imported.
+- Preserve GPL-2.0-or-later attribution and corresponding source/license obligations for derivative distribution.

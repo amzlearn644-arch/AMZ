@@ -350,18 +350,47 @@
 - پخش voice از هماهنگ‌کنندهٔ مشترک Media3 استفاده می‌کند تا چند پیام صوتی player مستقل نسازند.
 - کدهای Telegram `PhotoViewer.java`، `ChatAttachAlert.java`، `ChatAttachAlertPhotoLayout.java`، `MediaController.java` و `ChatMessageCell.java` در revision پین‌شده بررسی شده‌اند؛ فقط الگوهای UI/interaction اقتباس می‌شوند، نه FileLoader، CDN یا رمزنگاری رسانهٔ تلگرام.
 
-### گیت CI مرحلهٔ ۵ — درگاه رسانه و اتصال اولیه
-- اجرای قبلی اولین برش: [52746351426](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746351426)؛ هر دو job موفق.
-- اجرای تأییدی پس از اتصال gateway به مدل پیام‌های در حال ارسال و کنترل‌های صف: [52746984832](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746984832)؛ هر دو job `build-and-test` و `backend-auth-validation` موفق.
-- APK آزمایشی آخر: 29,426,707 بایت؛ SHA-256: `e77abf5ce39d81f9d0ff613e739243cd1baa1348952090f44cec18990000ee12`.
-- این فقط گیت خودکار است؛ تست Photo Picker، viewer، voice و انتقال فایل روی دستگاه واقعی هنوز باقی است.
 
-### ادامهٔ مرحلهٔ ۵
-1. انتقال sheet انتخاب پیوست با الگوی ChatAttachAlert و اتصال به Android Photo Picker/SAF.
-2. تکمیل viewer عکس با zoom/pan، swipe بین رسانه‌ها، ذخیره و share؛ با Supabase URLهای مجاز.
-3. تکمیل player ویدئو با lifecycle، audio focus و Picture-in-Picture.
-4. یکپارچه‌سازی waveform، seek، pause/resume و پخش سراسری voice.
-5. مدیریت download/cache/offline و تست فایل‌های بزرگ، شبکهٔ ناپایدار و دو حساب.
-6. تست واقعی روی دو دستگاه؛ Pushy و رفتار اعلان در چت باز باید بدون تغییر باقی بماند.
+## مرحلهٔ ۵ — رسانه، فایل، تصویر، ویدئو و ویس
 
-مستندات هر دو مرحله در `PORTING_MATRIX.md`، `THIRD_PARTY_NOTICES.md` و برنامه‌های اختصاصی‌شان ثبت شده‌اند.
+**وضعیت: پیاده‌سازی کد تکمیل و گیت خودکار سبز؛ تست دستی دستگاه واقعی همچنان باقی است.**
+
+### انتقال و اتصال‌های انجام‌شده
+- درگاه رسانه: TelegramMediaPortContract.kt، TelegramMediaPortMapper.kt و RozhinagramTelegramMediaGateway.kt.
+- پنل پیوست با الگوی ChatAttachAlert.java و ChatAttachAlertPhotoLayout.java: TelegramAttachmentSheet.kt. گزینه‌های عکس، ویدئو، فایل، صوت، چند فایل/رسانه، نظرسنجی، استیکر، پیام زمان‌دار، زمان‌بندی و ارسال بی‌صدا به callbackهای موجود روژیناگرام متصل‌اند.
+- انتخاب رسانه از Android Photo Picker و فایل از SAF انجام می‌شود؛ مجوز گستردهٔ حافظه اضافه نشده و URIهای انتخاب‌شده برای صف WorkManager مجوز خواندن پایدار می‌گیرند.
+- MessengerMediaViewer.kt: نمایش تمام‌صفحه، pinch zoom/pan، جابه‌جایی swipe بین رسانه‌های گفتگو، caption، share و download.
+- ویدئو با Media3، lifecycle-aware pause/resume، حفظ pause دستی، audio focus و Picture-in-Picture اجرا می‌شود.
+- MessengerMediaCache.kt: کش دیسکی مشترک Media3؛ کلید/منبع کش بر اساس URL امضاشدهٔ رسانه scope می‌شود تا رسانهٔ کاربران مختلف با هم اشتباه نشود.
+- ویس: ضبط موجود VoiceRecorder.kt با waveform ۶۴ نمونه‌ای، پخش مشترک Media3، seek و کنترل‌های play/pause از gateway.
+- آپلود: AttachmentTransferStore و WorkManager/AttachmentUploadWorker از مسیر Supabase Storage حفظ شده‌اند؛ فهرست انتقال‌ها progress، pause، resume، cancel و retry دارد.
+- دانلود: DownloadHistoryStore با DownloadManager، وضعیت/پیشرفت، لغو و retry تا زمانی که URL امضاشده معتبر باشد.
+- تست‌های mapper رسانه و waveform و قواعد نقش‌های مرحلهٔ ۶ به مجموعهٔ تست خودکار افزوده شده‌اند.
+
+### upstream و مجوز
+- Telegram Android revision ثابت: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+- منابع بررسی‌شده: PhotoViewer.java، ChatAttachAlert.java، ChatAttachAlertPhotoLayout.java، MediaController.java و ChatMessageCell.java.
+- به‌علت اتصال شدید این کلاس‌ها به FileLoader، TLRPC، account/session و image pipeline تلگرام، لایهٔ تعامل/نمایش به‌صورت adaptation منسجم منتقل شده و سرویس‌های رسانه از gateway روژیناگرام استفاده می‌کنند. FileLoader، CDN و MTProto وارد برنامه نشده‌اند.
+- انتساب و الزامات GPL-2.0-or-later در THIRD_PARTY_NOTICES.md ثبت شده‌اند.
+
+### گیت نهایی CI مرحلهٔ ۵
+- اجرا: https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187
+- commit: a023dcc27ac9b23cc81361009787f0188ba702de
+- build-and-test: success؛ backend-auth-validation: success.
+- artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187/artifacts/18241214640
+- اندازهٔ artifact: 29,450,118 بایت؛ SHA-256 فایل artifact: 2f6207ffa1d78a6541f48f9b1b6d3c877176f389457ad69afe5ffd88d586d5f1.
+- این گیت کامپایل، unit test و assemble را تأیید می‌کند؛ انتقال واقعی فایل‌های بزرگ، بازیابی process-death، کیفیت پخش روی دستگاه و تست دو دستگاه هنوز به‌صورت دستی تأیید نشده‌اند.
+
+---
+
+## مرحلهٔ ۶ — گروه‌ها و کانال‌ها (شروع شده؛ برش اول)
+
+**وضعیت: برش اول پیاده‌سازی شده؛ مرحلهٔ ۶ هنوز تکمیل نیست.**
+
+- upstream بررسی‌شده: ChatUsersActivity.java و Cells/ManageChatUserCell.java در Telegram Android revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+- TelegramConversationComponents.kt: ردیف عضو و نمایش نقش، اقتباس از ساختار ManageChatUserCell.
+- TelegramConversationRules.kt: قواعد قابل‌آزمون برای برچسب نقش‌ها و نمایش عملیات مدیریت عضو؛ unit testها در TelegramConversationRulesTest.kt.
+- ConversationMembersDialog در ChatScreen.kt اکنون از ردیف مشترک استفاده می‌کند و عملیات موجود حذف عضو، ارتقای/تنزل مدیر، دسترسی‌های مدیر و انتقال مالکیت را از repository روژیناگرام فراخوانی می‌کند.
+- مجوز نهایی عملیات همچنان باید در Supabase/RLS/RPC اعمال شود؛ قواعد UI فقط برای نمایش affordance هستند و جایگزین authorization سرور نیستند.
+- مرحلهٔ بعد: انتقال پیش‌نمایش کانال پیش از عضویت، مدیریت نقش‌ها/دعوت‌ها/درخواست عضویت، کنترل ارسال فقط برای مدیران کانال و تست public/private و چندحسابی.
+- تست دستگاه واقعی و بررسی چندحسابی گروه/کانال هنوز انجام نشده است.

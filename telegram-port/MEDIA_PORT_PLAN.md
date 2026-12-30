@@ -67,3 +67,21 @@ Initial CI run 52746351426 passed both `build-and-test` and `backend-auth-valida
 ## Licensing
 
 Telegram-derived presentation/interaction adaptations remain under GPL-2.0-or-later. Keep upstream notices and the corresponding source/license with distributed source and binaries. See `THIRD_PARTY_NOTICES.md`.
+
+
+## Phase 5 implementation completion — 2026-12-30
+
+Implementation and automated CI gate are complete; physical-device acceptance remains outstanding.
+
+Completed:
+- TelegramAttachmentSheet.kt adapts Telegram ChatAttachAlert / ChatAttachAlertPhotoLayout interaction patterns and exposes file, audio, photo, video, multi-file and multi-media actions plus existing poll/sticker/TTL/schedule/silent actions.
+- Android Photo Picker and SAF are used without broad storage permissions; selected content URIs receive persisted read grants where supported.
+- MessengerMediaViewer.kt supports zoom/pan, swipe navigation across chat media, caption, share and download.
+- Media3 video playback uses the shared disk cache, lifecycle-aware pause/resume, preserves manual pause, requests managed audio focus and supports PiP.
+- MessengerAudioPlayback uses the scoped Media3 cache for shared voice playback; VoiceRecorder continues to provide 64-sample waveform data and existing recording behavior.
+- Upload transfers remain on WorkManager + Supabase Storage with progress/pause/resume/cancel/retry. Download history uses DownloadManager with progress/cancel and retry while the signed URL remains valid.
+- No Telegram FileLoader, CDN, media key/session, account state, MTProto or Firebase path was added.
+
+Final CI: https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187, commit a023dcc27ac9b23cc81361009787f0188ba702de. Both build-and-test and backend-auth-validation passed. Debug artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187/artifacts/18241214640, 29,450,118 bytes, SHA-256 2f6207ffa1d78a6541f48f9b1b6d3c877176f389457ad69afe5ffd88d586d5f1.
+
+Remaining manual gates: large-file transfer on device, process-death/offline recovery, Photo Picker/SAF behavior across Android versions, playback/recording on real hardware, RTL/accessibility/rotation, storage cross-account denial and two-device tests. Pushy behavior must remain unchanged.

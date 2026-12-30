@@ -217,3 +217,26 @@ Phase 4 implementation and automated CI gate are complete. CI run 52745126619 pa
 | Telegram media transfer state | Existing `AttachmentTransferStore` + `AttachmentUploadWorker` | ChatScreen enqueue and transfer manager controls now route through media gateway to WorkManager/Supabase Storage |
 
 The initial Phase 5 CI gate (run 52746351426) and the follow-up gateway integration gate (run 52746984832) both passed `build-and-test` and `backend-auth-validation`. Latest debug APK: 29,426,707 bytes; SHA-256 `e77abf5ce39d81f9d0ff613e739243cd1baa1348952090f44cec18990000ee12`. The follow-up also routes ChatScreen attachment/voice enqueue, optimistic transfer bubbles, and transfer-manager controls through the media gateway. No Telegram FileLoader, CDN, media encryption keys or MTProto transport are included. The media viewer, attachment picker, download/cache and device-level transfer tests remain in progress.
+
+
+## Phase 5 — media/files/voice/video (implementation + CI complete)
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| ChatAttachAlert.java / ChatAttachAlertPhotoLayout.java | TelegramAttachmentSheet.kt + Android Photo Picker/SAF callbacks | Attachment sheet with single/multi media and file selection; poll/sticker/TTL/schedule/silent actions preserved |
+| PhotoViewer.java | MessengerMediaViewer.kt | Zoom/pan, swipe between chat media, caption, share and download |
+| MediaController.java | MessengerAudioPlayback.kt + MessengerMediaCache.kt | Shared Media3 voice playback, disk cache, audio focus |
+| Telegram video viewer lifecycle | MessengerMediaViewer.kt | Media3 video lifecycle, manual-pause preservation and PiP |
+| ChatMessageCell.java media states | TelegramMediaPortMapper.kt + TelegramPortMediaTransfer | MIME, transfer state, progress and waveform mapping |
+| Telegram transfer controls | RozhinagramTelegramMediaGateway.kt, AttachmentTransfersDialog.kt | WorkManager/Supabase upload queue and DownloadManager download history with retry/cancel |
+
+CI run https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187 passed both jobs. APK artifact https://github.com/amzlearn644-arch/AMZ/actions/runs/52753895187/artifacts/18241214640, 29,450,118 bytes; artifact SHA-256 2f6207ffa1d78a6541f48f9b1b6d3c877176f389457ad69afe5ffd88d586d5f1. Device-level acceptance remains pending.
+
+## Phase 6 — groups and channels (first vertical slice)
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| ChatUsersActivity.java / Cells/ManageChatUserCell.java | TelegramConversationComponents.kt | Reusable member row and role presentation integrated in ConversationMembersDialog |
+| Telegram member action eligibility | TelegramConversationRules.kt + unit tests | Role labels and client-side management affordance rules are testable; Supabase remains final authority |
+
+Next Phase 6 tasks: channel preview-before-join, channel admin-only posting verification, group/channel member roles and permission flows, invite/join-request management, public/private discovery and multi-account/device validation.
