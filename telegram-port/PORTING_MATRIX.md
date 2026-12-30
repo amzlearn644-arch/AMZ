@@ -190,3 +190,16 @@ The first slice preserves profile-photo visibility rules and routes row selectio
 | Search lifecycle | `MessengerContacts` + `TelegramPeopleSearchRules` | Debounce, cancellation-safe requests, loading/error/empty/results states |
 
 Contact removal calls the existing `delete_direct_chat_for_me` RPC. It does not delete the peer's copy or create a separate cloud address book. Phonebook matching remains opt-in through the existing Edge Function; phone numbers are not persisted as a server-side contacts table.
+
+
+## Phase 4 — integrated chat surface (initial implementation slice)
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| ChatActivity.java chat header/composer/timeline composition | TelegramChatSurfaceView.kt | Native View shell, header, RecyclerView timeline and text composer created; not yet the primary app renderer |
+| ChatMessageCell.java message bubble, sender, time and delivery presentation | TelegramChatTimelineAdapter inside TelegramChatSurfaceView.kt | Initial text-message cell with physical left/right alignment, group sender label, reactions and receipt ticks |
+| ChatActivityEnterView.java composer interaction | Native EditText/send control in TelegramChatSurfaceView.kt | Text send callback and multi-line input; reply/edit/attachment/emoji/voice states remain pending |
+| Telegram model/controller calls | TelegramChatPortContract.kt + RozhinagramTelegramChatGateway.kt | Explicit presentation contract; all actions delegate to Supabase ChatRepository |
+| Message type / receipt mapping | TelegramChatPortMapper.kt | Pure conversion rules with unit tests |
+
+The host injects the existing message snapshot Flow into the gateway. The next integration slice will bridge the existing chat screen's Realtime/cache state into the native timeline, then port selection, reply/edit and composer panels. The Compose chat remains the production renderer until feature parity and two-account regression gates pass.
