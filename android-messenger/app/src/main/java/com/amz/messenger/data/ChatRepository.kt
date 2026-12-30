@@ -1,5 +1,7 @@
 package com.amz.messenger.data
 
+import com.amz.messenger.telegramport.TelegramPrivacyRules
+
 import android.util.Log
 import android.content.Context
 import android.net.Uri
@@ -294,9 +296,15 @@ class ChatRepository {
         readReceiptsEnabled: Boolean,
         isSearchable: Boolean
     ) {
-        require(lastSeenVisibility in setOf("everyone", "contacts", "nobody"))
-        require(profilePhotoVisibility in setOf("everyone", "contacts", "nobody"))
-        require(typingVisibility in setOf("everyone", "contacts", "nobody"))
+        require(TelegramPrivacyRules.isValidVisibility(lastSeenVisibility)) {
+            "مقدار نمایش آخرین بازدید معتبر نیست."
+        }
+        require(TelegramPrivacyRules.isValidVisibility(profilePhotoVisibility)) {
+            "مقدار نمایش عکس پروفایل معتبر نیست."
+        }
+        require(TelegramPrivacyRules.isValidVisibility(typingVisibility)) {
+            "مقدار نمایش وضعیت تایپ معتبر نیست."
+        }
         db["profiles"].update({
             set("last_seen_visibility", lastSeenVisibility)
             set("profile_photo_visibility", profilePhotoVisibility)
