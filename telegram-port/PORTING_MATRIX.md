@@ -263,3 +263,19 @@ Physical-device and two-account regression testing remains a pre-release gate.
 Pinned Telegram Android revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`. Initial CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52757020391 (both build-and-test and backend-auth-validation passed). Debug artifact: https://github.com/amzlearn644-arch/AMZ/actions/runs/52757020391/artifacts/18243648120.
 
 Phase 7 is in progress. Do not mark complete until privacy/backend policy review, settings regression tests and device validation are complete.
+
+
+### Phase 7 — privacy rules and appearance restoration
+
+| Area / upstream reference | Rozhinagram implementation | Status |
+|---|---|---|
+| Telegram `PrivacySettingsActivity.java` section/cell hierarchy; shared `TelegramSettingsComponents.kt` adaptations from `HeaderCell`, `TextSettingsCell`, `TextCheckCell` | `MessengerPrivacySettingsDialog` | Reuses existing Telegram-inspired settings cells; data behavior stays on Supabase |
+| Supabase privacy-aware profile view and Storage RLS | `TelegramPrivacyRules.kt`, existing profile/photo repository | Client helper tests mirror visibility semantics; server remains authoritative |
+| Supabase Realtime typing policy | `TelegramPrivacyRules.canBroadcastTyping` | Unit-tested: everyone, direct-conversation contacts, nobody |
+| Supabase read-receipt policy and `mark_conversation_read` | `TelegramPrivacyRules.shouldCreateReadReceipt` | Unit-tested enabled/disabled behavior |
+| Supabase profile search RLS | `TelegramPrivacyRules.canAppearInSearch` | Unit-tested self/shared-conversation exceptions |
+| SharedPreferences restoration lifecycle | `AMZMessengerTheme` in `MainActivity.kt` | Prevents first composition from overwriting saved accent/wallpaper/font defaults before restore completes |
+
+CI run: https://github.com/amzlearn644-arch/AMZ/actions/runs/52758619551 — both jobs passed. APK: https://github.com/amzlearn644-arch/AMZ/actions/runs/52758619551/artifacts/18244188606 (29,467,478 bytes; SHA-256 `b00e8493835e18889e2c3d33b59f0e10f9069fe7013c25000993fbeef59ea8a5`).
+
+Device-level validation and active-device/app-lock regression checks remain open.
