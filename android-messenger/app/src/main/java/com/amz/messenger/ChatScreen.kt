@@ -2556,12 +2556,13 @@ private fun MessengerInlineAudioPlayer(url: String, sizeLabel: String, waveform:
 @Composable
 private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val player = remember(url) {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(com.amz.messenger.media.MessengerMediaCache.mediaSourceFactory(context))
             .build()
     }
-    DisposableEffect(player) {
+    DisposableEffect(player, lifecycleOwner) {
         player.setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(androidx.media3.common.C.USAGE_MEDIA)
@@ -2570,9 +2571,29 @@ private fun MessengerInlineVideoPlayer(url: String, onClose: () -> Unit) {
             true
         )
         player.setHandleAudioBecomingNoisy(true)
+        var resumeAfterPause = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    if (context.findActivity()?.isInPictureInPictureMode != true) {
+                        resumeAfterPause = player.playWhenReady
+                        player.pause()
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    if (resumeAfterPause) player.play()
+                    resumeAfterPause = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
-        onDispose { player.release() }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
     }
     Column(Modifier.fillMaxWidth()) {
         AndroidView(
