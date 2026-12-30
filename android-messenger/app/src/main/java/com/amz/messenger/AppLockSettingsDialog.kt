@@ -35,7 +35,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         if (enabled) {
             OutlinedTextField(
                 value = oldPin,
-                onValueChange = { oldPin = it.filter(Char::isDigit).take(16); inlineError = null },
+                onValueChange = { oldPin = AppLockPinRules.normalizeDigits(it).take(16); inlineError = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(localizeUiText("رمز فعلی")) },
@@ -48,7 +48,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
 
         OutlinedTextField(
             value = first,
-            onValueChange = { first = it.filter(Char::isDigit).take(16); inlineError = null },
+            onValueChange = { first = AppLockPinRules.normalizeDigits(it).take(16); inlineError = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(localizeUiText(if (enabled) "رمز جدید" else "رمز جدید")) },
@@ -67,7 +67,7 @@ fun AppLockSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit, onError:
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = second,
-            onValueChange = { second = it.filter(Char::isDigit).take(16); inlineError = null },
+            onValueChange = { second = AppLockPinRules.normalizeDigits(it).take(16); inlineError = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(localizeUiText("تکرار رمز")) },
