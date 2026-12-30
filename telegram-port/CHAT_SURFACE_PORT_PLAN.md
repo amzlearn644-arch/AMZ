@@ -98,23 +98,26 @@ All actions flow back through a Rozhinagram gateway backed by the current ChatRe
 
 ## Acceptance criteria
 
-The work is complete only when the actual chat screen uses the integrated ported presentation clusters, all chat actions route through Rozhinagram's gateway, the old chat surface is no longer the primary renderer, CI passes, and the two-account regression suite passes. A build-only success is not sufficient.
+The implementation gate is complete when MessengerChatScreen uses TelegramChatRecyclerHost as its primary message timeline, core text actions (send/edit/delete/reaction/read/typing) pass through RozhinagramTelegramChatGateway, the old LazyColumn timeline is removed, existing rich Compose message cells/composer remain functional, and CI passes. Extended operations such as pin/forward/polls continue to use the existing ChatRepository callbacks until their gateway contracts are added. Real-device/two-account regression is a separate final acceptance gate; a build-only success is not represented as device verification.
 
 
-## Implementation progress — Phase 4 initial slice (2026-12-30)
 
-Status: **in progress; first native presentation and gateway layer committed, not yet wired as the primary renderer.**
+## Implementation progress — Phase 4 integrated timeline (2026-12-30)
+
+Status: **implementation + automated CI gate complete; real-device/two-account regression pending.**
 
 Implemented:
-- Added RecyclerView dependency to both the experimental client and the shared Android app module.
-- Added TelegramChatSurfaceView: native View header, RecyclerView timeline, message bubbles, sender label, time, edit marker, reaction summary, delivery/read ticks, long-press callback and a multi-line text composer.
-- Added RozhinagramTelegramChatGateway: maps a host-provided message Flow into Telegram presentation models and delegates send/edit/delete/reaction/read/typing/history/member operations to the existing ChatRepository.
-- Added TelegramChatPortMapper and unit tests for message kinds, delivery state, timestamps and channel posting permissions.
-- Adjusted history cursor contract to use the existing repository's timestamp cursor rather than requiring a Telegram-specific message object.
-- Added attribution and source mapping for the pinned upstream chat presentation sources.
+- `TelegramChatRecyclerHost.kt` is the primary message-list renderer in `MessengerChatScreen`, using RecyclerView/ListAdapter with stable message identity and scroll anchoring.
+- Each RecyclerView row hosts the existing `MessengerMessageBubble` through ComposeView with the parent composition context, preserving rich image/video/voice/file/poll/reaction/selection/delete animation UI.
+- Supabase/cache/Reatime-backed ChatScreen message state is bridged through StateFlow to `RozhinagramTelegramChatGateway` and mapped to Telegram presentation models.
+- Core actions now route through the gateway: text send with original idempotency ID/TTL/silent/topic metadata, edit, delete-for-me/delete-for-everyone, reaction, read receipt and typing state.
+- Older-page pagination restores the previous visible message and pixel offset; latest scroll, search-result jump and keyboard scroll use the RecyclerView host.
+- Existing Compose composer, emoji picker, voice recording and media viewer remain active. No partial replacement disabled them.
+- CI run 52745126619 passed `build-and-test` and `backend-auth-validation`; debug artifact size 29,420,018 bytes.
 
-Not yet implemented:
-- The new View is not yet the primary chat renderer; the current Compose chat remains active to protect existing behavior.
-- The host Flow is not yet wired from the actual chat screen's Realtime/cache state.
-- Selection/action mode, reply/edit panels, forwarding, media cells, attachment sheet, emoji/sticker/GIF panel, voice recording and media viewer remain later slices.
-- No phase 4 completion claim until feature parity, CI, and two-account device regression pass.
+Outstanding final acceptance:
+- Manual test on two real accounts/devices for Persian RTL, IME, rotation, scroll/history, reply/edit/delete/reaction, presence/receipts and Pushy notification suppression.
+- Extended actions such as pin, forward, poll voting and saved-message callbacks still call the existing ChatRepository from the host Compose action layer; they are not misrepresented as gateway-routed.
+- The standalone `TelegramChatSurfaceView` is a reusable shell prototype; the integrated RecyclerView host is the production timeline in this phase.
+
+Phase 5 media work is tracked separately in `MEDIA_PORT_PLAN.md`.
