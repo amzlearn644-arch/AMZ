@@ -102,7 +102,7 @@ class PushReceiver : BroadcastReceiver() {
         )
 
         val builder = NotificationCompat.Builder(context)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification_rozhinagram)
             .setContentTitle(NotificationContentFormatter.APP_TITLE)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
