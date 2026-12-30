@@ -193,3 +193,15 @@ GPL corresponding-source requirements.
 - Telegram-specific `ActionBarLayout`, `INavigationLayout`, `AndroidUtilities`, `BuildVars`, and `FileLog` dependencies were removed and replaced with AndroidX/core APIs and the app's Compose host.
 - The class does not implement Telegram's drawer gestures, fragment navigation stack, account lifecycle, or controller behavior. Those remain separate migration tasks.
 - Original copyright attribution is retained in the source file. The adaptation is GPL-2.0-or-later; retain the corresponding source and license and meet the applicable GPL source-distribution requirements.
+
+
+## Telegram ActionBar and navigation stack adaptations
+
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramActionBar.kt`
+  - Adapted from `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java`.
+  - Retains the fixed-height toolbar and leading/title/trailing content-slot structure. The original fragment, Theme, AndroidUtilities, and account dependencies are not imported.
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramNavigationStack.kt`
+  - Adapted from `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java`.
+  - Retains route-stack push/pop/root semantics and saveable route history. Telegram BaseFragment, TLRPC, MessagesController, and account/session dependencies are not imported.
+- Both adaptations use pinned Telegram Android revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`, retain original upstream attribution in source headers, and are licensed under GPL-2.0-or-later. Preserve the corresponding source and license and satisfy GPL distribution requirements.
+- The navigation stack stores only Rozhinagram route keys; Supabase repositories remain the data source. The currently integrated drawer gesture implementation remains AndroidX Material 3 ModalNavigationDrawer and is not claimed as a direct Telegram source port.
