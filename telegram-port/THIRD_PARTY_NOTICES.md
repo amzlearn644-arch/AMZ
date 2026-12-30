@@ -318,3 +318,14 @@ GPL corresponding-source requirements.
 - The upstream DialogsActivity/DialogCell/DialogsAdapter are not copied wholesale because their dependencies include Telegram account/session controllers, TLRPC, MessageObject, Theme, ImageReceiver, Stories and other Telegram-only infrastructure. Importing those blindly would violate the intended Supabase backend boundary.
 - Existing `TelegramDialogCell.kt` remains a focused visual adaptation, not a source copy. A later coherent port must either bring a minimal dependency slice with source attribution or document exactly which visual/interaction logic is adapted.
 - This adaptation is derived from GPL-2.0-or-later source; preserve the full license and attribution obligations for distribution.
+
+
+## Dialog list fidelity review — Telegram Android
+
+- Reviewed upstream files at `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`:
+  - `TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java`
+- Current changed file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramDialogCell.kt`.
+- The 70dp default row height, avatar/text offsets and related geometry are adapted from Telegram's `DialogCell`. This file remains a clean Compose adaptation, not copied upstream source.
+- The full upstream `DialogCell.java` is not imported because it requires Telegram's controller, TLRPC, ImageReceiver, Theme, NotificationCenter and stories stack. Any future direct import must bring a coherent dependency cluster or isolate the exact presentation dependencies; do not claim a full class port for this adaptation.
