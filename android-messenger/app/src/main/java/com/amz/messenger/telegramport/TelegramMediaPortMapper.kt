@@ -36,6 +36,7 @@ object TelegramMediaPortMapper {
             id = transfer.id,
             conversationId = transfer.conversationId,
             userId = transfer.userId,
+            uri = transfer.uri,
             fileName = transfer.fileName,
             caption = transfer.caption,
             topicId = transfer.topicId,
