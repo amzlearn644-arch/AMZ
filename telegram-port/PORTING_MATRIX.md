@@ -296,3 +296,14 @@ Device-level validation and active-device/app-lock regression checks remain open
 | Notification action cancellation | Preserve coroutine cancellation in receiver | Implemented and CI-verified |
 
 Phase 7 implementation/CI gate is closed; device acceptance remains a manual test. Phase 8 started; see README for the current gate and remaining validation.
+
+
+## Telegram dialogs shell — first high-fidelity pass
+
+| Telegram upstream | Rozhinagram change | Status / constraints |
+|---|---|---|
+| `DialogsActivity.java` + `ActionBar.java` at pinned revision | `HomeScreen.kt` / `MessengerHome`: Telegram-style product title, search + compose actions, drawer-first navigation; removed bottom navigation and FAB | Implemented; Supabase-backed destinations/actions preserved |
+| Telegram main drawer/navigation pattern | Existing `TelegramDrawerLayout` and drawer entries; added Calls to drawer | Implemented; no Telegram account/navigation stack |
+| `DialogCell.java` + `DialogsAdapter.java` | Existing `TelegramDialogCell.kt` + Compose list | Not yet a direct class port; source dependency audit done; next migration target is a cohesive dialog-cell/adapter cluster with Supabase model adapter |
+
+The original `DialogsActivity.java` (757,869 bytes), `DialogCell.java` (~342 KB), and `DialogsAdapter.java` are strongly coupled to Telegram controllers/TLRPC/Theme/MessageObject/Stories. No claim is made that those complete classes were copied. The first shell change adapts their UI structure only; next step should port a coherent list-cell cluster while keeping the app's backend independent.
