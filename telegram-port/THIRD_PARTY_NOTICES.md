@@ -214,3 +214,12 @@ GPL corresponding-source requirements.
   - Uses an under-content drawer, edge-swipe open, horizontal drag close/open, scrim dismissal, and RTL-aware translation. It uses Compose DrawerState and does not import Telegram controllers, fragments, account/session, or networking code.
   - Upstream revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`; Copyright Nikolai Kudashov, 2013-2018; GNU GPL v. 2 or later.
   - Preserve this attribution and the corresponding source/license when distributing derived binaries/source.
+
+
+## Telegram authentication and profile presentation adaptations
+
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramAuthComponents.kt`
+  - Adapted from presentation patterns in Telegram Android `LoginActivity.java`, `ProfileActivity.java`, and `Components/EditTextBoldCursor.java`.
+  - Provides reusable auth header, section title, input, primary action, and profile identity header. Telegram authentication/session/network flows are not included.
+- Upstream: Telegram Android revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`; Copyright Nikolai Kudashov, 2013-2018; GNU GPL v. 2 or later.
+- The adaptation is connected to Rozhinagram's existing Supabase Auth and ChatRepository; no Telegram phone/SMS/OTP, MTProto, TLRPC, or Firebase code is imported. Preserve this attribution and satisfy GPL source/license obligations for distributions containing these derived components.
