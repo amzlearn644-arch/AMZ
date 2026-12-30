@@ -185,6 +185,9 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     var pendingRestorePosition by remember(item.conversation.id) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var chatRecyclerHost by remember(item.conversation.id) {
+        mutableStateOf<com.amz.messenger.telegramport.TelegramChatRecyclerHost?>(null)
+    }
     var hasOlderMessages by remember(item.conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(item.conversation.id) { mutableStateOf(false) }
     var quickReactionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -501,10 +504,8 @@ fun MessengerChatScreen(
         pollStates = refreshedPolls
         runCatching { repository.getReactionsForMessages(latest.map { it.id }, userId) }
             .onSuccess { reactions = it }
-        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
-        val totalItems = listState.layoutInfo.totalItemsCount
         val shouldFollow = initialMessageId == null &&
-            (totalItems == 0 || lastVisible >= (totalItems - 3).coerceAtLeast(0))
+            (chatRecyclerHost?.shouldFollowLatest() ?: true)
         val incomingIds = latest.filter { it.senderId != userId }.map { it.id }
         val notYetAcknowledged = incomingIds.filterNot { it in deliveredAckIds }
         if (notYetAcknowledged.isNotEmpty()) {
@@ -569,12 +570,10 @@ fun MessengerChatScreen(
 
     LaunchedEffect(imeBottom > 0, displayedMessages.size) {
         if (imeBottom > 0 && displayedMessages.isNotEmpty()) {
-            // Wait for the IME resize and LazyColumn's new layout before scrolling.
+            // Wait for the IME resize, then keep the native RecyclerView at the latest message.
             kotlinx.coroutines.delay(140)
-            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (listState.layoutInfo.totalItemsCount > 0) {
-                listState.animateScrollToItem(lastItem)
-            }
+            if (chatRecyclerHost != null) chatRecyclerHost?.scrollToLatest()
+            else autoScrollToLatest = true
         }
     }
 
@@ -2179,8 +2178,11 @@ fun MessengerChatScreen(
                 AndroidView(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
                         .rozhinagramDoodleWallpaper(MessengerChatStyleState.wallpaperColor()),
-                    factory = { context -> com.amz.messenger.telegramport.TelegramChatRecyclerHost(context) },
+                    factory = { context ->
+                        com.amz.messenger.telegramport.TelegramChatRecyclerHost(context).also { chatRecyclerHost = it }
+                    },
                     update = { host ->
+                        chatRecyclerHost = host
                         host.setPadding(0, (9 * host.resources.displayMetrics.density).toInt(), 0, (9 * host.resources.displayMetrics.density).toInt())
                         host.onNearTop = { firstVisible, offsetPx ->
                             if (
