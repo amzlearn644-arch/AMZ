@@ -2260,6 +2260,9 @@ fun MessengerChatScreen(
                                                 }
                                             },
                                             attachmentTransfer = pendingTransferById[message.id],
+                                            mediaMessages = displayedMessages.filter {
+                                                it.attachmentPath != null && it.messageType in setOf("image", "gif", "video")
+                                            },
                                             senderDisplayName = chatMemberProfiles[message.senderId]?.displayName,
                                             senderAvatarUrl = chatMemberProfiles[message.senderId]
                                                 ?.takeIf { it.profilePhotoVisibility == "everyone" }?.avatarUrl,
@@ -2636,6 +2639,7 @@ private fun MessengerMessageBubble(
     onPollVote: (String) -> Unit,
     onReaction: (String) -> Unit,
     attachmentTransfer: com.amz.messenger.telegramport.TelegramPortMediaTransfer? = null,
+    mediaMessages: List<ChatMessage> = emptyList(),
     senderDisplayName: String? = null,
     senderAvatarUrl: String? = null,
     showGroupAvatar: Boolean = false
@@ -2678,6 +2682,13 @@ private fun MessengerMessageBubble(
     var imageLoading by remember(message.id) { mutableStateOf(false) }
     var imageFailed by remember(message.id) { mutableStateOf(false) }
     var showMediaViewer by remember(message.id) { mutableStateOf(false) }
+    var viewerMessage by remember(message.id) { mutableStateOf(message) }
+    var viewerUrl by remember(message.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMediaViewer, viewerMessage.id, viewerMessage.attachmentPath) {
+        if (showMediaViewer && viewerMessage.attachmentPath != null) {
+            viewerUrl = runCatching { repository.getAttachmentUrl(viewerMessage.attachmentPath.orEmpty()) }.getOrNull()
+        }
+    }
     LaunchedEffect(message.attachmentPath) {
         if (message.attachmentPath != null) {
             url = runCatching { repository.getAttachmentUrl(message.attachmentPath) }.getOrNull()
@@ -2894,7 +2905,7 @@ private fun MessengerMessageBubble(
                                     model = url,
                                     contentDescription = localizeUiText("تصویر پیام"),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
-                                        .clickable { showMediaViewer = true },
+                                         .clickable { viewerMessage = message; showMediaViewer = true },
                                     onLoading = { imageLoading = true; imageFailed = false },
                                     onSuccess = { imageLoading = false; imageFailed = false },
                                     onError = { imageLoading = false; imageFailed = true }
@@ -2981,7 +2992,7 @@ private fun MessengerMessageBubble(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     enabled = url != null,
-                                    onClick = { showMediaViewer = true }
+                                    onClick = { viewerMessage = message; showMediaViewer = true }
                                 ) {
                                     Icon(Icons.Filled.PlayCircleFilled, "پخش ویدئو", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                                 }
@@ -3135,23 +3146,30 @@ private fun MessengerMessageBubble(
             }
         }
         }
-        if (showMediaViewer && url != null) {
+        if (showMediaViewer && viewerUrl != null) {
+            val viewerIndex = mediaMessages.indexOfFirst { it.id == viewerMessage.id }
             MessengerMediaViewer(
-                url = url!!,
-                isVideo = message.messageType == "video",
-                caption = when (message.messageType) {
-                    "image", "gif" -> message.body.takeIf { it.isNotBlank() && it != "تصویر" }.orEmpty()
-                    "video" -> message.body.takeIf { it.isNotBlank() && it != "ویدئو" }.orEmpty()
+                url = viewerUrl!!,
+                isVideo = viewerMessage.messageType == "video",
+                caption = when (viewerMessage.messageType) {
+                    "image", "gif" -> viewerMessage.body.takeIf { it.isNotBlank() && it != "تصویر" }.orEmpty()
+                    "video" -> viewerMessage.body.takeIf { it.isNotBlank() && it != "ویدئو" }.orEmpty()
                     else -> ""
                 },
-                fileName = message.attachmentName ?: if (message.messageType == "video") "video.mp4" else "image",
+                fileName = viewerMessage.attachmentName ?: if (viewerMessage.messageType == "video") "video.mp4" else "image",
                 onDismiss = { showMediaViewer = false },
                 onDownload = {
                     downloadAttachment(
                         context,
-                        url!!,
-                        message.attachmentName ?: if (message.messageType == "video") "video.mp4" else "image.jpg"
+                        viewerUrl!!,
+                        viewerMessage.attachmentName ?: if (viewerMessage.messageType == "video") "video.mp4" else "image.jpg"
                     )
+                },
+                onPrevious = {
+                    if (viewerIndex > 0) viewerMessage = mediaMessages[viewerIndex - 1]
+                },
+                onNext = {
+                    if (viewerIndex >= 0 && viewerIndex < mediaMessages.lastIndex) viewerMessage = mediaMessages[viewerIndex + 1]
                 }
             )
         }
