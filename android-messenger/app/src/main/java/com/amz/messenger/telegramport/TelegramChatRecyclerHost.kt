@@ -113,13 +113,7 @@ private class TelegramComposeMessageAdapter :
 
     fun updateRenderer(renderer: @Composable (ChatMessage, Int) -> Unit) {
         renderItem = renderer
-        for (index in 0 until attachedRecyclerViewChildCount) {
-            // Visible holders are updated through RecyclerView's attached children
-            // by the host below; off-screen holders receive the renderer on next bind.
-        }
     }
-
-    private var attachedRecyclerViewChildCount: Int = 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageHolder =
         MessageHolder(ComposeView(parent.context))
