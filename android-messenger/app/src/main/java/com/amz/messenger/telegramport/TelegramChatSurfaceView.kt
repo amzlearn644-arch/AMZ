@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
@@ -56,7 +55,7 @@ class TelegramChatSurfaceView @JvmOverloads constructor(
     var onMessageLongPress: ((TelegramPortMessage) -> Unit)? = null
 
     init {
-        orientation = VERTICAL
+        orientation = LinearLayout.VERTICAL
         setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground, Color.WHITE))
 
         val header = LinearLayout(context).apply {
