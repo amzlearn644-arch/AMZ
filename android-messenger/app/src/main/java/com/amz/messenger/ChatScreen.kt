@@ -3264,17 +3264,21 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                 items(members, key = { it.second.userId }) { pair ->
                     val person = pair.first
                     val member = pair.second
-                    val canShowActions = person.id != userId &&
-                        member.role != "owner" &&
-                        !(isGroup && item.myRole == "admin" && member.role == "admin") &&
-                        ((isChannelOwner && member.role == "member") || canManageGroupMembers)
+                    val canShowActions = com.amz.messenger.telegramport.TelegramConversationRules.canShowMemberActions(
+                        viewerId = userId,
+                        targetId = person.id,
+                        viewerIsChannelOwner = isChannelOwner,
+                        isGroup = isGroup,
+                        viewerRole = item.myRole,
+                        targetRole = member.role,
+                        canManageGroupMembers = canManageGroupMembers
+                    )
                     com.amz.messenger.telegramport.TelegramConversationMemberRow(
                         profile = person,
-                        roleLabel = when (member.role) {
-                            "owner" -> "سازنده · " + messengerUsername(person.username)
-                            "admin" -> "مدیر · " + messengerUsername(person.username)
-                            else -> messengerUsername(person.username)
-                        },
+                        roleLabel = com.amz.messenger.telegramport.TelegramConversationRules.roleLabel(
+                            member.role,
+                            person.username
+                        ),
                         isExistingContact = false,
                         trailingContent = {
                             if (canShowActions) {
