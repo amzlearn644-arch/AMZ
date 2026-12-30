@@ -823,16 +823,18 @@ private fun PhoneNumberSetupScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Filled.Phone, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(16.dp))
-        Text("ثبت شماره تلفن", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
+        TelegramAuthHeader(
+            title = "ثبت شماره تلفن",
+            subtitle = "برای ورود و همگام‌سازی مخاطبین",
+            logo = { Icon(Icons.Filled.Phone, null, modifier = Modifier.size(46.dp), tint = Color.White) }
+        )
+        Spacer(Modifier.height(12.dp))
         Text(
-            "برای ادامهٔ استفاده از Rozhinagram باید شمارهٔ ۱۱ رقمی همراه با 09 ثبت کنی. این شماره برای ورود و همگام‌سازی مخاطبین استفاده می‌شود.",
+            "شمارهٔ ۱۱ رقمی همراه با 09 را وارد کن. کد پیامکی ارسال نمی‌شود.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(20.dp))
-        OutlinedTextField(
+        TelegramAuthTextField(
             value = phone,
             onValueChange = { phone = it.filter(Char::isDigit).take(11) },
             modifier = Modifier.fillMaxWidth(),
@@ -850,9 +852,11 @@ private fun PhoneNumberSetupScreen(
             Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { onSubmit(phone) }, enabled = valid && !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(if (busy) "در حال ثبت..." else "ثبت و ادامه")
-        }
+        TelegramAuthPrimaryButton(
+            text = if (busy) "در حال ثبت..." else "ثبت و ادامه",
+            enabled = valid && !busy,
+            onClick = { onSubmit(phone) }
+        )
         TextButton(onClick = onSignOut) { Text("خروج از حساب") }
         Spacer(Modifier.height(20.dp))
         Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
