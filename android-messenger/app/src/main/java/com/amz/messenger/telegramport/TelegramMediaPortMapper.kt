@@ -38,6 +38,8 @@ object TelegramMediaPortMapper {
             userId = transfer.userId,
             fileName = transfer.fileName,
             caption = transfer.caption,
+            topicId = transfer.topicId,
+            rawState = transfer.status,
             mimeType = transfer.mimeType,
             kind = mediaKind(transfer.mimeType, waveform),
             state = transferState(transfer.status),
