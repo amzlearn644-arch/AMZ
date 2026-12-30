@@ -515,7 +515,7 @@ fun MessengerChatScreen(
         }
         val newestIncomingId = latest.lastOrNull { it.senderId != userId }?.id
         if (newestIncomingId != null && newestIncomingId != lastMarkedIncomingMessageId) {
-            runCatching { repository.markRead(item.conversation.id, userId) }
+            runCatching { telegramChatGateway.markRead(item.conversation.id, newestIncomingId) }
                 .onSuccess { lastMarkedIncomingMessageId = newestIncomingId }
                 .onFailure { Log.w("AMZ-Receipts", "Could not advance the private read cursor", it) }
         }
@@ -551,8 +551,7 @@ fun MessengerChatScreen(
             delay(680)
             val failed = targets.mapNotNull { message ->
                 runCatching {
-                    if (forEveryone) repository.deleteMessageForEveryone(message.id)
-                    else repository.deleteMessageForMe(message.id)
+                    if (!telegramChatGateway.deleteMessages(listOf(message.id), forEveryone)) error("حذف پیام انجام نشد.")
                 }.exceptionOrNull()?.let { message.id }
             }
             val deletedIds = ids - failed.toSet()
@@ -663,16 +662,18 @@ fun MessengerChatScreen(
             pendingOutboxCount = queued.size
             for (pending in queued) {
                 val sent = runCatching {
-                    repository.sendText(
-                        pending.conversationId,
-                        pending.senderId,
-                        pending.body,
-                        pending.replyTo,
-                        ttlSeconds = pending.ttlSeconds,
+                    when (val result = telegramChatGateway.sendText(
+                        conversationId = pending.conversationId,
+                        text = pending.body,
+                        replyToMessageId = pending.replyTo,
                         clientMessageId = pending.clientMessageId,
+                        ttlSeconds = pending.ttlSeconds,
                         silent = pending.silent,
                         topicId = pending.topicId
-                    )
+                    )) {
+                        is com.amz.messenger.telegramport.TelegramPortSendResult.Sent -> Unit
+                        is com.amz.messenger.telegramport.TelegramPortSendResult.Rejected -> error(result.reason)
+                    }
                 }.isSuccess
                 if (sent) {
                     outbox.remove(pending.clientMessageId)
@@ -827,12 +828,7 @@ fun MessengerChatScreen(
             updateTypingPresence = { typing ->
                 // Keep a short-lived database heartbeat as a fallback if the websocket is unavailable.
                 runCatching {
-                    repository.setTypingStatus(
-                        item.conversation.id,
-                        userId,
-                        profile?.displayName ?: "کاربر",
-                        typing && mayShareTyping
-                    )
+                    telegramChatGateway.setTyping(item.conversation.id, typing && mayShareTyping)
                 }.onFailure { Log.w("AMZ-Typing", "Typing heartbeat update failed", it) }
                 when {
                     !presenceSubscribed -> Unit
@@ -883,7 +879,7 @@ fun MessengerChatScreen(
             }
         } finally {
             updateTypingPresence = {}
-            runCatching { repository.setTypingStatus(item.conversation.id, userId, profile?.displayName ?: "کاربر", false) }
+            runCatching { telegramChatGateway.setTyping(item.conversation.id, false) }
             messageJob.cancel()
             readReceiptJob.cancel()
             deliveryReceiptJob.cancel()
@@ -908,8 +904,9 @@ fun MessengerChatScreen(
             onDismiss = { editingMessage = null },
             onSave = { updated ->
                 scope.launch {
-                    runCatching { repository.editMessage(updated.id, updated.body) }
-                        .onFailure { reportChatMessage(it.message ?: "ویرایش پیام انجام نشد.") }
+                    runCatching {
+                        if (!telegramChatGateway.editText(updated.id, updated.body)) error("ویرایش پیام انجام نشد.")
+                    }.onFailure { reportChatMessage(it.message ?: "ویرایش پیام انجام نشد.") }
                     refresh()
                     editingMessage = null
                 }
@@ -978,8 +975,9 @@ fun MessengerChatScreen(
             },
             onReact = { emoji ->
                 scope.launch {
-                    runCatching { repository.toggleReaction(actionTarget.id, userId, emoji) }
-                        .onFailure { e -> reportChatMessage(e.message ?: "ثبت واکنش ناموفق بود.") }
+                    runCatching {
+                        if (!telegramChatGateway.toggleReaction(actionTarget.id, emoji)) error("ثبت واکنش ناموفق بود.")
+                    }.onFailure { e -> reportChatMessage(e.message ?: "ثبت واکنش ناموفق بود.") }
                     val updated = runCatching { repository.getReactions(actionTarget.id, userId) }.getOrDefault(emptyList())
                     reactions = reactions + (actionTarget.id to updated)
                 }
@@ -1285,8 +1283,9 @@ fun MessengerChatScreen(
                         TextButton(onClick = {
                             quickReactionMessage = null
                             scope.launch {
-                                runCatching { repository.toggleReaction(target.id, userId, emoji) }
-                                    .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
+                                runCatching {
+                                    if (!telegramChatGateway.toggleReaction(target.id, emoji)) error("ثبت واکنش ناموفق بود.")
+                                }.onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
                                 reactions = reactions + (target.id to runCatching { repository.getReactions(target.id, userId) }.getOrDefault(emptyList()))
                             }
                         }) { Text(emoji, fontSize = 21.sp) }
@@ -1986,17 +1985,18 @@ fun MessengerChatScreen(
                                     var confirmedSent = false
                                     try {
                                         val sendError = try {
-                                            repository.sendText(
-                                                pending.conversationId,
-                                                pending.senderId,
-                                                pending.body,
-                                                pending.replyTo,
-                                                ttlSeconds = pending.ttlSeconds,
+                                            when (val result = telegramChatGateway.sendText(
+                                                conversationId = pending.conversationId,
+                                                text = pending.body,
+                                                replyToMessageId = pending.replyTo,
                                                 clientMessageId = pending.clientMessageId,
+                                                ttlSeconds = pending.ttlSeconds,
                                                 silent = pending.silent,
                                                 topicId = pending.topicId
-                                            )
-                                            null
+                                            )) {
+                                                is com.amz.messenger.telegramport.TelegramPortSendResult.Sent -> null
+                                                is com.amz.messenger.telegramport.TelegramPortSendResult.Rejected -> IllegalStateException(result.reason)
+                                            }
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (error: Exception) {
@@ -2293,8 +2293,9 @@ fun MessengerChatScreen(
                                             },
                                             onReaction = { emoji ->
                                                 scope.launch {
-                                                    runCatching { repository.toggleReaction(message.id, userId, emoji) }
-                                                        .onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
+                                                    runCatching {
+                                                        if (!telegramChatGateway.toggleReaction(message.id, emoji)) error("ثبت واکنش ناموفق بود.")
+                                                    }.onFailure { reportChatMessage(it.message ?: "ثبت واکنش ناموفق بود.") }
                                                     reactions = reactions + (message.id to runCatching { repository.getReactions(message.id, userId) }.getOrDefault(emptyList()))
                                                 }
                                             },
