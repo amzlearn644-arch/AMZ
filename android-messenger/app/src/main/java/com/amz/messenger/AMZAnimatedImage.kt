@@ -28,7 +28,9 @@ fun AMZAnimatedImage(
         val stableKey = when {
             raw == null -> null
             parsed?.host?.endsWith("supabase.co") == true ->
-                parsed.path?.takeIf(String::isNotBlank)?.let { "${parsed.host}$it" } ?: raw.substringBefore("?")
+                // Keep the signed query in cache keys so private media is not
+                // reused across account switches or revoked signed URLs.
+                raw
             else -> raw.substringBefore("#")
         }
         ImageRequest.Builder(context)
