@@ -17,7 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.amz.messenger.data.AttachmentTransfer
-import com.amz.messenger.data.AttachmentTransferStore
+import com.amz.messenger.telegramport.RozhinagramTelegramMediaGateway
+import com.amz.messenger.telegramport.TelegramPortTransferState
 import com.amz.messenger.data.DownloadHistoryStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -26,14 +27,14 @@ import kotlinx.coroutines.delay
 fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val store = remember { AttachmentTransferStore(context) }
-    var transfers by remember { mutableStateOf(store.all().sortedByDescending { it.createdAt }) }
+    val mediaGateway = remember { RozhinagramTelegramMediaGateway(context) }
+    var transfers by remember { mutableStateOf(mediaGateway.transfers()) }
     val downloadStore = remember { DownloadHistoryStore(context) }
     var downloads by remember { mutableStateOf(downloadStore.statuses()) }
-    LaunchedEffect(store, downloadStore) {
+    LaunchedEffect(mediaGateway, downloadStore) {
         while (true) {
             delay(900)
-            transfers = store.all().sortedByDescending { it.createdAt }
+            transfers = mediaGateway.transfers()
             downloads = downloadStore.statuses()
         }
     }
@@ -48,17 +49,17 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                             Icon(Icons.Filled.CloudUpload, null)
                             Spacer(Modifier.width(8.dp))
                             Text(transfer.fileName, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(when (transfer.status) {
-                                "completed" -> "کامل"
-                                "uploading" -> "در حال ارسال"
-                                "paused" -> "متوقف‌شده"
-                                "retrying" -> "تلاش مجدد"
-                                "failed" -> "ناموفق"
-                                "cancelled" -> "لغو شده"
+                            Text(when (transfer.state) {
+                                TelegramPortTransferState.COMPLETED -> "کامل"
+                                TelegramPortTransferState.UPLOADING -> "در حال ارسال"
+                                TelegramPortTransferState.PAUSED -> "متوقف‌شده"
+                                TelegramPortTransferState.RETRYING -> "تلاش مجدد"
+                                TelegramPortTransferState.FAILED -> "ناموفق"
+                                TelegramPortTransferState.CANCELLED -> "لغو شده"
                                 else -> "در صف"
                             }, style = MaterialTheme.typography.labelSmall)
                         }
-                        if (transfer.status == "uploading" || transfer.status == "paused") {
+                        if (transfer.state == TelegramPortTransferState.UPLOADING || transfer.state == TelegramPortTransferState.PAUSED) {
                             LinearProgressIndicator(
                                 progress = { transfer.progress / 100f },
                                 modifier = Modifier.fillMaxWidth()
@@ -72,13 +73,13 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                         }
                         if (!transfer.error.isNullOrBlank()) Text(transfer.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                            if (transfer.status == "failed" || transfer.status == "cancelled") {
+                            if (transfer.state == TelegramPortTransferState.FAILED || transfer.state == TelegramPortTransferState.CANCELLED) {
                                 TextButton(onClick = {
                                     store.retry(transfer.id)
                                     transfers = store.all().sortedByDescending { it.createdAt }
                                 }) { Icon(Icons.Filled.Refresh, null); Text("تلاش مجدد") }
                             }
-                            if (transfer.status == "paused") {
+                            if (transfer.state == TelegramPortTransferState.PAUSED) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         store.resume(transfer.id)
@@ -86,7 +87,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                     }
                                 }) { Icon(Icons.Filled.PlayArrow, null); Text("ادامه") }
                             }
-                            if (transfer.status == "uploading") {
+                            if (transfer.state == TelegramPortTransferState.UPLOADING) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         store.pause(transfer.id)
@@ -94,7 +95,7 @@ fun AttachmentTransfersDialog(onDismiss: () -> Unit, onError: (String) -> Unit) 
                                     }
                                 }) { Icon(Icons.Filled.Pause, null); Text("مکث") }
                             }
-                            if (transfer.status == "queued" || transfer.status == "uploading" || transfer.status == "paused" || transfer.status == "retrying") {
+                            if (transfer.state in setOf(TelegramPortTransferState.QUEUED, TelegramPortTransferState.UPLOADING, TelegramPortTransferState.PAUSED, TelegramPortTransferState.RETRYING)) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         store.cancel(transfer.id)
