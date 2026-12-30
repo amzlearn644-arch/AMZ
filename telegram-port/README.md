@@ -309,29 +309,58 @@
 - **گیت خودکار مرحلهٔ ۳ سبز شد:** در اجرای 52740228207 هر دو job یعنی build-and-test و backend-auth-validation موفق شدند. APK آزمایشی Rozhinagram-TGPORT-debug با حجم 29,380,684 بایت تولید شد. تست دستی دو حساب روی دستگاه واقعی هنوز جداگانه باقی است.
 
 
+
 ---
 
-## مرحلهٔ ۴ — انتقال یکپارچهٔ محیط چت (شروع پیاده‌سازی)
+## مرحلهٔ ۴ — محیط یکپارچهٔ چت
 
-**وضعیت: شروع شده؛ اولین لایهٔ native View و gateway ساخته شده، اما هنوز جایگزین صفحهٔ اصلی چت نشده است.**
+**وضعیت: پیاده‌سازی و گیت CI تکمیل شد؛ تست نهایی دو حساب روی دستگاه واقعی هنوز تأیید نشده است.**
+
+### کارهای انجام‌شده
+- `TelegramChatRecyclerHost.kt` اکنون فهرست اصلی پیام‌ها در `MessengerChatScreen` است؛ لیست بومی RecyclerView و ListAdapter با الگوی timeline تلگرام.
+- هر ردیف RecyclerView، نمایشگر کامل فعلی `MessengerMessageBubble` را داخل ComposeView اجرا می‌کند. به این ترتیب رسانه، نظرسنجی، واکنش، پاسخ، انتخاب چندگانه، حذف پودری، نام/آواتار فرستنده و سایر قابلیت‌های قبلی حذف یا ساده‌سازی نشده‌اند.
+- جریان پیام‌های واقعی از state فعلی ChatScreen که از کش رمزگذاری‌شده و Supabase Realtime تغذیه می‌شود، با MutableStateFlow به `RozhinagramTelegramChatGateway` می‌رسد و سپس به مدل‌های presentation تلگرامی تبدیل می‌شود.
+- ارسال متن با حفظ شناسهٔ idempotency، TTL، پیام بی‌صدا و topic؛ ویرایش، حذف برای خود/همه، واکنش، رسید خواندن و وضعیت تایپ از مسیر gateway انجام می‌شوند.
+- بارگذاری تاریخچه هنگام رسیدن به ابتدای فهرست، حفظ offset پس از prepend، رفتن به آخرین پیام، پرش به پیام جست‌وجوشده و اسکرول هنگام بازشدن صفحه‌کلید به RecyclerView منتقل شدند.
+- composer، پنل ایموجی، ضبط ویس و نمایشگر رسانهٔ فعلی حفظ شدند؛ انتقال اختصاصی کنترل‌های رسانه در مرحلهٔ ۵ انجام می‌شود.
+- Supabase و Pushy منبع/سرویس فعلی باقی ماندند. هیچ Telegram session، MTProto، TLRPC، Telegram CDN یا Firebase اضافه نشد.
+
+### گیت CI مرحلهٔ ۴
+- اجرای نهایی: [52745126619](https://github.com/amzlearn644-arch/AMZ/actions/runs/52745126619)
+- `build-and-test = success` و `backend-auth-validation = success`.
+- APK آزمایشی: 29,420,018 بایت؛ SHA-256: `59ebf9e35b6c7feee611b58f8c118da321871940ae739411449fc6234c1b1ef4`.
+- تست دستی gesture، IME، rotation، RTL و دو حساب روی دو دستگاه واقعی هنوز انجام نشده؛ بنابراین وضعیت دستگاه را تأییدشده اعلام نمی‌کنیم.
+
+---
+
+## مرحلهٔ ۵ — رسانه، فایل، ویدئو و پیام صوتی
+
+**وضعیت: شروع شده؛ اولین لایهٔ media gateway و مدل‌های انتقال به کد اصلی وصل شده‌اند.**
 
 ### اولین بخش پیاده‌سازی‌شده
-- TelegramChatSurfaceView.kt: پوستهٔ native شامل سربرگ، فهرست پیام‌های RecyclerView، حباب پیام، نام فرستنده در گروه، زمان، وضعیت ارسال/تحویل/خوانده‌شدن، واکنش‌ها، منوی نگه‌داشتن پیام و composer چندخطی.
-- RozhinagramTelegramChatGateway.kt: درگاه اتصال presentation تلگرام به ChatRepository. منبع پیام‌ها به‌صورت Flow از host تزریق می‌شود تا Realtime و cache رمزگذاری‌شدهٔ فعلی حفظ شوند.
-- TelegramChatPortMapper.kt: نگاشت نوع پیام، وضعیت رسیدها، زمان و اجازهٔ ارسال کانال؛ تست‌های واحد افزوده شدند.
-- قرارداد cursor تاریخچه با beforeCreatedAt هم‌راستا شد تا از pagination واقعی Supabase استفاده شود.
-- وابستگی RecyclerView به ماژول آزمایشی و ماژول Android اصلی اضافه شد.
+- `TelegramMediaPortContract.kt`: قرارداد media مستقل از Telegram transport.
+- `TelegramMediaPortMapper.kt`: نگاشت MIME به عکس/ویدئو/GIF/voice/audio/document، وضعیت صف انتقال و waveform محدودشده به ۶۴ نمونهٔ ۵ بیتی.
+- `RozhinagramTelegramMediaGateway.kt`: اتصال کنترل‌های media به `AttachmentTransferStore`، WorkManager، `AttachmentUploadWorker` و `MessengerAudioPlayback`.
+- ارسال عکس، ویدئو، فایل و voice در ChatScreen از media gateway عبور می‌کند. انتقال‌های در حال انجام نیز از همین gateway به مدل presentation تبدیل می‌شوند.
+- صفحهٔ مدیریت انتقال‌ها برای refresh، مکث، ادامه، لغو و تلاش مجدد از media gateway استفاده می‌کند.
+- تست‌های واحد برای MIME، وضعیت انتقال، waveform و تبدیل رکوردهای واقعی AttachmentTransfer افزوده شدند.
 
-### مرزهای حفظ‌شده
-- Supabase تنها منبع حقیقت پیام، کاربر، عضویت، مجوز و رسیدهاست؛ Pushy دست‌نخورده باقی مانده است.
-- هیچ session، حساب، TLRPC، MTProto، Telegram CDN یا Firebase به برنامه اضافه نشده است.
-- صفحهٔ Compose فعلی فعلاً renderer اصلی باقی مانده تا قابلیت‌های موجود (حذف دوطرفه، رسانه، voice، emoji، RTL، کش و realtime) با انتقال ناقص از بین نروند.
+### مرزهای فنی
+- فایل‌ها از مسیر فعلی WorkManager و `ChatRepository.uploadAttachment` به Supabase Storage می‌روند؛ مجوز و مالکیت همان کنترل‌های فعلی Supabase را حفظ می‌کنند.
+- پخش voice از هماهنگ‌کنندهٔ مشترک Media3 استفاده می‌کند تا چند پیام صوتی player مستقل نسازند.
+- کدهای Telegram `PhotoViewer.java`، `ChatAttachAlert.java`، `ChatAttachAlertPhotoLayout.java`، `MediaController.java` و `ChatMessageCell.java` در revision پین‌شده بررسی شده‌اند؛ فقط الگوهای UI/interaction اقتباس می‌شوند، نه FileLoader، CDN یا رمزنگاری رسانهٔ تلگرام.
 
-### ادامهٔ مرحلهٔ ۴
-1. اتصال Flow واقعی پیام‌ها از Realtime و cache فعلی به RecyclerView.
-2. انتقال selection/action mode، reply/edit/forward و تعاملات پیام.
-3. انتقال composer کامل شامل emoji، attachment و voice.
-4. انتقال media cells و viewer با Supabase Storage و Media3.
-5. جایگزینی renderer اصلی فقط بعد از برابری قابلیت‌ها و تست دو حساب/دو دستگاه.
+### گیت CI اولین بخش مرحلهٔ ۵
+- اجرای نهایی: [52746351426](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746351426)
+- هر دو job موفق شدند.
+- APK آزمایشی: 29,426,714 بایت؛ SHA-256: `e76e1512c6a74b20e025d6b28555f88ed1b49c5885696788edac5a879d6a935e`.
 
-مستندات attribution در THIRD_PARTY_NOTICES.md و mapping در PORTING_MATRIX.md ثبت شده‌اند. **گیت CI اولین بخش مرحلهٔ ۴ نیز سبز شد:** اجرای 52742274798 با موفقیت build-and-test و backend-auth-validation را گذراند و APK آزمایشی 29,415,327 بایتی تولید کرد. این موفقیت فقط صحت build و تست‌های خودکار را تأیید می‌کند؛ renderer جدید هنوز به صفحهٔ اصلی متصل نشده و تست دستگاه واقعی انجام نشده است.
+### ادامهٔ مرحلهٔ ۵
+1. انتقال sheet انتخاب پیوست با الگوی ChatAttachAlert و اتصال به Android Photo Picker/SAF.
+2. تکمیل viewer عکس با zoom/pan، swipe بین رسانه‌ها، ذخیره و share؛ با Supabase URLهای مجاز.
+3. تکمیل player ویدئو با lifecycle، audio focus و Picture-in-Picture.
+4. یکپارچه‌سازی waveform، seek، pause/resume و پخش سراسری voice.
+5. مدیریت download/cache/offline و تست فایل‌های بزرگ، شبکهٔ ناپایدار و دو حساب.
+6. تست واقعی روی دو دستگاه؛ Pushy و رفتار اعلان در چت باز باید بدون تغییر باقی بماند.
+
+مستندات هر دو مرحله در `PORTING_MATRIX.md`، `THIRD_PARTY_NOTICES.md` و برنامه‌های اختصاصی‌شان ثبت شده‌اند.
