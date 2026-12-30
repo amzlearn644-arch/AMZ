@@ -134,3 +134,12 @@
 - اجرای workflow روی commit `310539809fea50db8f22f8c84126c686aad1f034` با شناسهٔ `52733513498` در زمان ثبت این گزارش هنوز در حال اجرا بود؛ نتیجهٔ موفق اعلام نمی‌شود.
 - تست دستگاه واقعی، gesture/back روی دستگاه، IME، rotation و بازگشت از process recreation هنوز انجام نشده است.
 - انتقال Drawer gesture engine و bottom navigation به کد مستقل مشتق‌شده از Telegram، و تست دستگاه واقعی، قبل از اعلام تکمیل نهایی مرحله باید بررسی شوند.
+
+
+### اصلاحات اعتبارسنجی پس از اتصال ناوبری
+
+- اجرای CI روی commit `310539809fea50db8f22f8c84126c686aad1f034` با خطای کامپایل در `TelegramActionBar.kt` متوقف شد: import صریح `androidx.compose.foundation.layout.weight` باعث دسترسی به property داخلی شد.
+- import حذف شد تا extension عمومی `RowScope.weight` از receiver خود Row resolve شود.
+- commit اصلاح: `e76acb98a8be75c48dacef6eca73bae9bba34bc7`.
+- workflow اعتبارسنجی این اصلاح: `52733870819`؛ هنگام ثبت این یادداشت هنوز در حال اجرا بود. بنابراین هیچ ادعای Build موفق یا APK تأییدشده ثبت نمی‌شود.
+- **وضعیت مرحلهٔ ۱:** پیاده‌سازی اولیهٔ root host، action bar و navigation stack در کد انجام شده؛ Drawer و bottom tabs موجود حفظ شده‌اند، اما Drawer هنوز Material 3 است و انتقال منبعی کامل آن از Telegram انجام نشده. تست دستگاه واقعی و اعتبارسنجی نهایی نیز باقی است. مرحله تا عبور Build و تست‌های ناوبری، تکمیل‌شده محسوب نمی‌شود.
