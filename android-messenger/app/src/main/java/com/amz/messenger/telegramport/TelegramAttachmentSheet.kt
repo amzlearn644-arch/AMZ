@@ -16,15 +16,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,17 +42,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
+enum class TelegramAttachmentAction {
+    PHOTO, VIDEO, FILE, AUDIO, MULTIPLE_FILES, MULTIPLE_MEDIA,
+    POLL, STICKERS, TTL, SCHEDULE, SILENT
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TelegramAttachmentSheet(
+    silentEnabled: Boolean,
+    canSchedule: Boolean,
     onDismiss: () -> Unit,
-    onFile: () -> Unit,
-    onMultipleFiles: () -> Unit,
-    onPhoto: () -> Unit,
-    onVideo: () -> Unit,
-    onMultipleMedia: () -> Unit,
-    onPoll: () -> Unit,
-    onStickers: () -> Unit
+    onAction: (TelegramAttachmentAction) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -63,18 +67,29 @@ internal fun TelegramAttachmentSheet(
         ) {
             Text("پیوست و امکانات", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AttachmentTile(Icons.Outlined.InsertDriveFile, "فایل", onFile, Modifier.weight(1f))
-                AttachmentTile(Icons.Outlined.FolderOpen, "چند فایل", onMultipleFiles, Modifier.weight(1f))
-                AttachmentTile(Icons.Filled.Image, "عکس", onPhoto, Modifier.weight(1f))
+                AttachmentTile(Icons.Filled.Image, "عکس", { onAction(TelegramAttachmentAction.PHOTO) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Filled.VideoLibrary, "ویدئو", { onAction(TelegramAttachmentAction.VIDEO) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Outlined.InsertDriveFile, "فایل", { onAction(TelegramAttachmentAction.FILE) }, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AttachmentTile(Icons.Filled.VideoLibrary, "ویدئو", onVideo, Modifier.weight(1f))
-                AttachmentTile(Icons.Filled.Collections, "چند رسانه", onMultipleMedia, Modifier.weight(1f))
-                AttachmentTile(Icons.Filled.Poll, "نظرسنجی", onPoll, Modifier.weight(1f))
+                AttachmentTile(Icons.Outlined.FolderOpen, "چند فایل", { onAction(TelegramAttachmentAction.MULTIPLE_FILES) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Filled.Collections, "چند رسانه", { onAction(TelegramAttachmentAction.MULTIPLE_MEDIA) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Outlined.AudioFile, "صوت", { onAction(TelegramAttachmentAction.AUDIO) }, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AttachmentTile(Icons.Outlined.Stars, "استیکرها", onStickers, Modifier.weight(1f))
-                Spacer(Modifier.weight(2f))
+                AttachmentTile(Icons.Filled.Poll, "نظرسنجی", { onAction(TelegramAttachmentAction.POLL) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Outlined.Stars, "استیکرها", { onAction(TelegramAttachmentAction.STICKERS) }, Modifier.weight(1f))
+                AttachmentTile(Icons.Outlined.LockClock, "زمان‌دار", { onAction(TelegramAttachmentAction.TTL) }, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AttachmentTile(Icons.Filled.Schedule, "زمان‌بندی", { onAction(TelegramAttachmentAction.SCHEDULE) }, Modifier.weight(1f), enabled = canSchedule)
+                AttachmentTile(
+                    Icons.Outlined.NotificationsOff,
+                    if (silentEnabled) "ارسال عادی" else "ارسال بی‌صدا",
+                    { onAction(TelegramAttachmentAction.SILENT) },
+                    Modifier.weight(1f)
+                )
+                Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.size(8.dp))
         }
@@ -86,11 +101,12 @@ private fun AttachmentTile(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
+        color = if (enabled) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f),
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(
@@ -98,8 +114,8 @@ private fun AttachmentTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Icon(icon, contentDescription = label, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(25.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
