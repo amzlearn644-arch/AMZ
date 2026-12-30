@@ -210,6 +210,10 @@ fun MessengerChatScreen(
     val isGroupConversation = item.conversation.conversationType == "group"
     val isChannelConversation = item.conversation.conversationType == "channel"
     val isChannelOwner = isChannelConversation && item.myRole == "owner"
+    val canPostInConversation = com.amz.messenger.telegramport.TelegramConversationRules.canPostToConversation(
+        item.conversation.conversationType,
+        item.myRole
+    )
     val canManageGroupMembers = isGroupConversation && item.hasConversationPermission("manage_members")
     val canManageGroupTopics = isGroupConversation && item.hasConversationPermission("manage_topics")
     val canManageGroupInvites = isGroupConversation && item.hasConversationPermission("manage_invites")
@@ -1782,9 +1786,9 @@ fun MessengerChatScreen(
                                 .onFailure { reportChatMessage(it.message ?: "رفع بلاک ناموفق بود.") }
                         }
                     }) { Text("رفع مسدودیت") }
-                } else if (isChannelConversation && !isChannelOwner) {
+                } else if (!canPostInConversation) {
                     Text(
-                        "فقط مالک کانال می‌تواند پست منتشر کند.",
+                        if (isChannelConversation) "فقط مالک کانال می‌تواند پست منتشر کند." else "مجوز ارسال پیام در این گفتگو را نداری.",
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
