@@ -38,6 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.amz.messenger.telegramport.TelegramNavigationStack
 import com.amz.messenger.telegramport.TelegramActionBar
 import com.amz.messenger.telegramport.TelegramDrawerLayout
+import com.amz.messenger.telegramport.TelegramProfileIdentityHeader
+import com.amz.messenger.telegramport.TelegramAuthTextField
+import com.amz.messenger.telegramport.TelegramAuthPrimaryButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2246,9 +2249,11 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
 
     MessengerFullScreenPage("ویرایش پروفایل", onDismiss) {
         TelegramSettingsSection("تصویر حساب")
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            MessengerAvatar(avatarUrl, name, 112)
-        }
+        TelegramProfileIdentityHeader(
+            displayName = name,
+            username = messengerUsername(profile.username),
+            avatar = { MessengerAvatar(avatarUrl, name, 112) }
+        )
         MessengerSettingRow(
             Icons.Filled.PhotoCamera,
             "تغییر عکس اصلی پروفایل",
@@ -2293,7 +2298,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
             showChevron = true
         )
         TelegramSettingsSection("اطلاعات عمومی")
-        OutlinedTextField(
+        TelegramAuthTextField(
             value = name,
             onValueChange = { name = it.take(40) },
             modifier = Modifier.fillMaxWidth(),
@@ -2301,7 +2306,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
             singleLine = true
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        TelegramAuthTextField(
             value = bio,
             onValueChange = { bio = it.take(160) },
             modifier = Modifier.fillMaxWidth(),
@@ -2311,7 +2316,8 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
         Spacer(Modifier.height(8.dp))
         Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
-        Button(
+        TelegramAuthPrimaryButton(
+            text = if (busy) "در حال ذخیره..." else "ذخیره تغییرات",
             enabled = !busy && name.trim().length >= 2,
             onClick = {
                 busy = true
@@ -2325,9 +2331,8 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
                         .onFailure { onError(it.message ?: "ذخیره پروفایل ناموفق بود.") }
                     busy = false
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "در حال ذخیره..." else "ذخیره تغییرات") }
+            }
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
