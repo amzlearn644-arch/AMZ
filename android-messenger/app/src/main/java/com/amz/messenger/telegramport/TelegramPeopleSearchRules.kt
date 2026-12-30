@@ -14,6 +14,6 @@ object TelegramPeopleSearchRules {
     fun sectionKey(displayName: String, username: String = ""): String =
         (displayName.ifBlank { username }).trim().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
 
-    fun sortNames(values: List<String>): List<String> =
-        values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.trim() })
+    fun sortKey(displayName: String, username: String = ""): String =
+        (displayName.ifBlank { username }).trim().lowercase(java.util.Locale.ROOT)
 }
