@@ -13,7 +13,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.amz.messenger.data.ChatMessage
 
 /**
  * RecyclerView-backed chat timeline adapted from Telegram Android's ChatActivity
@@ -60,7 +59,7 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
     }
 
     fun submitMessages(
-        messages: List<ChatMessage>,
+        messages: List<TelegramPortMessage>,
         renderItem: @Composable (ChatMessage, Int) -> Unit,
         scrollToLatest: Boolean,
         jumpToMessageId: String?,
