@@ -59,6 +59,7 @@ import com.amz.messenger.telegramport.TelegramAuthHeader
 import com.amz.messenger.telegramport.TelegramAuthSectionTitle
 import com.amz.messenger.telegramport.TelegramAuthTextField
 import com.amz.messenger.telegramport.TelegramAuthPrimaryButton
+import com.amz.messenger.telegramport.TelegramAuthInputRules
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import com.amz.messenger.data.ChatPresence
@@ -539,7 +540,7 @@ private fun LoginScreen(
 
     LaunchedEffect(username, register) {
         usernameAvailability = null
-        if (!register || username.length < 3 || !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) return@LaunchedEffect
+        if (!register || !TelegramAuthInputRules.isValidUsername(username)) return@LaunchedEffect
         delay(400)
         checkingUsername = true
         runCatching { AuthRepository().checkUsernameAvailability(username) }
@@ -625,11 +626,11 @@ private fun LoginScreen(
                         singleLine = true,
                         label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
                         leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                        isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
+                        isError = register && username.isNotEmpty() && (!TelegramAuthInputRules.isValidUsername(username) || usernameAvailability == false),
                         supportingText = {
                             if (register && username.length in 1..2) Text("نام کاربری باید حداقل ۳ حرف داشته باشد.")
                             else if (register && username.length >= 3) Text(when {
-                                !username.matches(Regex("^[a-zA-Z0-9_]{3,24}$")) -> "فقط حروف انگلیسی، عدد و _ مجاز است."
+                                !TelegramAuthInputRules.isValidUsername(username) -> "فقط حروف انگلیسی، عدد و _ مجاز است."
                                 checkingUsername -> "در حال بررسی نام کاربری…"
                                 usernameAvailability == true -> "این نام کاربری آزاد است."
                                 usernameAvailability == false -> "این نام کاربری قبلاً انتخاب شده است."
@@ -695,7 +696,7 @@ private fun LoginScreen(
                     TelegramAuthPrimaryButton(
                         text = if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود",
                         enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
-                            (!register || (usernameAvailability == true && displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
+                            (!register || (usernameAvailability == true && displayName.isNotBlank() && TelegramAuthInputRules.isValidPhone(phoneNumber))),
                         onClick = {
                             if (register) onRegister(username, displayName, phoneNumber, password)
                             else onLogin(username, password)
@@ -816,7 +817,7 @@ private fun PhoneNumberSetupScreen(
     onSignOut: () -> Unit
 ) {
     var phone by rememberSaveable { mutableStateOf("") }
-    val valid = phone.matches(Regex("^09[0-9]{9}$"))
+    val valid = TelegramAuthInputRules.isValidPhone(phone)
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
