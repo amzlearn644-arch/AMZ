@@ -563,3 +563,28 @@
 ### گیت این برش
 - تغییرات: `HomeScreen.kt` — عنوان ActionBar، حذف bottom navigation/FAB، drawer-first navigation و compose action.
 - این تغییر نیازمند اجرای CI تازه است؛ تا پایان build/test نباید APK جدید یا موفقیت تست اعلام شود.
+
+
+## اجرای برش اول انتقال عمیق رابط فهرست گفتگوها (۳۰ دسامبر ۲۰۲۶)
+
+درخواست مالک پروژه به‌روزرسانی شد: شباهت حداکثری به Telegram Android از حفظ ظاهر فعلی Rozhinagram مهم‌تر است. رابط فعلی قابل جایگزینی است؛ برند Rozhinagram و backend مستقل Supabase/Pushy حفظ می‌شود.
+
+### بررسی upstream
+- فایل‌های رسمی در revision پین‌شده بررسی شدند:
+  - `TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java`
+  - `TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java`
+- `DialogCell.java` یک Android View بزرگ است و به `MessagesController`, `TLRPC`, `ImageReceiver`, `Theme`, `NotificationCenter`, `StoriesController` و تعداد زیادی helper وابسته است. انتقال خام آن به اپ فعلی Compose/Supabase بدون آوردن کل زیرساخت Telegram قابل build یا استفاده نیست و آوردن آن زیرساخت، backend و session stack اشتباه را وارد می‌کند.
+- بنابراین اولین برش، انتقال ساختار و metricهای ردیف استاندارد گفتگو به adapter presentation فعلی است؛ کار بعدی باید به انتقال واقعی خوشهٔ Java/View و ساخت adapter داده‌ای برسد، نه صرفاً بازنویسی Compose.
+
+### تغییر اجراشده
+- فایل `android-messenger/app/src/main/java/com/amz/messenger/TelegramDialogCell.kt` در commit `0a05eda274080adc7409a848ac34922e5d838363` اصلاح شد.
+- ارتفاع استاندارد ردیف به 70dp (مطابق `DialogCell.heightDefault` upstream)، آواتار به 55dp، شروع ناحیهٔ متن به 72dp، فاصله‌ها و اندازهٔ متن نزدیک‌تر به چیدمان تلگرام تنظیم شد.
+- آیکون نوع گفتگو از کنار نام حذف شد تا ردیف شبیه فهرست گفتگوهای Telegram باشد؛ وضعیت بی‌صدا، تأیید حساب، انتخاب، شمارندهٔ خوانده‌نشده و وضعیت ارسال باقی ماندند.
+- این تغییر یک adaptation اندازه/چیدمان است؛ ادعای کپی کامل `DialogCell.java` یا برابری بصری کامل نمی‌شود.
+
+### گیت بعدی
+- انتقال فهرست گفتگو به RecyclerView/ViewHolder بومی و adapter مستقل از Compose، با mapper از `ConversationItem`.
+- بازسازی toolbar، search، archive, pinned rows و swipe actions با رفتار upstream.
+- مقایسهٔ تصویری روی دستگاه با Telegram Android؛ CI به‌تنهایی معیار پذیرش بصری نیست.
+- تا قبل از build/test و تست دستگاهی، این برش «در حال توسعه» باقی می‌ماند.
