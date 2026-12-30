@@ -156,3 +156,64 @@
 - Bottom navigation روژیناگرام حفظ شده است؛ Telegram Android در صفحهٔ اصلی خود الگوی bottom navigation متناظر با تب‌های اختصاصی روژیناگرام ندارد، بنابراین جایگزینی آن با یک کپی ساختگی از Telegram درست نیست. ظاهر و مقصدهای تب‌ها در این فاز حفظ می‌شوند و منطق آن‌ها از navigation stack روژیناگرام استفاده می‌کند.
 - اجرای CI قبلی روی commit `560569ac739c8ef8828faa065c30c152da07666a` موفق شد؛ این نتیجه فقط action bar/navigation stack و کد قبل از Drawer جدید را پوشش می‌دهد. اجرای CI برای Drawer جدید باید جداگانه موفق شود.
 - تست دستگاه واقعی، gesture روی سخت‌افزار RTL، چرخش صفحه و IME هنوز نیازمند بررسی است. تا پایان CI جدید و بررسی رفتاری، مرحلهٔ ۱ هنوز تکمیل‌شده اعلام نمی‌شود.
+
+
+## مرحلهٔ ۲ — ورود، ثبت‌نام و پروفایل (در حال اجرا)
+
+**مبنای کد:** شاخهٔ `experiment/tgport-7k29` و Telegram Android در revision ثابت‌شدهٔ `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+
+### Gate مرحلهٔ ۱
+
+اجرای CI شمارهٔ `52734715453` روی commit `e413563b4412f80841069e1777a60747e37debba` موفق شد:
+- `build-and-test`: success
+- `backend-auth-validation`: success
+
+این نتیجه تأیید می‌کند که سورس مشترک `android-messenger/app` از طریق sourceSet برنامهٔ آزمایشی TGPORT کامپایل، تست و APK آن assemble شده است. تست گوشی واقعی و gesture/IME/rotation همچنان خارج از CI و نیازمند تست دستگاه هستند. مرحلهٔ ۱ از نظر Build و تست‌های خودکار عبور کرده است؛ تست دستگاه به‌عنوان gate دستی ثبت می‌ماند.
+
+### هدف و محدودیت‌های مرحلهٔ ۲
+
+انتقال presentation مربوط به ورود، onboarding شماره، ثبت‌نام و ویرایش پروفایل از الگوهای رسمی Telegram Android؛ بدون انتقال هویت یا شبکهٔ تلگرام. ثبت‌نام روژیناگرام همچنان با نام کاربری، نام نمایشی، شمارهٔ موبایل و رمز عبور انجام می‌شود؛ **هیچ SMS/OTP یا تأیید پیامکی اضافه نشده است**. ورود با شماره تلفن و مسیر سازگاری نام کاربری حساب‌های قدیمی حفظ شده است.
+
+### کدهای جدید و اتصال‌های انجام‌شده
+
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramAuthComponents.kt`
+  - adaptation از ساختار صفحهٔ `LoginActivity.java`، `ProfileActivity.java` و ورودی‌های `EditTextBoldCursor.java`.
+  - اجزای reusable: `TelegramAuthHeader`, `TelegramAuthSectionTitle`, `TelegramAuthTextField`, `TelegramAuthPrimaryButton`, `TelegramProfileIdentityHeader`.
+- `MainActivity.kt`
+  - Login و registration از اجزای reusable بالا استفاده می‌کنند.
+  - فرم تکمیل شمارهٔ تلفن پس از ورود حساب‌های قدیمی نیز با همان ساختار یکپارچه شده و صریحاً اعلام می‌کند که کد پیامکی ارسال نمی‌شود.
+  - کلیدهای زبان و تم در بالای صفحه، بازیابی/پشتیبانی و callbackهای فعلی حفظ شده‌اند.
+- `HomeScreen.kt`
+  - ویرایشگر پروفایل از هدر هویت، فیلدها و دکمهٔ اصلی Telegram-derived استفاده می‌کند.
+  - انتخاب/حذف عکس اصلی، گالری حداکثر ۶ تصویر، نام نمایشی، bio، حریم خصوصی و ذخیره از مسیر قبلی باقی مانده‌اند.
+- `TelegramAuthInputRules.kt`
+  - قواعد مشترک نام کاربری، شمارهٔ ۱۱ رقمی و نرمال‌سازی ارقام فارسی/عربی.
+  - `AuthRepository` نیز برای ورود، ثبت‌نام و ثبت شماره از همان نرمال‌سازی استفاده می‌کند تا UI و backend validation ناسازگار نشوند.
+- `TelegramAuthInputRulesTest.kt`
+  - تست ارقام فارسی/عربی، قالب شماره، نام کاربری، نام نمایشی و حداقل طول رمز.
+
+### آنچه عمداً منتقل نشده است
+
+- Telegram phone login، SMS/OTP، Telegram account/session، QR login، MTProto، TLRPC و Firebase.
+- ورود و ثبت‌نام همچنان از Supabase Auth و Edge Function موجود استفاده می‌کند.
+- پروفایل، عکس‌ها، گالری و تنظیمات حریم خصوصی همچنان با ChatRepository و Storage روژیناگرام ذخیره می‌شوند.
+- تغییر نام کاربری/شمارهٔ حساب از این UI اضافه نشده؛ endpoint و قواعد یکتایی/مهاجرت امن آن باید جداگانه بررسی شود، پس این فیلدها فعلاً هویت حساب هستند و نباید با update مستقیم جدول تغییر کنند.
+
+### Commitهای مرحلهٔ ۲ تا این نقطه
+
+- `b0d568465011c514d265a8eb4ea0b29216f2ca4f` — auth/profile reusable components.
+- `e0138107afc2c5ddb248c1026ca474c7e174ab9d` — login integration.
+- `5d95ce48e101f42278aaf0906b947fd0532cb5f3` — profile editor integration.
+- `5442d6081565fdbcef463868ed6119f2bfd6f840` — shared login/registration/onboarding fields.
+- `2c438d8fad255b6b2b5687ef29228b4137b94fb8` — phone onboarding uses Telegram-derived presentation.
+- `9a58a19179b8be264ac3ccf17cacf4282e03db88` — input rules.
+- `d63c9b7c6e67a0c05d62cbabb5b3eec7a9e9070e` — validation tests.
+- `01b5c017715a81a3c1085c48e3f65adeaacb391a` — UI uses shared validation.
+- `f41495d8fef3c45ae52ce794d4405768b506f387` — repository normalizes Persian and Arabic digits.
+
+### تست‌ها و گیت‌های باقی‌مانده
+
+- CI کامل روی آخرین commitهای مرحلهٔ ۲ هنوز اجرا نشده است.
+- باید تست‌های JUnit و `:rozhinagram-app:assembleDebug` سبز شوند.
+- باید مسیر ثبت‌نام بدون SMS، ورود با شماره، ورود سازگار با username قدیمی، فرم تکمیل شماره، انتخاب عکس و ذخیرهٔ پروفایل روی دستگاه بررسی شود.
+- بررسی امنیتی سمت Supabase برای یکتایی username/phone و مجوز تغییرات پروفایل همچنان الزامی است؛ در این مرحله هیچ schema یا Edge Function سمت سرور تغییر داده نشده است.
