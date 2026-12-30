@@ -2925,7 +2925,7 @@ private fun MessengerMessageBubble(
                                         }
                                     }
                                     Text(
-                                        if (attachmentTransfer.status == "failed") "ناموفق" else "${attachmentTransfer.progress}٪",
+                                        if (attachmentTransfer.rawState == "failed") "ناموفق" else "${attachmentTransfer.progress}٪",
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
@@ -3015,7 +3015,7 @@ private fun MessengerMessageBubble(
                                 Column(Modifier.weight(1f)) {
                                     Text(attachmentTransfer.fileName, maxLines = 1, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویدئو · ${attachmentTransfer.progress}٪",
+                                        if (attachmentTransfer.rawState == "failed") "ارسال ناموفق" else "در حال ارسال ویدئو · ${attachmentTransfer.progress}٪",
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3055,7 +3055,7 @@ private fun MessengerMessageBubble(
                                 Column(Modifier.weight(1f)) {
                                     Text("پیام صوتی", fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال ویس · ${attachmentTransfer.progress}٪",
+                                        if (attachmentTransfer.rawState == "failed") "ارسال ناموفق" else "در حال ارسال ویس · ${attachmentTransfer.progress}٪",
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3097,7 +3097,7 @@ private fun MessengerMessageBubble(
                             Column(Modifier.weight(1f)) {
                                 Text(attachmentTransfer.fileName, fontWeight = FontWeight.SemiBold, maxLines = 2)
                                 Text(
-                                    if (attachmentTransfer.status == "failed") "ارسال ناموفق" else "در حال ارسال · ${attachmentTransfer.progress}٪",
+                                    if (attachmentTransfer.rawState == "failed") "ارسال ناموفق" else "در حال ارسال · ${attachmentTransfer.progress}٪",
                                     fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
