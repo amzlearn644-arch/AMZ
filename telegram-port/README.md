@@ -307,3 +307,31 @@
 - فایل‌های تغییریافته: `ChatRepository.kt`, `HomeScreen.kt`, `TelegramPeopleComponents.kt`, `TelegramPeopleSearchRules.kt`, `TelegramPeopleSearchRulesTest.kt`.
 - **محدودیت شفاف محصول:** این فهرست از گفتگوهای مستقیم فعال ساخته می‌شود، نه از یک دفترچهٔ آدرس ابری مستقل. حذف از این صفحه همان حذف گفتگو از حساب فعلی است. واردکردن مخاطب تلفن و نگهداری جداگانهٔ دفترچهٔ آدرس بدون ذخیرهٔ امن/اختیاری دادهٔ شخصی، در این مرحله فعال نشده است.
 - این بخش هنوز منتظر اجرای CI نهایی است؛ مرحلهٔ ۳ تا سبز شدن build و تست‌های JUnit کامل اعلام نمی‌شود.
+
+
+---
+
+## مرحلهٔ ۴ — انتقال یکپارچهٔ محیط چت (شروع پیاده‌سازی)
+
+**وضعیت: شروع شده؛ اولین لایهٔ native View و gateway ساخته شده، اما هنوز جایگزین صفحهٔ اصلی چت نشده است.**
+
+### اولین بخش پیاده‌سازی‌شده
+- TelegramChatSurfaceView.kt: پوستهٔ native شامل سربرگ، فهرست پیام‌های RecyclerView، حباب پیام، نام فرستنده در گروه، زمان، وضعیت ارسال/تحویل/خوانده‌شدن، واکنش‌ها، منوی نگه‌داشتن پیام و composer چندخطی.
+- RozhinagramTelegramChatGateway.kt: درگاه اتصال presentation تلگرام به ChatRepository. منبع پیام‌ها به‌صورت Flow از host تزریق می‌شود تا Realtime و cache رمزگذاری‌شدهٔ فعلی حفظ شوند.
+- TelegramChatPortMapper.kt: نگاشت نوع پیام، وضعیت رسیدها، زمان و اجازهٔ ارسال کانال؛ تست‌های واحد افزوده شدند.
+- قرارداد cursor تاریخچه با beforeCreatedAt هم‌راستا شد تا از pagination واقعی Supabase استفاده شود.
+- وابستگی RecyclerView به ماژول آزمایشی و ماژول Android اصلی اضافه شد.
+
+### مرزهای حفظ‌شده
+- Supabase تنها منبع حقیقت پیام، کاربر، عضویت، مجوز و رسیدهاست؛ Pushy دست‌نخورده باقی مانده است.
+- هیچ session، حساب، TLRPC، MTProto، Telegram CDN یا Firebase به برنامه اضافه نشده است.
+- صفحهٔ Compose فعلی فعلاً renderer اصلی باقی مانده تا قابلیت‌های موجود (حذف دوطرفه، رسانه، voice، emoji، RTL، کش و realtime) با انتقال ناقص از بین نروند.
+
+### ادامهٔ مرحلهٔ ۴
+1. اتصال Flow واقعی پیام‌ها از Realtime و cache فعلی به RecyclerView.
+2. انتقال selection/action mode، reply/edit/forward و تعاملات پیام.
+3. انتقال composer کامل شامل emoji، attachment و voice.
+4. انتقال media cells و viewer با Supabase Storage و Media3.
+5. جایگزینی renderer اصلی فقط بعد از برابری قابلیت‌ها و تست دو حساب/دو دستگاه.
+
+مستندات attribution در THIRD_PARTY_NOTICES.md و mapping در PORTING_MATRIX.md ثبت شده‌اند. CI این اولین بخش مرحلهٔ ۴ هنوز در انتظار است.
