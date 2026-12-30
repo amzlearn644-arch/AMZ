@@ -52,3 +52,44 @@
 اولین کار اجرایی پس از این برنامه، مرحلهٔ 0 است: ممیزی ساختار ماژول فعلی، Gradle و dependency graph سورس تلگرام و تهیهٔ جدول دقیق «قابل انتقال مستقیم / نیازمند adapter / وابسته به MTProto و غیرقابل ورود». سپس مرحلهٔ 1 آغاز می‌شود. انتقال بزرگ صفحهٔ چت که قبلاً برنامه‌ریزی شده، در مرحلهٔ 4 اجرا خواهد شد؛ قرارداد gateway فعلی نیز در صورت نیاز در مرحلهٔ 0 بازبینی و تکمیل می‌شود.
 
 **وضعیت این نقشه:** برنامه‌ریزی‌شده؛ این بخش به‌خودی‌خود هیچ زیرسیستم تازه‌ای را منتقل یا فعال نمی‌کند و تا قبل از commitهای پیاده‌سازی نباید به‌عنوان جایگزینی انجام‌شده تلقی شود.
+
+
+---
+
+## مرحلهٔ ۱ مهاجرت کلاینت — انتقال پوستهٔ ریشه (در حال اجرا)
+
+**وضعیت: پیاده‌سازی اولیه انجام شد؛ منتظر اعتبارسنجی CI. مرحلهٔ ۱ هنوز تکمیل نشده است.**
+
+### ممیزی upstream
+
+نسخهٔ مبنا: Telegram Android با commit ثابت `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+
+فایل‌های بررسی‌شده:
+
+- `TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java` — حدود ۵۵۶٬۴۵۴ بایت. این Activity مستقیماً به `AccountInstance`، `UserConfig`، `MessagesController`، `MessagesStorage`، `ConnectionsManager`، `TLRPC`، `NotificationCenter`، تماس VoIP، Story، Firebase App Indexing و ده‌ها سرویس داخلی دیگر وابسته است. انتقال مستقیم آن با حفظ Supabase/Pushy سازگار نیست.
+- `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java` — حدود ۱۶۹٬۱۸۶ بایت و وابسته به `BaseFragment`، `MessagesController`، `Theme`، `ChatActivity`، `StoryViewer`، `ChatAttachAlert` و زیرساخت‌های اختصاصی ناوبری تلگرام.
+- `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/DrawerLayoutContainer.java` — حدود ۷٬۲۵۷ بایت؛ به `ActionBarLayout`، `INavigationLayout` و `AndroidUtilities` وابسته است.
+
+**تصمیم:** LaunchActivity و ActionBarLayout به‌صورت کورکورانه کپی نمی‌شوند. ابتدا نقش root host و مدیریت اندازه/insets از DrawerLayoutContainer جدا می‌شود؛ سپس لایه‌های navigation و fragment stack در گام‌های مستقل و با جایگزینی controllerها منتقل خواهند شد.
+
+### پیاده‌سازی انجام‌شده
+
+- فایل جدید `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramRootContainer.java` اضافه شد.
+- این کلاس اقتباسی از `DrawerLayoutContainer.java` در upstream است و header حق نشر/مجوز GPL را حفظ می‌کند.
+- اندازه‌گیری و چیدمان فرزندان، جلوگیری از requestLayout بازگشتی هنگام layout، نگهداری و forward کردن WindowInsets و وضعیت system bars/IME در root container پیاده‌سازی شده است.
+- وابستگی‌های `AndroidUtilities`، `FileLog`، `BuildVars`، `ActionBarLayout` و `INavigationLayout` از این adaptation حذف شده‌اند؛ این کلاس از هیچ مدل یا سرویس تلگرام استفاده نمی‌کند.
+- `MainActivity.kt` اکنون Compose host را داخل `TelegramRootContainer` قرار می‌دهد. ورود Supabase، AppLockGate، MessengerRoot و راه‌اندازی Pushy دست‌نخورده باقی مانده‌اند.
+- Application ID، Manifest، مجوزها، مقصدهای navigation و repositoryها تغییر نکرده‌اند.
+- این تغییر فقط root host را منتقل کرده است؛ هنوز Drawer، ActionBarLayout، fragment stack، bottom tabs یا navigation واقعی تلگرام جایگزین نشده‌اند.
+
+### Commitهای این مرحله
+
+- `ae5f8f68e9fa73cbb950a26da4ec487a6dd0017d` — افزودن TelegramRootContainer.
+- `e2249c926d0934d37f6a2727567a5e22e7a033b2` — میزبانی Compose app داخل root container مشتق‌شده از تلگرام.
+
+### تست و موارد باقی‌مانده
+
+- CI این تغییر باید از workflow شاخهٔ `experiment/tgport-7k29` عبور کند؛ تا قبل از نتیجهٔ سبز، build-verified نیست.
+- هنوز تست دستگاه واقعی، back navigation، بازگشت از background، کیبورد/IME و تغییر اندازهٔ پنجره انجام نشده است.
+- مرحلهٔ ۱ برای تکمیل به انتقال/اتصال navigation stack، toolbar/action bar، drawer و tab navigation نیاز دارد.
+- هیچ APK جدیدی برای این مرحله تأیید یا منتشر نشده است.
