@@ -45,9 +45,9 @@ object MessengerMediaCache {
             .setCache(cache(app))
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            .setCacheKeyFactory { dataSpec ->
-                dataSpec.uri.buildUpon().clearQuery().build().toString()
-            }
+            // Keep the signed query in the key: stripping it could expose a
+            // private cached object after an account switch or URL revocation.
+            .setCacheKeyFactory { dataSpec -> dataSpec.uri.toString() }
         return DefaultMediaSourceFactory(cached)
     }
 }
