@@ -167,3 +167,14 @@ The login/register product flow is intentionally not Telegram's phone/SMS flow. 
 Shared validation is implemented in `TelegramAuthInputRules.kt` and covered by `TelegramAuthInputRulesTest.kt`. Persian and Arabic-Indic digits normalize to ASCII before repository requests. Profile persistence remains in the existing Supabase ChatRepository. Username/phone mutation is not exposed until a dedicated uniqueness-safe server operation is reviewed.
 
 Phase 2 remains in progress until CI and device-level auth/profile regression checks pass.
+
+
+## Phase 3: contacts, people directory and search (initial vertical slice)
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| `ContactsActivity.java` | Shared search-mode behavior in `MessengerContacts` and `MessengerNewChat` | Debounced search; switch between idle/progress/results/empty states |
+| `Adapters/ContactsAdapter.java` | `TelegramPeopleSearchRules` + existing `ChatRepository.searchUsers` | Query normalization and minimum-length gate; Supabase remains the data source |
+| `Cells/UserCell.java` | `TelegramPersonRow` | Shared avatar/name/username/action row used by contacts, new-chat/group selection and phone-contact sync |
+
+The first slice preserves profile-photo visibility rules and routes row selection to existing direct-chat/group creation callbacks. It does not yet implement Telegram phonebook import, local address-book persistence, alphabetical sticky sections, or contact deletion. Phonebook sync remains opt-in and uses the existing privacy-aware Edge Function.
