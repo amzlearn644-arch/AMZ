@@ -315,3 +315,19 @@ The original `DialogsActivity.java` (757,869 bytes), `DialogCell.java` (~342 KB)
 - `TelegramDialogCell.kt` adjusted toward upstream `DialogCell` geometry: 70dp default row height, 55dp avatar, 72dp text start, Telegram-like title/preview sizing and removal of the non-Telegram conversation-type icon.
 - Current implementation is a presentation adaptation over `ConversationItem`; it is not a wholesale import of the upstream View class. The upstream class has deep dependencies on Telegram controllers, TLRPC, image receiver, theme and stories.
 - Next: native RecyclerView/ViewHolder dialog-list cluster and a Rozhinagram model adapter; then screenshot/device comparison and interaction tests.
+
+
+## Final architecture decision — Telegram Android UI + existing Supabase backend
+
+| Concern | Decision |
+|---|---|
+| Android client UI/behavior | Reuse official Telegram Android source as deeply as technically possible; replace current Rozhinagram UI where needed |
+| Backend/server | Keep the existing Supabase project and data |
+| Accounts/authentication | Keep Rozhinagram's independent phone/username/password flow; no Telegram account login or SMS |
+| Messaging/groups/channels/media | Supabase-backed adapters/repositories; preserve existing data |
+| Push | Keep Pushy |
+| Telegram MTProto/TLRPC/session | Must not be a runtime dependency |
+| Brand | Rozhinagram |
+| Licensing | GPL-2.0-or-later obligations, attribution and corresponding source |
+
+Do not replace Supabase with Telegram infrastructure. Direct upstream UI classes may require dependency isolation or adapter layers; document every case where a cohesive source cluster cannot be reused directly.
