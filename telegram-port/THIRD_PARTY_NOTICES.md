@@ -205,3 +205,12 @@ GPL corresponding-source requirements.
   - Retains route-stack push/pop/root semantics and saveable route history. Telegram BaseFragment, TLRPC, MessagesController, and account/session dependencies are not imported.
 - Both adaptations use pinned Telegram Android revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`, retain original upstream attribution in source headers, and are licensed under GPL-2.0-or-later. Preserve the corresponding source and license and satisfy GPL distribution requirements.
 - The navigation stack stores only Rozhinagram route keys; Supabase repositories remain the data source. The currently integrated drawer gesture implementation remains AndroidX Material 3 ModalNavigationDrawer and is not claimed as a direct Telegram source port.
+
+
+## Telegram drawer layout adaptation
+
+- `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramDrawerLayout.kt`
+  - Adapted from the drawer interaction/layout role of `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/DrawerLayoutContainer.java`.
+  - Uses an under-content drawer, edge-swipe open, horizontal drag close/open, scrim dismissal, and RTL-aware translation. It uses Compose DrawerState and does not import Telegram controllers, fragments, account/session, or networking code.
+  - Upstream revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`; Copyright Nikolai Kudashov, 2013-2018; GNU GPL v. 2 or later.
+  - Preserve this attribution and the corresponding source/license when distributing derived binaries/source.
