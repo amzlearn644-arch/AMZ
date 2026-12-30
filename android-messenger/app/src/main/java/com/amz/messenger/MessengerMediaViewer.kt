@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,9 +73,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.ui.PlayerView
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -273,7 +279,8 @@ internal fun MessengerMediaViewer(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onPrevious: () -> Unit = {},
-    onNext: () -> Unit = {}
+    onNext: () -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -291,7 +298,8 @@ internal fun MessengerMediaViewer(
                     onDismiss = onDismiss,
                     onDownload = onDownload,
                     onPrevious = onPrevious,
-                    onNext = onNext
+                    onNext = onNext,
+                    onShare = onShare
                 )
             } else {
                 MessengerFullscreenImage(
@@ -301,7 +309,8 @@ internal fun MessengerMediaViewer(
                     onDismiss = onDismiss,
                     onDownload = onDownload,
                     onPrevious = onPrevious,
-                    onNext = onNext
+                    onNext = onNext,
+                    onShare = onShare
                 )
             }
         }
@@ -316,7 +325,8 @@ private fun MessengerFullscreenImage(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onShare: () -> Unit
 ) {
     var horizontalDrag by remember(url) { mutableFloatStateOf(0f) }
     var scale by remember(url) { mutableFloatStateOf(1f) }
@@ -401,6 +411,9 @@ private fun MessengerFullscreenImage(
                     )
                     Text("نمایش تصویر", color = Color.LightGray, fontSize = 10.sp)
                 }
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Filled.Share, contentDescription = "اشتراک‌گذاری تصویر", tint = Color.White)
+                }
                 IconButton(onClick = onDownload) {
                     Icon(Icons.Filled.Download, contentDescription = "دانلود تصویر", tint = Color.White)
                 }
@@ -430,17 +443,49 @@ private fun MessengerFullscreenVideo(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onShare: () -> Unit
 ) {
     val context = LocalContext.current
     var horizontalDrag by remember(url) { mutableFloatStateOf(0f) }
-    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(com.amz.messenger.media.MessengerMediaCache.mediaSourceFactory(context))
+            .build()
+    }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, lifecycleOwner) {
+        player.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true
+        )
+        player.setHandleAudioBecomingNoisy(true)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    val activity = context.mediaViewerFindActivity()
+                    if (activity?.isInPictureInPictureMode != true) player.pause()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (player.mediaItemCount > 0 && player.playbackState != androidx.media3.common.Player.STATE_ENDED) {
+                        player.playWhenReady = true
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.playWhenReady = true
-        onDispose { player.release() }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
     }
 
     Column(
@@ -495,6 +540,7 @@ private fun MessengerFullscreenVideo(
             factory = { viewContext ->
                 PlayerView(viewContext).apply {
                     useController = true
+                    keepScreenOn = true
                     this.player = player
                 }
             },
