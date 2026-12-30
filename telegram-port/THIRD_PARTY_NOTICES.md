@@ -233,12 +233,24 @@ GPL corresponding-source requirements.
 - Rozhinagram `Profile` models, `ChatRepository.searchUsers`, existing profile-visibility rules, and Supabase remain authoritative. Preserve GPL-2.0-or-later attribution and source/license obligations for this derivative presentation.
 
 
-## Telegram chat surface and timeline presentation (Phase 4 initial slice)
 
-- Upstream project: Telegram Android, pinned commit 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
-- Reviewed upstream sources: TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java, Cells/ChatMessageCell.java, Cells/ChatUnreadCell.java, and Components/ChatActivityEnterView.java.
-- Rozhinagram adaptation files: TelegramChatSurfaceView.kt, RozhinagramTelegramChatGateway.kt, TelegramChatPortMapper.kt, and TelegramChatPortContract.kt.
-- The new native View shell and RecyclerView timeline adapt Telegram's integrated header/timeline/composer/message-cell interaction patterns. They are not verbatim copies of Telegram's controller-heavy Activities or cells.
-- The gateway maps only Rozhinagram domain models and delegates every operation to the existing ChatRepository; the message stream is injected by the host so the existing Supabase Realtime lifecycle, encrypted cache, and message reconciliation remain authoritative.
-- No Telegram MessageObject, TLRPC, MessagesController, account/session, MTProto, Telegram CDN, or Firebase code is included.
-- Derivative presentation work remains under GPL-2.0-or-later. Preserve this attribution and make corresponding source and license available with distributed builds.
+## Telegram chat timeline integration (Phase 4)
+
+- Upstream project: Telegram Android, pinned commit `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- Reviewed upstream sources: `TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java`, `Cells/ChatMessageCell.java`, `Cells/ChatUnreadCell.java`, and `Components/ChatActivityEnterView.java`.
+- Rozhinagram adaptation files: `TelegramChatRecyclerHost.kt`, `TelegramChatSurfaceView.kt`, `RozhinagramTelegramChatGateway.kt`, `TelegramChatPortMapper.kt`, and `TelegramChatPortContract.kt`.
+- `TelegramChatRecyclerHost.kt` adapts Telegram's RecyclerView timeline lifecycle, list virtualization, scroll anchoring and message-list composition. It hosts the existing Rozhinagram `MessengerMessageBubble` renderer inside ComposeView rows; the bubble renderer itself is not claimed as copied Telegram code.
+- `TelegramChatSurfaceView.kt` remains a native View shell prototype for header/composer/message-cell interaction patterns; the primary production timeline is the integrated RecyclerView host described above.
+- The gateway maps only Rozhinagram domain models and routes core send/edit/delete/reaction/read/typing operations to the existing `ChatRepository`. The injected message Flow is sourced from ChatScreen state already reconciled by encrypted cache and Supabase Realtime.
+- No Telegram `MessageObject`, `TLRPC`, `MessagesController`, account/session, MTProto, Telegram CDN, or Firebase code is included.
+- Derivative presentation work remains under GPL-2.0-or-later. Preserve upstream copyright attribution, license and corresponding source when distributing derived components.
+
+## Telegram media and attachment interaction patterns (Phase 5)
+
+- Upstream project: Telegram Android, pinned commit `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- Reviewed upstream sources: `TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java`, `Components/ChatAttachAlert.java`, `Components/ChatAttachAlertPhotoLayout.java`, `TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java`, and `ui/Cells/ChatMessageCell.java`.
+- Rozhinagram adaptation files: `TelegramMediaPortContract.kt`, `TelegramMediaPortMapper.kt`, `RozhinagramTelegramMediaGateway.kt`, and the integrations in `ChatScreen.kt` and `AttachmentTransfersDialog.kt`.
+- The current implementation adapts media-kind classification, transfer-state presentation, waveform bounds, upload queue controls and shared playback coordination. It delegates to Rozhinagram's `AttachmentTransferStore`, `AttachmentUploadWorker`, `ChatRepository.uploadAttachment`, Supabase Storage and `MessengerAudioPlayback`/Media3.
+- `MessengerMediaViewer.kt`, `VoiceRecorder.kt`, `AttachmentTransferStore.kt` and `AttachmentUploadWorker.kt` are existing Rozhinagram implementations; Telegram is the interaction reference, not their code origin.
+- No Telegram `FileLoader`, CDN, encrypted media key/session, account state, MTProto or Telegram download service is imported. Keep the existing Supabase authorization and Storage access controls authoritative.
+- Preserve GPL-2.0-or-later notices for Telegram-derived UI/interaction adaptations and make the corresponding source/license available with distributions.
