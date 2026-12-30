@@ -55,6 +55,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amz.messenger.data.AuthRepository
+import com.amz.messenger.telegramport.TelegramAuthHeader
+import com.amz.messenger.telegramport.TelegramAuthSectionTitle
+import com.amz.messenger.telegramport.TelegramAuthTextField
+import com.amz.messenger.telegramport.TelegramAuthPrimaryButton
 import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.Profile
 import com.amz.messenger.data.ChatPresence
@@ -587,23 +591,17 @@ private fun LoginScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier.size(76.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFF75C9F5), Color(0xFF247CB5))),
-                    RoundedCornerShape(23.dp)
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "Rozhinagram",
-                    modifier = Modifier.size(54.dp)
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Rozhinagram", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
-            Text("پیام‌رسان شخصی، سریع و ساده", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            TelegramAuthHeader(
+                title = "Rozhinagram",
+                subtitle = "پیام‌رسان شخصی، سریع و ساده",
+                logo = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = "Rozhinagram",
+                        modifier = Modifier.size(54.dp)
+                    )
+                }
+            )
             Spacer(Modifier.height(10.dp))
             Spacer(Modifier.height(13.dp))
 
@@ -624,7 +622,7 @@ private fun LoginScreen(
                         )
                     }
                     Spacer(Modifier.height(16.dp))
-                    OutlinedTextField(
+                    TelegramAuthTextField(
                         value = username,
                         onValueChange = { value ->
                             username = if (register) value.filter { it.isLetterOrDigit() || it == '_' }.take(24)
@@ -634,7 +632,6 @@ private fun LoginScreen(
                         singleLine = true,
                         label = { Text(if (register) "نام کاربری" else "شماره تلفن (حساب قدیمی: نام کاربری)") },
                         leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                        colors = loginColors(),
                         isError = register && username.isNotEmpty() && (username.length < 3 || usernameAvailability == false),
                         supportingText = {
                             if (register && username.length in 1..2) Text("نام کاربری باید حداقل ۳ حرف داشته باشد.")
@@ -662,7 +659,6 @@ private fun LoginScreen(
                             label = { Text("شماره تلفن الزامی") },
                             leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            colors = loginColors()
                         )
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
@@ -672,8 +668,7 @@ private fun LoginScreen(
                             singleLine = true,
                             label = { Text("نام نمایشی") },
                             leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            colors = loginColors()
-                        )
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -705,24 +700,15 @@ private fun LoginScreen(
                         )
                     }
                     Spacer(Modifier.height(16.dp))
-                    Button(
+                    TelegramAuthPrimaryButton(
+                        text = if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود",
+                        enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
+                            (!register || (usernameAvailability == true && displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
                         onClick = {
                             if (register) onRegister(username, displayName, phoneNumber, password)
                             else onLogin(username, password)
-                        },
-                        enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
-                            (!register || (usernameAvailability == true && displayName.isNotBlank() && phoneNumber.matches(Regex("^09[0-9]{9}$")))),
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .46f),
-                            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .94f)
-                        )
-                    ) {
-                        Text(if (busy) "در حال انجام..." else if (register) "ثبت‌نام" else "ورود")
-                    }
+                        }
+                    )
                     if (!register) {
                         TextButton(
                             onClick = { showRecoveryInfo = true },
