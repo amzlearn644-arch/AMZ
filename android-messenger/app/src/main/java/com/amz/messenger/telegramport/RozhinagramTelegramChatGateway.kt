@@ -5,7 +5,6 @@ import com.amz.messenger.data.ChatRepository
 import com.amz.messenger.data.ConversationItem
 import com.amz.messenger.data.MessageDeliveryStatus
 import com.amz.messenger.data.Profile
-import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -104,7 +103,7 @@ class RozhinagramTelegramChatGateway(
         replyToMessageId: String?
     ): TelegramPortSendResult {
         if (conversationId != item.conversation.id) return TelegramPortSendResult.Rejected("گفتگو پیدا نشد.")
-        if (!item.conversation.canSendInTelegramPort(item)) return TelegramPortSendResult.Rejected("اجازهٔ ارسال پیام نداری.")
+        if (!TelegramChatPortMapper.canSend(item.conversation.conversationType, item.myRole)) return TelegramPortSendResult.Rejected("اجازهٔ ارسال پیام نداری.")
         val id = UUID.randomUUID().toString()
         return try {
             repository.sendText(
@@ -122,9 +121,14 @@ class RozhinagramTelegramChatGateway(
         }
     }
 
-    override suspend fun editText(messageId: String, text: String): Boolean = runCatching {
+    override suspend fun editText(messageId: String, text: String): Boolean = try {
         repository.editMessage(messageId, text)
-    }.isSuccess
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        false
+    }
 
     override suspend fun deleteMessages(messageIds: List<String>, forEveryone: Boolean): Boolean {
         if (messageIds.isEmpty()) return false
@@ -141,9 +145,14 @@ class RozhinagramTelegramChatGateway(
         }
     }
 
-    override suspend fun toggleReaction(messageId: String, reaction: String): Boolean = runCatching {
+    override suspend fun toggleReaction(messageId: String, reaction: String): Boolean = try {
         repository.toggleReaction(messageId, userId, reaction)
-    }.isSuccess
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        false
+    }
 
     override suspend fun markRead(conversationId: String, throughMessageId: String) {
         if (conversationId == item.conversation.id) repository.markRead(conversationId, userId)
@@ -170,20 +179,7 @@ private fun ChatMessage.toTelegramPortMessage(
 ): TelegramPortMessage {
     val outgoing = senderId == userId
     val sender = if (outgoing) currentProfile else senderProfiles[senderId]
-    val kind = when (messageType.lowercase()) {
-        "image", "photo" -> TelegramPortMessageKind.PHOTO
-        "video" -> TelegramPortMessageKind.VIDEO
-        "gif" -> TelegramPortMessageKind.GIF
-        "voice" -> TelegramPortMessageKind.VOICE
-        "audio" -> TelegramPortMessageKind.AUDIO
-        "file", "document" -> TelegramPortMessageKind.DOCUMENT
-        "contact" -> TelegramPortMessageKind.CONTACT
-        "location" -> TelegramPortMessageKind.LOCATION
-        "poll" -> TelegramPortMessageKind.POLL
-        "system" -> TelegramPortMessageKind.SYSTEM
-        "text", "sticker" -> TelegramPortMessageKind.TEXT
-        else -> TelegramPortMessageKind.UNKNOWN
-    }
+    val kind = TelegramChatPortMapper.messageKind(messageType)
     val attachment = if (attachmentPath != null || attachmentName != null) {
         listOf(
             TelegramPortAttachment(
@@ -195,20 +191,14 @@ private fun ChatMessage.toTelegramPortMessage(
             )
         )
     } else emptyList()
-    val state = when (delivery) {
-        MessageDeliveryStatus.SENDING -> TelegramPortDeliveryState.SENDING
-        MessageDeliveryStatus.SENT -> TelegramPortDeliveryState.SENT
-        MessageDeliveryStatus.DELIVERED -> TelegramPortDeliveryState.DELIVERED
-        MessageDeliveryStatus.READ -> TelegramPortDeliveryState.READ
-        null -> null
-    }
+    val state = TelegramChatPortMapper.deliveryState(delivery)
     return TelegramPortMessage(
         id = id,
         conversationId = conversationId,
         senderId = senderId,
         senderName = sender?.displayName ?: if (outgoing) "شما" else "کاربر",
         senderAvatarUrl = sender?.avatarUrl,
-        createdAtEpochMs = runCatching { Instant.parse(createdAt).toEpochMilli() }.getOrDefault(0L),
+        createdAtEpochMs = TelegramChatPortMapper.epochMillis(createdAt),
         text = body,
         kind = kind,
         deliveryState = state,
@@ -222,6 +212,3 @@ private fun ChatMessage.toTelegramPortMessage(
     )
 }
 
-private fun com.amz.messenger.data.Conversation.canSendInTelegramPort(
-    item: ConversationItem
-): Boolean = conversationType != "channel" || item.myRole == "owner" || item.myRole == "admin"
