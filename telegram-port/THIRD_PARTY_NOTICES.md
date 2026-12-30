@@ -329,3 +329,8 @@ GPL corresponding-source requirements.
 - Current changed file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramDialogCell.kt`.
 - The 70dp default row height, avatar/text offsets and related geometry are adapted from Telegram's `DialogCell`. This file remains a clean Compose adaptation, not copied upstream source.
 - The full upstream `DialogCell.java` is not imported because it requires Telegram's controller, TLRPC, ImageReceiver, Theme, NotificationCenter and stories stack. Any future direct import must bring a coherent dependency cluster or isolate the exact presentation dependencies; do not claim a full class port for this adaptation.
+
+
+## Final backend boundary clarification
+
+The product does **not** use Telegram's servers, Telegram API credentials, Telegram accounts, MTProto or TLRPC at runtime. The owner explicitly requires the existing Supabase backend to remain because users need the current independent Rozhinagram accounts and data. Telegram Android source is the client/UI/interaction reference and source base; Supabase repositories/adapters replace Telegram's account and network boundaries. Pushy remains the notification transport. Preserve GPL-2.0-or-later obligations for all derived source.
