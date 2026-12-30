@@ -109,7 +109,7 @@ Status: **implementation + automated CI gate complete; real-device/two-account r
 Implemented:
 - `TelegramChatRecyclerHost.kt` is the primary message-list renderer in `MessengerChatScreen`, using RecyclerView/ListAdapter with stable message identity and scroll anchoring.
 - Each RecyclerView row hosts the existing `MessengerMessageBubble` through ComposeView with the parent composition context, preserving rich image/video/voice/file/poll/reaction/selection/delete animation UI.
-- Supabase/cache/Reatime-backed ChatScreen message state is bridged through StateFlow to `RozhinagramTelegramChatGateway` and mapped to Telegram presentation models.
+- Supabase/cache/Realtime-backed ChatScreen message state is bridged through StateFlow to `RozhinagramTelegramChatGateway` and mapped to Telegram presentation models.
 - Core actions now route through the gateway: text send with original idempotency ID/TTL/silent/topic metadata, edit, delete-for-me/delete-for-everyone, reaction, read receipt and typing state.
 - Older-page pagination restores the previous visible message and pixel offset; latest scroll, search-result jump and keyboard scroll use the RecyclerView host.
 - Existing Compose composer, emoji picker, voice recording and media viewer remain active. No partial replacement disabled them.
