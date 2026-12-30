@@ -14,6 +14,8 @@ data class TelegramPortMediaTransfer(
     val userId: String,
     val fileName: String,
     val caption: String,
+    val topicId: String?,
+    val rawState: String,
     val mimeType: String?,
     val kind: TelegramPortMediaKind,
     val state: TelegramPortTransferState,
