@@ -514,6 +514,9 @@ private fun MessengerFullscreenVideo(
                 Icon(Icons.Filled.Close, contentDescription = "بستن", tint = Color.White)
             }
             Text("پخش ویدئو", color = Color.White, modifier = Modifier.weight(1f), fontSize = 14.sp)
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = "اشتراک‌گذاری ویدئو", tint = Color.White)
+            }
             IconButton(onClick = onDownload) {
                 Icon(Icons.Filled.Download, contentDescription = "دانلود ویدئو", tint = Color.White)
             }
