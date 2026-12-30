@@ -350,10 +350,11 @@
 - پخش voice از هماهنگ‌کنندهٔ مشترک Media3 استفاده می‌کند تا چند پیام صوتی player مستقل نسازند.
 - کدهای Telegram `PhotoViewer.java`، `ChatAttachAlert.java`، `ChatAttachAlertPhotoLayout.java`، `MediaController.java` و `ChatMessageCell.java` در revision پین‌شده بررسی شده‌اند؛ فقط الگوهای UI/interaction اقتباس می‌شوند، نه FileLoader، CDN یا رمزنگاری رسانهٔ تلگرام.
 
-### گیت CI اولین بخش مرحلهٔ ۵
-- اجرای نهایی: [52746351426](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746351426)
-- هر دو job موفق شدند.
-- APK آزمایشی: 29,426,714 بایت؛ SHA-256: `e76e1512c6a74b20e025d6b28555f88ed1b49c5885696788edac5a879d6a935e`.
+### گیت CI مرحلهٔ ۵ — درگاه رسانه و اتصال اولیه
+- اجرای قبلی اولین برش: [52746351426](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746351426)؛ هر دو job موفق.
+- اجرای تأییدی پس از اتصال gateway به مدل پیام‌های در حال ارسال و کنترل‌های صف: [52746984832](https://github.com/amzlearn644-arch/AMZ/actions/runs/52746984832)؛ هر دو job `build-and-test` و `backend-auth-validation` موفق.
+- APK آزمایشی آخر: 29,426,707 بایت؛ SHA-256: `e77abf5ce39d81f9d0ff613e739243cd1baa1348952090f44cec18990000ee12`.
+- این فقط گیت خودکار است؛ تست Photo Picker، viewer، voice و انتقال فایل روی دستگاه واقعی هنوز باقی است.
 
 ### ادامهٔ مرحلهٔ ۵
 1. انتقال sheet انتخاب پیوست با الگوی ChatAttachAlert و اتصال به Android Photo Picker/SAF.
