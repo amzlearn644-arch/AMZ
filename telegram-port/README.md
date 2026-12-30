@@ -540,3 +540,26 @@
 - بررسی notification channels و grouping per conversation، unread count و Android 13+ permission behavior.
 - بررسی cold-start action reply و mark-as-read با Supabase session restoration.
 - تست چند دستگاه/چند حساب، foreground chat suppression، app background و force-stop؛ تحویل push در force-stop وابسته به رفتار Android/Pushy/OEM است و باید روی دستگاه واقعی تأیید شود.
+
+
+## شروع انتقال جدی‌تر رابط اصلی Telegram — برش اول Dialogs shell
+
+در پاسخ به تأکید مالک پروژه، معیار ظاهری از این تاریخ به بعد «حفظ ظاهر فعلی Rozhinagram» نیست؛ معیار، بیشترین وفاداری ممکن به Telegram Android است. می‌توان بخش‌های فعلی Compose را در صورت نیاز حذف و با خوشه‌های واقعی Android View/RecyclerView تلگرام جایگزین کرد. تنها هویت محصول و مرزهای backend/حساب مستقل حفظ می‌شوند.
+
+### تغییر پیاده‌شده در صفحهٔ اصلی
+- نوار بالای صفحه از عنوان/آواتار حساب به عنوان ثابت Rozhinagram با ساختار ActionBar تلگرام تغییر کرد.
+- نوار ناوبری پایین و FAB اختصاصی حذف شدند؛ دسترسی به بخش‌های مخاطبین، تماس‌ها، پیام‌های ذخیره‌شده و تنظیمات از Drawer انجام می‌شود.
+- دکمهٔ جستجو و ساخت پیام جدید در ActionBar قرار گرفتند؛ شروع چت جدید با affordance قلم/compose شبیه Telegram انجام می‌شود.
+- قابلیت‌های گروه جدید، کانال جدید، بایگانی، انتخاب چند گفتگو، mute و حذف گروهی حفظ شدند.
+- وضعیت اتصال دیگر در عنوان ActionBar نمایش داده نمی‌شود؛ این نوار به‌عنوان عنوان محصول رفتار می‌کند.
+- Drawer، stories rail و folder tabs فعلاً باقی مانده‌اند؛ ادامهٔ کار باید اندازه‌گیری بصری و رفتاری بیشتری روی DialogsActivity/ActionBar/DialogsAdapter/DialogCell انجام دهد.
+
+### بررسی مستقیم upstream
+- `DialogsActivity.java` در commit پین‌شده: 757,869 بایت؛ وابستگی مستقیم به Telegram controllers، TLRPC، fragments، account/session، NotificationCenter و مجموعهٔ بزرگی از UI components دارد.
+- `DialogCell.java` در commit پین‌شده: حدود 342 KB؛ وابستگی‌های زیادی به MessageObject, ImageReceiver, Theme, Stories, Reactions, TLRPC و controllerهای تلگرام دارد.
+- `DialogsAdapter.java` نیز به MessagesController, TLRPC, UserConfig و Telegram-specific cell types وابسته است.
+- به همین دلیل انتقال کور این سه فایل بدون وابستگی‌هایشان وارد کردن backend و حساب تلگرام را به‌دنبال دارد. در این برش، ساختار shell و affordances از DialogsActivity/ActionBar اقتباس شدند؛ انتقال واقعی DialogCell/Adapter به‌صورت خوشه‌ای و با adapter دادهٔ Supabase، کار بعدی است. این محدودیت مستند است و ادعای کپی کامل کلاس‌ها نمی‌شود.
+
+### گیت این برش
+- تغییرات: `HomeScreen.kt` — عنوان ActionBar، حذف bottom navigation/FAB، drawer-first navigation و compose action.
+- این تغییر نیازمند اجرای CI تازه است؛ تا پایان build/test نباید APK جدید یا موفقیت تست اعلام شود.
