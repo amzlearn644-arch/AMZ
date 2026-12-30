@@ -1,0 +1,17 @@
+package com.amz.messenger.telegramport
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TelegramPeopleSearchRulesTest {
+    @Test fun trimsAtPrefixAndCollapsesWhitespace() {
+        assertEquals("amin test", TelegramPeopleSearchRules.normalizeQuery("  @amin   test  "))
+    }
+
+    @Test fun requiresThreeCharactersAfterNormalization() {
+        assertFalse(TelegramPeopleSearchRules.shouldSearch(" @ab "))
+        assertTrue(TelegramPeopleSearchRules.shouldSearch(" @amin "))
+    }
+}
