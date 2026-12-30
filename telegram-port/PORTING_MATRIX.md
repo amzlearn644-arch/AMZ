@@ -150,3 +150,20 @@ The implementation scope and acceptance gates are specified in [CHAT_SURFACE_POR
 Important: Telegram's ChatActivity.java is approximately 2.69 MB at the pinned upstream revision and depends directly on Telegram-specific MessageObject/TLRPC, MessagesController, MessagesStorage, SendMessagesHelper, MediaController, AccountInstance and many other controllers. ChatMessageCell, ChatActivityEnterView, ChatAttachAlert and EmojiView are also large and coupled. A one-file copy is not a functioning chat port. The migration must port a coherent presentation subsystem and replace its backend/controller boundary with Rozhinagram interfaces; it must not import Telegram accounts, MTProto, TLObjects, Telegram storage/network or Firebase delivery.
 
 This plan is a scope decision, not a claim that the large chat surface has already been ported. Existing Compose chat remains the active renderer until the replacement passes the documented regression gates.
+
+
+## Phase 2: authentication, onboarding and profile presentation
+
+The phase now reuses a cohesive set of Compose presentation components adapted from Telegram Android's pinned LoginActivity/ProfileActivity/EditTextBoldCursor patterns:
+
+| Telegram Android source | Rozhinagram adaptation | Integration/status |
+|---|---|---|
+| `LoginActivity.java` | `TelegramAuthHeader`, `TelegramAuthSectionTitle`, `TelegramAuthPrimaryButton` | Integrated into login and registration |
+| `Components/EditTextBoldCursor.java` | `TelegramAuthTextField` | Integrated into username, phone, password, display name, and profile fields |
+| `ProfileActivity.java` | `TelegramProfileIdentityHeader` | Integrated into the profile editor; existing avatar/gallery repository actions retained |
+
+The login/register product flow is intentionally not Telegram's phone/SMS flow. It remains Rozhinagram username + display name + phone + password registration, with phone-based sign-in and legacy username sign-in. No OTP, Telegram account/session, MTProto, TLRPC, or Firebase path is introduced.
+
+Shared validation is implemented in `TelegramAuthInputRules.kt` and covered by `TelegramAuthInputRulesTest.kt`. Persian and Arabic-Indic digits normalize to ASCII before repository requests. Profile persistence remains in the existing Supabase ChatRepository. Username/phone mutation is not exposed until a dedicated uniqueness-safe server operation is reviewed.
+
+Phase 2 remains in progress until CI and device-level auth/profile regression checks pass.
