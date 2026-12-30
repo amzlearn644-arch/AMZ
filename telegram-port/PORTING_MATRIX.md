@@ -307,3 +307,11 @@ Phase 7 implementation/CI gate is closed; device acceptance remains a manual tes
 | `DialogCell.java` + `DialogsAdapter.java` | Existing `TelegramDialogCell.kt` + Compose list | Not yet a direct class port; source dependency audit done; next migration target is a cohesive dialog-cell/adapter cluster with Supabase model adapter |
 
 The original `DialogsActivity.java` (757,869 bytes), `DialogCell.java` (~342 KB), and `DialogsAdapter.java` are strongly coupled to Telegram controllers/TLRPC/Theme/MessageObject/Stories. No claim is made that those complete classes were copied. The first shell change adapts their UI structure only; next step should port a coherent list-cell cluster while keeping the app's backend independent.
+
+
+## Dialog list fidelity — first implementation slice
+
+- Upstream reviewed at pinned Telegram revision: `DialogsActivity.java`, `DialogCell.java`, `DialogsAdapter.java`.
+- `TelegramDialogCell.kt` adjusted toward upstream `DialogCell` geometry: 70dp default row height, 55dp avatar, 72dp text start, Telegram-like title/preview sizing and removal of the non-Telegram conversation-type icon.
+- Current implementation is a presentation adaptation over `ConversationItem`; it is not a wholesale import of the upstream View class. The upstream class has deep dependencies on Telegram controllers, TLRPC, image receiver, theme and stories.
+- Next: native RecyclerView/ViewHolder dialog-list cluster and a Rozhinagram model adapter; then screenshot/device comparison and interaction tests.
