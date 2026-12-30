@@ -10,6 +10,12 @@ class TelegramPeopleSearchRulesTest {
         assertEquals("amin test", TelegramPeopleSearchRules.normalizeQuery("  @amin   test  "))
     }
 
+    @Test fun sectionKeyUsesDisplayNameAndFallsBackToUsername() {
+        assertEquals("A", TelegramPeopleSearchRules.sectionKey("Amin"))
+        assertEquals("م", TelegramPeopleSearchRules.sectionKey("امین"))
+        assertEquals("R", TelegramPeopleSearchRules.sectionKey("", "rozhinagram"))
+    }
+
     @Test fun requiresThreeCharactersAfterNormalization() {
         assertFalse(TelegramPeopleSearchRules.shouldSearch(" @ab "))
         assertTrue(TelegramPeopleSearchRules.shouldSearch(" @amin "))
