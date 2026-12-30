@@ -45,7 +45,7 @@ object TelegramMediaPortMapper {
             kind = mediaKind(transfer.mimeType, waveform),
             state = transferState(transfer.status),
             progress = transfer.progress.coerceIn(0, 100),
-            uploadedBytes = transfer.uploadedBytes.coerceAtLeast(0L),
+            uploadedBytes = transfer.uploadedBytes.coerceIn(0L, transfer.totalBytes.coerceAtLeast(0L)),
             totalBytes = transfer.totalBytes.coerceAtLeast(0L),
             createdAt = transfer.createdAt,
             error = transfer.error,
