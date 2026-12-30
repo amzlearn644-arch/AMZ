@@ -178,3 +178,15 @@ Phase 2 remains in progress until CI and device-level auth/profile regression ch
 | `Cells/UserCell.java` | `TelegramPersonRow` | Shared avatar/name/username/action row used by contacts, new-chat/group selection and phone-contact sync |
 
 The first slice preserves profile-photo visibility rules and routes row selection to existing direct-chat/group creation callbacks. It does not yet implement Telegram phonebook import, local address-book persistence, alphabetical sticky sections, or contact deletion. Phonebook sync remains opt-in and uses the existing privacy-aware Edge Function.
+
+
+### Phase 3 — directory and contact management follow-up
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| `ContactsActivity` sectioned contact list | `MessengerContacts` + `TelegramPeopleSectionHeader` | Direct-chat contacts are batch-loaded, sorted and rendered in sticky alphabetic sections |
+| `ContactsAdapter` / `UserCell` actions | `TelegramPersonRow` trailing action | Open direct chat; remove current-account direct conversation after confirmation |
+| Profile directory access | `ChatRepository.getProfilesByIds` | Only existing direct-conversation peers are requested; existing Supabase RLS remains authoritative |
+| Search lifecycle | `MessengerContacts` + `TelegramPeopleSearchRules` | Debounce, cancellation-safe requests, loading/error/empty/results states |
+
+Contact removal calls the existing `delete_direct_chat_for_me` RPC. It does not delete the peer's copy or create a separate cloud address book. Phonebook matching remains opt-in through the existing Edge Function; phone numbers are not persisted as a server-side contacts table.
