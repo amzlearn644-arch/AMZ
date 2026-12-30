@@ -625,12 +625,6 @@ fun MessengerChatScreen(
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         enqueueAttachment(uri)
     }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        enqueueAttachment(uri)
-    }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        enqueueAttachment(uri)
-    }
     // Telegram-style multi-selection, backed by Android Photo Picker rather than
     // broad storage permissions or Telegram's media controller.
     val multipleMediaPicker = rememberLauncherForActivityResult(
@@ -1897,13 +1891,13 @@ fun MessengerChatScreen(
                                 attachmentMenuExpanded = false
                                 when (action) {
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.PHOTO ->
-                                        imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.VIDEO ->
-                                        videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.FILE ->
-                                        attachmentPicker.launch(arrayOf("*/*"))
+                                        multipleFilesPicker.launch(arrayOf("*/*"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.AUDIO ->
-                                        attachmentPicker.launch(arrayOf("audio/*"))
+                                        multipleFilesPicker.launch(arrayOf("audio/*"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.POLL ->
                                         showCreatePollDialog = true
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.STICKERS ->
