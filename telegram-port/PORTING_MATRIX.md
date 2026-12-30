@@ -284,3 +284,15 @@ Device-level validation and active-device/app-lock regression checks remain open
 | Telegram-inspired settings / security area | Rozhinagram implementation | Status |
 |---|---|---|
 | PIN entry and secure local passcode handling | `AppLockGate.kt`, `AppLockSettingsDialog.kt`, `AppLockStore.kt`, `AppLockPinRules.kt` | Persian/Arabic/ASCII digits normalized; PBKDF2-HMAC-SHA256 salted storage retained; tests cover localized input |
+
+
+## Product fidelity correction and Phase 8
+
+| Requirement | Required source/approach | Current status |
+|---|---|---|
+| Full Telegram-like UI, not merely Rozhinagram-styled Compose | Port cohesive Telegram Android Java/View/RecyclerView clusters; adapt only account/backend/navigation boundaries | Explicit acceptance requirement added; current UI is not yet a full Telegram clone |
+| Notifications controller behavior | Telegram `NotificationsController.java` and `NotificationsSettingsActivity.java` at pinned revision; retain Pushy delivery + Supabase policy | Source reviewed; Phase 8 audit underway |
+| Dedicated notification identity | Rozhinagram monochrome vector icon | Implemented in `ic_notification_rozhinagram.xml` and used by `PushReceiver` |
+| Notification action cancellation | Preserve coroutine cancellation in receiver | Implemented and CI-verified |
+
+Phase 7 implementation/CI gate is closed; device acceptance remains a manual test. Phase 8 started; see README for the current gate and remaining validation.
