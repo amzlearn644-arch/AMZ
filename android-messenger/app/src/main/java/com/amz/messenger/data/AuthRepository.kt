@@ -125,8 +125,8 @@ class AuthRepository {
     }
 
     suspend fun setPhoneNumber(phoneNumber: String) {
-        val normalizedPhone = phoneNumber.map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
-        require(normalizedPhone.matches(Regex("^09[0-9]{9}$"))) {
+        val normalizedPhone = TelegramAuthInputRules.normalizeDigits(phoneNumber.trim())
+        require(TelegramAuthInputRules.isValidPhone(normalizedPhone)) {
             "شماره تلفن باید دقیقاً ۱۱ رقم و با 09 شروع شود."
         }
         val token = auth.currentSessionOrNull()?.accessToken
