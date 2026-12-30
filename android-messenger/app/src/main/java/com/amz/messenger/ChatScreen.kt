@@ -3239,95 +3239,87 @@ private fun ConversationMembersDialog(item: ConversationItem, repo: ChatReposito
                         member.role != "owner" &&
                         !(isGroup && item.myRole == "admin" && member.role == "admin") &&
                         ((isChannelOwner && member.role == "member") || canManageGroupMembers)
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MessengerAvatar(person.avatarUrl, person.displayName, 38)
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(person.displayName, fontSize = 13.sp)
-                            Text(
-                                when (member.role) {
-                                    "owner" -> "سازنده"
-                                    "admin" -> "مدیر"
-                                    else -> messengerUsername(person.username)
-                                },
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (canShowActions) {
-                            var menu by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { menu = true }) {
-                                    Icon(
-                                        Icons.Filled.MoreVert,
-                                        if (isChannelOwner) "مدیریت مشترک" else "مدیریت عضو",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (isChannelOwner) "حذف مشترک از کانال" else "حذف عضو از گروه") },
-                                        onClick = {
-                                            menu = false
-                                            scope.launch {
-                                                runCatching { repo.manageMember(item.conversation.id, person.id, "remove") }
-                                                    .onSuccess {
-                                                        members = repo.getMembers(item.conversation.id)
-                                                        onChanged()
-                                                    }
-                                                    .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
-                                            }
-                                        }
-                                    )
-                                    if (isGroup && item.myRole == "owner") {
-                                        DropdownMenuItem(
-                                            text = { Text("واگذاری مالکیت") },
-                                            onClick = { menu = false; ownerCandidate = person }
+                    com.amz.messenger.telegramport.TelegramConversationMemberRow(
+                        profile = person,
+                        roleLabel = when (member.role) {
+                            "owner" -> "سازنده · " + messengerUsername(person.username)
+                            "admin" -> "مدیر · " + messengerUsername(person.username)
+                            else -> messengerUsername(person.username)
+                        },
+                        isExistingContact = false,
+                        trailingContent = {
+                            if (canShowActions) {
+                                var menu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { menu = true }) {
+                                        Icon(
+                                            Icons.Filled.MoreVert,
+                                            if (isChannelOwner) "مدیریت مشترک" else "مدیریت عضو",
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
-                                        if (member.role == "admin") {
-                                            DropdownMenuItem(
-                                                text = { Text("دسترسی‌های مدیر") },
-                                                onClick = { menu = false; permissionTarget = person to member }
-                                            )
-                                        }
+                                    }
+                                    DropdownMenu(menu, { menu = false }) {
                                         DropdownMenuItem(
-                                            text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
+                                            text = { Text(if (isChannelOwner) "حذف مشترک از کانال" else "حذف عضو از گروه") },
                                             onClick = {
                                                 menu = false
                                                 scope.launch {
-                                                    runCatching {
-                                                        if (member.role == "admin") {
-                                                            repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
-                                                        } else {
-                                                            repo.setConversationAdminRole(
-                                                                item.conversation.id,
-                                                                person.id,
-                                                                "admin",
-                                                                mapOf(
-                                                                    "manage_members" to false,
-                                                                    "manage_topics" to false,
-                                                                    "manage_invites" to false,
-                                                                    "manage_info" to false,
-                                                                    "manage_messages" to false,
-                                                                    "delete_conversation" to false
-                                                                )
-                                                            )
+                                                    runCatching { repo.manageMember(item.conversation.id, person.id, "remove") }
+                                                        .onSuccess {
+                                                            members = repo.getMembers(item.conversation.id)
+                                                            onChanged()
                                                         }
-                                                    }.onSuccess {
-                                                        members = repo.getMembers(item.conversation.id)
-                                                        onChanged()
-                                                    }.onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
+                                                        .onFailure { onError(it.message ?: "حذف عضو ناموفق بود.") }
                                                 }
                                             }
                                         )
+                                        if (isGroup && item.myRole == "owner") {
+                                            DropdownMenuItem(
+                                                text = { Text("واگذاری مالکیت") },
+                                                onClick = { menu = false; ownerCandidate = person }
+                                            )
+                                            if (member.role == "admin") {
+                                                DropdownMenuItem(
+                                                    text = { Text("دسترسی‌های مدیر") },
+                                                    onClick = { menu = false; permissionTarget = person to member }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(if (member.role == "admin") "تنزل به عضو" else "ارتقا به مدیر") },
+                                                onClick = {
+                                                    menu = false
+                                                    scope.launch {
+                                                        runCatching {
+                                                            if (member.role == "admin") {
+                                                                repo.setConversationAdminRole(item.conversation.id, person.id, "member", emptyMap())
+                                                            } else {
+                                                                repo.setConversationAdminRole(
+                                                                    item.conversation.id,
+                                                                    person.id,
+                                                                    "admin",
+                                                                    mapOf(
+                                                                        "manage_members" to false,
+                                                                        "manage_topics" to false,
+                                                                        "manage_invites" to false,
+                                                                        "manage_info" to false,
+                                                                        "manage_messages" to false,
+                                                                        "delete_conversation" to false
+                                                                    )
+                                                                )
+                                                            }
+                                                        }.onSuccess {
+                                                            members = repo.getMembers(item.conversation.id)
+                                                            onChanged()
+                                                        }.onFailure { onError(it.message ?: "تغییر نقش ناموفق بود.") }
+                                                    }
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
+                    )
                 }
             }
         },
