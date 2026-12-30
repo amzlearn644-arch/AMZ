@@ -346,6 +346,22 @@ class ChatRepository {
         return client.storage.from("amz-avatars").createSignedUrl(path, 5.minutes)
     }
 
+    /**
+     * Returns profiles already connected to the signed-in user through direct conversations.
+     * RLS on profiles remains the authority: this method cannot widen profile discovery.
+     */
+    suspend fun getProfilesByIds(userIds: List<String>): List<Profile> {
+        val ids = userIds.asSequence().filter { it.isNotBlank() }.distinct().take(200).toList()
+        if (ids.isEmpty()) return emptyList()
+        val rows = db["profiles"].select(
+            columns = Columns.raw("id,username,display_name,avatar_url,bio,last_seen_visibility,profile_photo_visibility,typing_visibility,read_receipts_enabled,public_key")
+        ) {
+            filter { isIn("id", ids) }
+            limit(ids.size.toLong())
+        }.decodeList<Profile>()
+        return resolveAvatars(rows)
+    }
+
     suspend fun searchUsers(query: String, pageSize: Int = 30): List<Profile> {
         val clean = query.trim().removePrefix("@")
         if (clean.length < 3) return emptyList()
