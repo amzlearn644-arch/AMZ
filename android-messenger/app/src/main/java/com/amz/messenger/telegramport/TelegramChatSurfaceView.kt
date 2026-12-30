@@ -59,7 +59,7 @@ class TelegramChatSurfaceView @JvmOverloads constructor(
         setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground, Color.WHITE))
 
         val header = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(7), dp(12), dp(7))
             setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground, Color.WHITE))
@@ -74,7 +74,7 @@ class TelegramChatSurfaceView @JvmOverloads constructor(
         }
         header.addView(back, LayoutParams(dp(42), dp(48)))
 
-        val heading = LinearLayout(context).apply { orientation = VERTICAL }
+        val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         titleView.textSize = 16f
         titleView.typeface = Typeface.DEFAULT_BOLD
         titleView.setTextColor(resolveThemeColor(android.R.attr.textColorPrimary, Color.BLACK))
@@ -92,7 +92,7 @@ class TelegramChatSurfaceView @JvmOverloads constructor(
         addView(recycler, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
         val composerBar = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(7), dp(10), dp(7))
             setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground, Color.WHITE))
@@ -197,7 +197,7 @@ private class TelegramChatTimelineAdapter(
     ) : RecyclerView.ViewHolder(FrameLayout(context)) {
         private val root = itemView as FrameLayout
         private val bubble = LinearLayout(context).apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 6))
         }
         private val sender = TextView(context).apply {
