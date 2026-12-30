@@ -87,7 +87,7 @@ interface TelegramChatPortGateway {
 
     suspend fun loadOlderMessages(
         conversationId: String,
-        beforeMessageId: String?,
+        beforeCreatedAt: String,
         limit: Int,
     ): TelegramPortPage
 
