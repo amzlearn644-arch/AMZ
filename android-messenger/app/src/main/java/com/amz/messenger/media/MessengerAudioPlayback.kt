@@ -14,6 +14,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
 object MessengerAudioPlayback {
     @Volatile
@@ -24,6 +25,7 @@ object MessengerAudioPlayback {
     @Synchronized
     fun player(context: Context): ExoPlayer {
         return sharedPlayer ?: ExoPlayer.Builder(context.applicationContext)
+            .setMediaSourceFactory(MessengerMediaCache.mediaSourceFactory(context.applicationContext))
             .build()
             .also { player ->
                 player.setAudioAttributes(
