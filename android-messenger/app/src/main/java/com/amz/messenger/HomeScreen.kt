@@ -616,11 +616,6 @@ fun MessengerHome(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
-                            if (folder != MessengerFolder.ARCHIVED) {
-                                item(key = "stories-rail") {
-                                    MessengerStoriesRail(stories, { showStoryComposer = true }, { viewingStory = it })
-                                }
-                            }
                             item(key = "chat-folders") {
                                 MessengerFolders(
                                     selected = folder,
@@ -631,6 +626,11 @@ fun MessengerHome(
                                     onSelectCustom = { selectedCustomFolderId = it; folder = MessengerFolder.ALL },
                                     onManage = { showCustomFolders = true }
                                 )
+                            }
+                            if (folder != MessengerFolder.ARCHIVED) {
+                                item(key = "stories-rail") {
+                                    MessengerStoriesRail(stories, { showStoryComposer = true }, { viewingStory = it })
+                                }
                             }
                             if (loading && visible.isEmpty()) {
                                 item(key = "chat-loading") {
