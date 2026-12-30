@@ -12,7 +12,7 @@ class TelegramPeopleSearchRulesTest {
 
     @Test fun sectionKeyUsesDisplayNameAndFallsBackToUsername() {
         assertEquals("A", TelegramPeopleSearchRules.sectionKey("Amin"))
-        assertEquals("م", TelegramPeopleSearchRules.sectionKey("امین"))
+        assertEquals("ا", TelegramPeopleSearchRules.sectionKey("امین"))
         assertEquals("R", TelegramPeopleSearchRules.sectionKey("", "rozhinagram"))
     }
 
