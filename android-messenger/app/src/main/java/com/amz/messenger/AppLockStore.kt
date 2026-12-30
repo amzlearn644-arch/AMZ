@@ -17,9 +17,10 @@ object AppLockStore {
         !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(HASH, null).isNullOrBlank()
 
     fun setPin(context: Context, pin: String) {
-        require(pin.matches(Regex("^[0-9]{6,12}$"))) { "رمز قفل باید ۶ تا ۱۲ رقم باشد." }
+        val normalizedPin = AppLockPinRules.normalizeDigits(pin)
+        require(AppLockPinRules.isValidPin(normalizedPin)) { "رمز قفل باید ۶ تا ۱۲ رقم باشد." }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val hash = derive(pin, salt)
+        val hash = derive(normalizedPin, salt)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(SALT, salt.joinToString("") { "%02x".format(it) })
             .putString(HASH, hash.joinToString("") { "%02x".format(it) })
@@ -30,7 +31,8 @@ object AppLockStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val salt = prefs.getString(SALT, null)?.hexToBytes() ?: return false
         val expected = prefs.getString(HASH, null)?.hexToBytes() ?: return false
-        return MessageDigest.isEqual(expected, derive(pin, salt))
+        val normalizedPin = AppLockPinRules.normalizeDigits(pin)
+        return MessageDigest.isEqual(expected, derive(normalizedPin, salt))
     }
 
     fun remove(context: Context) {
