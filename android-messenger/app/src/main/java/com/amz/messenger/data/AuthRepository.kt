@@ -3,6 +3,7 @@ package com.amz.messenger.data
 import android.content.Context
 import android.util.Log
 import com.amz.messenger.PushRegistration
+import com.amz.messenger.telegramport.TelegramAuthInputRules
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonObject
@@ -26,7 +27,7 @@ class AuthRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun signIn(identifier: String, password: String) {
-        val normalized = identifier.trim().map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
+        val normalized = TelegramAuthInputRules.normalizeDigits(identifier.trim())
         if (normalized.matches(Regex("^09[0-9]{9}$"))) {
             try {
                 auth.signInWith(Email) {
@@ -87,7 +88,7 @@ class AuthRepository {
         require(username.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
             "نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا _ باشد."
         }
-        val normalizedPhone = phoneNumber.map { ch -> if (ch in '۰'..'۹') ('0'.code + (ch.code - '۰'.code)).toChar() else ch }.joinToString("")
+        val normalizedPhone = TelegramAuthInputRules.normalizeDigits(phoneNumber)
         require(normalizedPhone.matches(Regex("^09[0-9]{9}$"))) {
             "شماره تلفن باید دقیقاً ۱۱ رقم و با 09 شروع شود."
         }
