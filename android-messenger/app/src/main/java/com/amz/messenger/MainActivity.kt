@@ -613,14 +613,7 @@ private fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(20.dp)) {
-                    AnimatedContent(targetState = register, label = "login-register-title") { isRegister ->
-                        Text(
-                            if (isRegister) "ساخت حساب" else "ورود به حساب",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    TelegramAuthSectionTitle(if (register) "ساخت حساب" else "ورود به حساب")
                     Spacer(Modifier.height(16.dp))
                     TelegramAuthTextField(
                         value = username,
@@ -651,7 +644,7 @@ private fun LoginScreen(
                     ) {
                         Column {
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
+                        TelegramAuthTextField(
                             value = phoneNumber,
                             onValueChange = { phoneNumber = it.filter(Char::isDigit).take(11) },
                             modifier = Modifier.fillMaxWidth(),
@@ -661,18 +654,18 @@ private fun LoginScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         )
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
+                        TelegramAuthTextField(
                             value = displayName,
                             onValueChange = { displayName = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("نام نمایشی") },
                             leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            )
+                        )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    TelegramAuthTextField(
                         value = password,
                         onValueChange = { password = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -689,7 +682,6 @@ private fun LoginScreen(
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        colors = loginColors()
                     )
                     if (!error.isNullOrBlank()) {
                         Spacer(Modifier.height(9.dp))
