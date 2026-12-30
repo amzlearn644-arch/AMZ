@@ -1891,13 +1891,21 @@ fun MessengerChatScreen(
                                 attachmentMenuExpanded = false
                                 when (action) {
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.PHOTO ->
-                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.VIDEO ->
-                                        multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                        videoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.FILE ->
-                                        multipleFilesPicker.launch(arrayOf("*/*"))
+                                        attachmentPicker.launch(arrayOf("*/*"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.AUDIO ->
-                                        multipleFilesPicker.launch(arrayOf("audio/*"))
+                                        attachmentPicker.launch(arrayOf("audio/*"))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.MULTIPLE_FILES ->
+                                        multipleFilesPicker.launch(arrayOf("*/*"))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.MULTIPLE_MEDIA ->
+                                        multipleMediaPicker.launch(
+                                            androidx.activity.result.PickVisualMediaRequest(
+                                                ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                            )
+                                        )
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.POLL ->
                                         showCreatePollDialog = true
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.STICKERS ->
