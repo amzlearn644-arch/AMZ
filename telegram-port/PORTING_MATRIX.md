@@ -192,14 +192,28 @@ The first slice preserves profile-photo visibility rules and routes row selectio
 Contact removal calls the existing `delete_direct_chat_for_me` RPC. It does not delete the peer's copy or create a separate cloud address book. Phonebook matching remains opt-in through the existing Edge Function; phone numbers are not persisted as a server-side contacts table.
 
 
-## Phase 4 — integrated chat surface (initial implementation slice)
+
+## Phase 4 — integrated chat surface
 
 | Telegram Android source | Rozhinagram adaptation | Status |
 |---|---|---|
-| ChatActivity.java chat header/composer/timeline composition | TelegramChatSurfaceView.kt | Native View shell, header, RecyclerView timeline and text composer created; not yet the primary app renderer |
-| ChatMessageCell.java message bubble, sender, time and delivery presentation | TelegramChatTimelineAdapter inside TelegramChatSurfaceView.kt | Initial text-message cell with physical left/right alignment, group sender label, reactions and receipt ticks |
-| ChatActivityEnterView.java composer interaction | Native EditText/send control in TelegramChatSurfaceView.kt | Text send callback and multi-line input; reply/edit/attachment/emoji/voice states remain pending |
-| Telegram model/controller calls | TelegramChatPortContract.kt + RozhinagramTelegramChatGateway.kt | Explicit presentation contract; all actions delegate to Supabase ChatRepository |
-| Message type / receipt mapping | TelegramChatPortMapper.kt | Pure conversion rules with unit tests |
+| `ChatActivity.java` timeline lifecycle and scroll behavior | `TelegramChatRecyclerHost.kt` | Integrated as the primary message-list host in MessengerChatScreen; native RecyclerView + ListAdapter |
+| `ChatMessageCell.java` message-cell composition | Existing `MessengerMessageBubble` hosted in ComposeView rows | Keeps image/video/voice/file/poll/reaction/selection/delete-animation UI while RecyclerView owns virtualization and scroll anchoring |
+| Telegram message models | `TelegramChatPortContract.kt` + `TelegramChatPortMapper.kt` | Explicit Telegram presentation models; no TLRPC or MessageObject |
+| Telegram data/controller operations | `RozhinagramTelegramChatGateway.kt` | Supabase-backed Flow mapping, send with idempotency/TTL/silent/topic, edit, delete, reaction, read and typing |
+| History and latest-message navigation | `TelegramChatRecyclerHost` + existing ChatRepository paging | Older-page loading with scroll offset restoration, latest scroll, keyboard scroll and search-result jump |
+| Composer and reply/edit/action panels | Existing Rozhinagram Compose composer and message action layer | Preserved without disabling existing features; media controls move to Phase 5 |
 
-The host injects the existing message snapshot Flow into the gateway. The next integration slice will bridge the existing chat screen's Realtime/cache state into the native timeline, then port selection, reply/edit and composer panels. The Compose chat remains the production renderer until feature parity and two-account regression gates pass.
+Phase 4 implementation and automated CI gate are complete. CI run 52745126619 passed both build-and-test and backend-auth-validation. APK: 29,420,018 bytes. Real-device/two-account regression remains pending and is not represented as passed.
+
+## Phase 5 — media, files, video and voice (initial implementation slice)
+
+| Telegram Android source | Rozhinagram adaptation | Status |
+|---|---|---|
+| `ChatAttachAlert.java` / `ChatAttachAlertPhotoLayout.java` | `TelegramMediaPortContract.kt` + `RozhinagramTelegramMediaGateway.kt` | First gateway boundary created; attachment sheet port remains next |
+| `PhotoViewer.java` | Existing `MessengerMediaViewer.kt` | Current viewer remains active; Telegram zoom/swipe/full-screen interaction patterns are the reference for the next viewer pass |
+| `MediaController.java` voice coordination | `MessengerAudioPlayback.kt` behind `RozhinagramTelegramMediaGateway` | Shared Media3 player exposed through media gateway |
+| `ChatMessageCell.java` attachment/voice states | `TelegramMediaPortMapper.kt` + `TelegramPortMediaTransfer` | MIME, transfer state and waveform mapped to media presentation models |
+| Telegram media transfer state | Existing `AttachmentTransferStore` + `AttachmentUploadWorker` | ChatScreen enqueue and transfer manager controls now route through media gateway to WorkManager/Supabase Storage |
+
+First Phase 5 CI gate: run 52746351426 passed both jobs; APK 29,426,714 bytes. No Telegram FileLoader, CDN, media encryption keys or MTProto transport are included. The media viewer, attachment picker, download/cache and device-level transfer tests remain in progress.
