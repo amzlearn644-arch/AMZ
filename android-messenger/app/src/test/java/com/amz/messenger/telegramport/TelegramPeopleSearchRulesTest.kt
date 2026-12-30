@@ -16,6 +16,10 @@ class TelegramPeopleSearchRulesTest {
         assertEquals("R", TelegramPeopleSearchRules.sectionKey("", "rozhinagram"))
     }
 
+    @Test fun sortsNamesCaseInsensitively() {
+        assertEquals(listOf("Amin", "Bahar", "reza"), TelegramPeopleSearchRules.sortNames(listOf("reza", "Bahar", "Amin")))
+    }
+
     @Test fun requiresThreeCharactersAfterNormalization() {
         assertFalse(TelegramPeopleSearchRules.shouldSearch(" @ab "))
         assertTrue(TelegramPeopleSearchRules.shouldSearch(" @amin "))
