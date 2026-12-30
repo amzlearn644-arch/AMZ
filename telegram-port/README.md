@@ -588,3 +588,30 @@
 - بازسازی toolbar، search، archive, pinned rows و swipe actions با رفتار upstream.
 - مقایسهٔ تصویری روی دستگاه با Telegram Android؛ CI به‌تنهایی معیار پذیرش بصری نیست.
 - تا قبل از build/test و تست دستگاهی، این برش «در حال توسعه» باقی می‌ماند.
+
+
+## تصمیم معماری قطعی — کلاینت Telegram با Backend مستقل Supabase
+
+درخواست نهایی مالک پروژه:
+- از سورس و رابط رسمی Telegram Android تا حد امکان مستقیم استفاده شود؛ هدف، بیشترین شباهت ممکن به خود Telegram Android است و حفظ UI فعلی Rozhinagram اولویت ندارد.
+- **Supabase فعلی باید حفظ شود.** کاربران، حساب‌ها، پیام‌ها، گروه‌ها، کانال‌ها و رسانه‌ها نباید به سرورهای تلگرام منتقل شوند و کاربران نباید برای کار با Rozhinagram به حساب تلگرام یا MTProto وابسته باشند.
+- Pushy حفظ می‌شود.
+- هویت برنامه Rozhinagram باقی می‌ماند.
+- ورود مستقل موجود (شماره + نام کاربری/شناسه + رمز عبور، بدون SMS/OTP) حفظ می‌شود.
+- سرور رسمی Telegram، Telegram API ID/Hash، Telegram account login و Telegram MTProto در runtime این محصول استفاده نمی‌شوند.
+
+### پیامد فنی
+Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/TLRPC/Controllers/SQLite و سرویس‌های خودش است؛ نمی‌توان صرفاً endpointها را عوض کرد و انتظار داشت کلاینت بدون adapter و تغییر معماری با Supabase کار کند. باید:
+1. لایهٔ presentation و widgetهای واقعی تلگرام تا حد امکان حفظ/منتقل شوند.
+2. مرزهای داده و حساب تلگرام شناسایی و با repository/adapterهای Supabase جایگزین شوند.
+3. قراردادهای realtime، پیام، media, group/channel, profile, search, privacy و push برای Rozhinagram پیاده‌سازی شوند.
+4. از وارد کردن TLRPC/MTProto یا session تلگرام به runtime جلوگیری شود.
+5. رفتارها و نماها با Telegram Android مرجع، از نظر بصری و تعاملی مقایسه شوند.
+6. هر تغییر schema/backend فقط با حفظ داده‌های فعلی و مهاجرت سازگار انجام شود.
+
+### معیار پذیرش
+- حفظ حساب‌ها و داده‌های Supabase فعلی و عدم وابستگی به Telegram account.
+- استفادهٔ واقعی از کلاس‌ها و اجزای upstream در هرجا که وابستگی‌ها قابل جداسازی‌اند؛ adaptation دستی فقط با توجیه فنی مستند.
+- برابری بصری/رفتاری نزدیک به Telegram Android، نه صرفاً رنگ/چیدمان الهام‌گرفته.
+- build/test، تست Supabase و Pushy و تست دستگاهی برای هر خوشهٔ انتقال.
+- GPL-2.0-or-later، attribution و انتشار source متناظر برای کدهای مشتق‌شده.
