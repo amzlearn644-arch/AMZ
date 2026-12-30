@@ -2085,7 +2085,7 @@ fun MessengerChatScreen(
                                                 )
                                             )
                                         }.onSuccess {
-                                            conversationTransfers = attachmentTransferStore.all().filter { it.conversationId == item.conversation.id }
+                                            conversationTransfers = telegramMediaGateway.transfers(conversationId = item.conversation.id, userId = userId)
                                             autoScrollToLatest = true
                                             reportChatMessage("پیام صوتی به گفتگو اضافه شد و در حال ارسال است.")
                                         }.onFailure {
