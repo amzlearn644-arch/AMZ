@@ -131,6 +131,7 @@ fun MessengerHome(
     var showDataStorage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showLanguage by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var previewingPublicConversation by remember { mutableStateOf<Conversation?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
@@ -713,6 +714,7 @@ fun MessengerHome(
                         onAbout = { showAbout = true },
                         onLanguage = { showLanguage = true },
                         onTheme = onThemeToggle,
+                        onAppearance = { showAppearance = true },
                         onChatAppearance = { showChatAppearance = true },
                         onSignOut = { showSignOutConfirm = true },
                         onDeleteAccount = { showDeleteAccountConfirm = true }
@@ -928,6 +930,7 @@ fun MessengerHome(
     if (showDataStorage) MessengerDataStoragePage(onDismiss = { showDataStorage = false })
     if (showAbout) MessengerAboutPage(onDismiss = { showAbout = false })
     if (showLanguage) MessengerLanguagePage(onDismiss = { showLanguage = false })
+    if (showAppearance) MessengerAppearancePage(onDismiss = { showAppearance = false })
     if (showCloseFriends) StoryCloseFriendsDialog(userId, repository, { showCloseFriends = false }, onError)
     if (showNotificationSettings) NotificationPreferencesDialog(userId, repository, { showNotificationSettings = false }, onError)
     if (showAppLockSettings) AppLockSettingsDialog({ showAppLockSettings = false }, { showAppLockSettings = false }, onError)
@@ -1863,6 +1866,7 @@ private fun MessengerSettings(
     onAbout: () -> Unit,
     onLanguage: () -> Unit,
     onTheme: () -> Unit,
+    onAppearance: () -> Unit,
     onChatAppearance: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit
@@ -1941,6 +1945,13 @@ private fun MessengerSettings(
             onCheckedChange = { onTheme() },
             icon = Icons.Filled.DarkMode,
             divider = false
+        )
+        if (matches("ظاهر برنامه", "رنگ اصلی تم روشن تاریک")) MessengerSettingRow(
+            Icons.Filled.Palette,
+            "ظاهر برنامه",
+            "انتخاب تم روشن یا تاریک و رنگ اصلی همه بخش‌ها",
+            onAppearance,
+            Color(0xFF5288C1)
         )
 
         if (matches("پشتیبانی", "support")) MessengerSettingsSection("پشتیبانی")
