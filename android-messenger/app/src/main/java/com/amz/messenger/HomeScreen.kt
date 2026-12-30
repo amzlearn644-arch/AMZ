@@ -1288,6 +1288,7 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessengerContacts(
     repository: ChatRepository,
