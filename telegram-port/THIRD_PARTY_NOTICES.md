@@ -179,3 +179,17 @@ GPL corresponding-source requirements.
   visibility setting is `everyone`; otherwise the existing initial avatar is
   rendered. This is a focused Compose adaptation, not a complete ChatMessageCell
   port. Preserve GPL-2.0-or-later notices and source obligations.
+
+
+## Telegram root container — application shell foundation
+
+- Rozhinagram file:
+  `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramRootContainer.java`
+- Upstream source:
+  `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/DrawerLayoutContainer.java`
+- Pinned Telegram Android revision:
+  `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+- This is a derivative adaptation of the native root container's child measurement/layout, layout-request guard, system-bar/IME inset forwarding, and internal navigation-bar paint holder.
+- Telegram-specific `ActionBarLayout`, `INavigationLayout`, `AndroidUtilities`, `BuildVars`, and `FileLog` dependencies were removed and replaced with AndroidX/core APIs and the app's Compose host.
+- The class does not implement Telegram's drawer gestures, fragment navigation stack, account lifecycle, or controller behavior. Those remain separate migration tasks.
+- Original copyright attribution is retained in the source file. The adaptation is GPL-2.0-or-later; retain the corresponding source and license and meet the applicable GPL source-distribution requirements.
