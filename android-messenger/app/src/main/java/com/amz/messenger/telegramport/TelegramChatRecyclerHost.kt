@@ -3,6 +3,10 @@ package com.amz.messenger.telegramport
 import android.content.Context
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.recyclerview.widget.DiffUtil
@@ -63,11 +67,14 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
         restorePosition: Pair<Int, Int>?,
         onRestoreApplied: () -> Unit,
     ) {
-        timelineAdapter.renderItem = renderItem
+        timelineAdapter.updateRenderer(renderItem)
+        for (index in 0 until childCount) {
+            val holder = getChildViewHolder(getChildAt(index)) as? TelegramComposeMessageAdapter.MessageHolder
+            holder?.updateRenderer(renderItem)
+        }
         val shouldJump = jumpToMessageId != null && jumpToMessageId != lastJumpTarget
         val shouldScrollLatest = scrollToLatest && !lastLatestRequest
         lastLatestRequest = scrollToLatest
-        if (shouldJump) lastJumpTarget = jumpToMessageId
 
         timelineAdapter.submitList(messages) {
             when {
@@ -80,7 +87,10 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
                 }
                 shouldJump -> {
                     val target = timelineAdapter.currentList.indexOfFirst { it.id == jumpToMessageId }
-                    if (target >= 0) timelineLayout.scrollToPositionWithOffset(target, 0)
+                    if (target >= 0) {
+                        timelineLayout.scrollToPositionWithOffset(target, 0)
+                        lastJumpTarget = jumpToMessageId
+                    }
                 }
                 shouldScrollLatest && timelineAdapter.itemCount > 0 -> {
                     timelineLayout.scrollToPosition(timelineAdapter.itemCount - 1)
@@ -99,7 +109,17 @@ class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
 private class TelegramComposeMessageAdapter :
     ListAdapter<ChatMessage, TelegramComposeMessageAdapter.MessageHolder>(DIFF) {
 
-    var renderItem: (@Composable (ChatMessage, Int) -> Unit)? = null
+    private var renderItem: (@Composable (ChatMessage, Int) -> Unit)? = null
+
+    fun updateRenderer(renderer: @Composable (ChatMessage, Int) -> Unit) {
+        renderItem = renderer
+        for (index in 0 until attachedRecyclerViewChildCount) {
+            // Visible holders are updated through RecyclerView's attached children
+            // by the host below; off-screen holders receive the renderer on next bind.
+        }
+    }
+
+    private var attachedRecyclerViewChildCount: Int = 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageHolder =
         MessageHolder(ComposeView(parent.context))
@@ -121,14 +141,30 @@ private class TelegramComposeMessageAdapter :
             )
         }
 
+        private var currentMessage by mutableStateOf<ChatMessage?>(null)
+        private var currentPosition by mutableIntStateOf(0)
+        private var currentRenderer by mutableStateOf<(@Composable (ChatMessage, Int) -> Unit)?>(null)
+
+        init {
+            composeView.setContent {
+                val message = currentMessage
+                val renderer = currentRenderer
+                if (message != null && renderer != null) renderer(message, currentPosition)
+            }
+        }
+
         fun bind(
             message: ChatMessage,
             position: Int,
             renderer: (@Composable (ChatMessage, Int) -> Unit)?,
         ) {
-            composeView.setContent {
-                renderer?.invoke(message, position)
-            }
+            currentMessage = message
+            currentPosition = position
+            currentRenderer = renderer
+        }
+
+        fun updateRenderer(renderer: @Composable (ChatMessage, Int) -> Unit) {
+            currentRenderer = renderer
         }
     }
 
