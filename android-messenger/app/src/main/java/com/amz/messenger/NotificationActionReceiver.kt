@@ -63,7 +63,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         notificationManager?.cancel(it)
                     }
                 }
-            } catch (error: Throwable) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 Log.w("Rozhinagram-Push", "Notification action could not be completed", error)
             } finally {
                 pendingResult.finish()
