@@ -79,6 +79,16 @@ private enum class MessengerFolder(val label: String) { ALL("همه"), PRIVATE("
 private val messengerAccent get() = MessengerChatStyleState.accentColor()
 private val messengerSelected get() = MessengerChatStyleState.accentColor().copy(alpha = .92f)
 
+/*
+ * Telegram dialogs-shell adaptation:
+ * - Upstream: TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+ *   and org/telegram/ui/ActionBar/ActionBar.java
+ * - Pinned Telegram Android revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+ * - Keeps the Telegram-style action bar, drawer-first navigation, search and
+ *   compose affordances; data, navigation destinations and actions are owned
+ *   by Rozhinagram/Supabase. No Telegram account or MTProto code is used here.
+ * - See telegram-port/THIRD_PARTY_NOTICES.md (GPL-2.0-or-later).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessengerHome(
@@ -139,7 +149,6 @@ fun MessengerHome(
     var deleteAccountPhrase by remember { mutableStateOf("") }
     var deletingAccount by remember { mutableStateOf(false) }
     var showChatAppearance by remember { mutableStateOf(false) }
-    var addMenuExpanded by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<StoryFeedItem?>(null) }
     var loading by remember { mutableStateOf(false) }
 
