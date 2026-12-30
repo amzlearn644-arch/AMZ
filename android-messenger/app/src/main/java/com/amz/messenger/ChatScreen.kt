@@ -97,6 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
@@ -330,6 +331,35 @@ fun MessengerChatScreen(
             .filter { it.deletedAt == null }
             .filter { activeTopicId == null || it.topicId == activeTopicId }
             .sortedBy { runCatching { Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L) }
+    }
+
+    // The Telegram-derived RecyclerView consumes only presentation models. The
+    // existing Supabase chat state is bridged through this StateFlow so the
+    // encrypted cache + Realtime reconciliation remain the source of truth.
+    val telegramMessageSnapshots = remember(item.conversation.id) {
+        MutableStateFlow<List<ChatMessage>>(emptyList())
+    }
+    LaunchedEffect(displayedMessages) {
+        telegramMessageSnapshots.value = displayedMessages
+    }
+    val telegramChatGateway = remember(item.conversation.id, userId, profile) {
+        com.amz.messenger.telegramport.RozhinagramTelegramChatGateway(
+            item = item,
+            userId = userId,
+            currentProfile = profile,
+            repository = repository,
+            messageSnapshots = telegramMessageSnapshots
+        )
+    }
+    val telegramPortMessages by produceState<List<com.amz.messenger.telegramport.TelegramPortMessage>>(
+        initialValue = emptyList(),
+        key1 = telegramChatGateway
+    ) {
+        telegramChatGateway.observeConversation(item.conversation.id).collect { value = it }
+    }
+    LaunchedEffect(telegramChatGateway) {
+        runCatching { telegramChatGateway.getMembers(item.conversation.id) }
+            .onFailure { Log.w("Rozhinagram-Chat", "Could not hydrate Telegram timeline sender profiles", it) }
     }
     var showChannelAnalytics by remember(item.conversation.id) { mutableStateOf(false) }
     var scheduleDelayMinutes by remember(item.conversation.id) { mutableStateOf("10") }
@@ -2192,13 +2222,15 @@ fun MessengerChatScreen(
                             }
                         }
                         host.submitMessages(
-                            messages = displayedMessages,
+                            messages = telegramPortMessages,
                             scrollToLatest = autoScrollToLatest && initialMessageId == null,
                             jumpToMessageId = initialMessageId,
                             restorePosition = pendingRestorePosition,
                             onRestoreApplied = { pendingRestorePosition = null },
-                            renderItem = { message, index ->
-                                Column(Modifier.fillMaxWidth()) {
+                            renderItem = { portMessage, portIndex ->
+                                val index = displayedMessages.indexOfFirst { it.id == portMessage.id }
+                                val message = displayedMessages.getOrNull(index)
+                                if (message != null && index >= 0) Column(Modifier.fillMaxWidth()) {
                                     if (index == 0 || messengerDateKey(displayedMessages[index - 1].createdAt) != messengerDateKey(message.createdAt)) {
                                         Row(
                                             Modifier.fillMaxWidth().padding(vertical = 9.dp),
