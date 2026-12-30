@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.platform.setContent
 import com.amz.messenger.telegramport.TelegramRootContainer
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedContent
