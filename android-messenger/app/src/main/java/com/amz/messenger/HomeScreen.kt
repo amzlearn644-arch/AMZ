@@ -37,6 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.amz.messenger.telegramport.TelegramNavigationStack
 import com.amz.messenger.telegramport.TelegramActionBar
+import com.amz.messenger.telegramport.TelegramDrawerLayout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -402,13 +403,13 @@ fun MessengerHome(
         }
     }
 
-    ModalNavigationDrawer(
+    TelegramDrawerLayout(
         drawerState = drawer,
-        drawerContent = {
-            ModalDrawerSheet(
-                modifier = Modifier.fillMaxHeight().fillMaxWidth(.75f),
-                drawerContainerColor = MaterialTheme.colorScheme.surface,
-                drawerContentColor = MaterialTheme.colorScheme.onSurface
+        drawerContent = { drawerModifier ->
+            Column(
+                modifier = drawerModifier
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
                 MessengerDrawerHeader(profile, onClick = {
                     showProfile = true
