@@ -95,6 +95,10 @@ interface TelegramChatPortGateway {
         conversationId: String,
         text: String,
         replyToMessageId: String? = null,
+        clientMessageId: String? = null,
+        ttlSeconds: Long? = null,
+        silent: Boolean = false,
+        topicId: String? = null,
     ): TelegramPortSendResult
 
     suspend fun editText(messageId: String, text: String): Boolean
