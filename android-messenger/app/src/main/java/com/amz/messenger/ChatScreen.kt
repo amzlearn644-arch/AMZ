@@ -185,6 +185,7 @@ fun MessengerChatScreen(
     var activeSendingMessages by remember(item.conversation.id) { mutableStateOf<List<PendingOutgoingMessage>>(emptyList()) }
     val draftKey = "$userId:${item.conversation.id}"
     var pendingRestorePosition by remember(item.conversation.id) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val chatParentCompositionContext = rememberCompositionContext()
     var chatRecyclerHost by remember(item.conversation.id) {
         mutableStateOf<com.amz.messenger.telegramport.TelegramChatRecyclerHost?>(null)
     }
@@ -2229,6 +2230,7 @@ fun MessengerChatScreen(
                             jumpToMessageId = initialMessageId,
                             restorePosition = pendingRestorePosition,
                             onRestoreApplied = { pendingRestorePosition = null },
+                            parentCompositionContext = chatParentCompositionContext,
                             renderItem = { portMessage, portIndex ->
                                 val index = displayedMessages.indexOfFirst { it.id == portMessage.id }
                                 val message = displayedMessages.getOrNull(index)
