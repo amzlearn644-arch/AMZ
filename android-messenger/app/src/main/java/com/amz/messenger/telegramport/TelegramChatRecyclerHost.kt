@@ -1,0 +1,144 @@
+package com.amz.messenger.telegramport
+
+import android.content.Context
+import android.view.ViewGroup
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.amz.messenger.data.ChatMessage
+
+/**
+ * RecyclerView-backed chat timeline adapted from Telegram Android's ChatActivity
+ * message list lifecycle. Each row hosts the existing Rozhinagram Compose message
+ * renderer, preserving rich media, polls, reactions, selection and delete animation
+ * while migrating list virtualization and scroll anchoring to the native timeline.
+ *
+ * Telegram source revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
+ */
+class TelegramChatRecyclerHost(context: Context) : RecyclerView(context) {
+
+    private val timelineLayout = LinearLayoutManager(context).apply {
+        stackFromEnd = true
+        reverseLayout = false
+    }
+    private val timelineAdapter = TelegramComposeMessageAdapter()
+    private var lastJumpTarget: String? = null
+    private var lastLatestRequest = false
+
+    var onNearTop: ((firstVisiblePosition: Int, offsetPx: Int) -> Unit)? = null
+
+    init {
+        layoutManager = timelineLayout
+        adapter = timelineAdapter
+        itemAnimator = null
+        clipToPadding = false
+        setHasFixedSize(false)
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        addOnScrollListener(object : OnScrollListener() {
+            private var requestedForCurrentTop = false
+
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val first = timelineLayout.findFirstVisibleItemPosition()
+                if (first == RecyclerView.NO_POSITION) return
+                if (first > 2) requestedForCurrentTop = false
+                if (first <= 1 && !requestedForCurrentTop && timelineAdapter.itemCount > 0) {
+                    requestedForCurrentTop = true
+                    val child = timelineLayout.findViewByPosition(first)
+                    val offset = child?.top ?: 0
+                    onNearTop?.invoke(first, offset)
+                }
+            }
+        })
+    }
+
+    fun submitMessages(
+        messages: List<ChatMessage>,
+        renderItem: @Composable (ChatMessage, Int) -> Unit,
+        scrollToLatest: Boolean,
+        jumpToMessageId: String?,
+        restorePosition: Pair<Int, Int>?,
+        onRestoreApplied: () -> Unit,
+    ) {
+        timelineAdapter.renderItem = renderItem
+        val shouldJump = jumpToMessageId != null && jumpToMessageId != lastJumpTarget
+        val shouldScrollLatest = scrollToLatest && !lastLatestRequest
+        lastLatestRequest = scrollToLatest
+        if (shouldJump) lastJumpTarget = jumpToMessageId
+
+        timelineAdapter.submitList(messages) {
+            when {
+                restorePosition != null -> {
+                    timelineLayout.scrollToPositionWithOffset(
+                        restorePosition.first.coerceIn(0, (timelineAdapter.itemCount - 1).coerceAtLeast(0)),
+                        restorePosition.second
+                    )
+                    onRestoreApplied()
+                }
+                shouldJump -> {
+                    val target = timelineAdapter.currentList.indexOfFirst { it.id == jumpToMessageId }
+                    if (target >= 0) timelineLayout.scrollToPositionWithOffset(target, 0)
+                }
+                shouldScrollLatest && timelineAdapter.itemCount > 0 -> {
+                    timelineLayout.scrollToPosition(timelineAdapter.itemCount - 1)
+                }
+            }
+        }
+    }
+
+    fun scrollToLatest() {
+        if (timelineAdapter.itemCount > 0) {
+            timelineLayout.scrollToPosition(timelineAdapter.itemCount - 1)
+        }
+    }
+}
+
+private class TelegramComposeMessageAdapter :
+    ListAdapter<ChatMessage, TelegramComposeMessageAdapter.MessageHolder>(DIFF) {
+
+    var renderItem: (@Composable (ChatMessage, Int) -> Unit)? = null
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageHolder =
+        MessageHolder(ComposeView(parent.context))
+
+    override fun onBindViewHolder(holder: MessageHolder, position: Int) {
+        holder.bind(getItem(position), position, renderItem)
+    }
+
+    class MessageHolder(private val composeView: ComposeView) :
+        RecyclerView.ViewHolder(composeView) {
+
+        init {
+            composeView.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            composeView.setViewCompositionStrategy(
+                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+            )
+        }
+
+        fun bind(
+            message: ChatMessage,
+            position: Int,
+            renderer: (@Composable (ChatMessage, Int) -> Unit)?,
+        ) {
+            composeView.setContent {
+                renderer?.invoke(message, position)
+            }
+        }
+    }
+
+    private companion object {
+        val DIFF = object : DiffUtil.ItemCallback<ChatMessage>() {
+            override fun areItemsTheSame(oldItem: ChatMessage, newItem: ChatMessage): Boolean =
+                oldItem.id == newItem.id
+
+            override fun areContentsTheSame(oldItem: ChatMessage, newItem: ChatMessage): Boolean =
+                oldItem == newItem
+        }
+    }
+}
