@@ -28,6 +28,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import com.amz.messenger.telegramport.TelegramAuthPrimaryButton
 import com.amz.messenger.telegramport.TelegramPeopleSearchRules
 import com.amz.messenger.telegramport.TelegramPeopleSearchField
 import com.amz.messenger.telegramport.TelegramPersonRow
+import com.amz.messenger.telegramport.TelegramPeopleSectionHeader
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -680,9 +682,18 @@ fun MessengerHome(
                             }
                         }
                     }
-                    MessengerTab.CONTACTS -> MessengerContacts(repository, conversations) { person ->
-                        openDirectContact(person)
-                    }
+                    MessengerTab.CONTACTS -> MessengerContacts(
+                        repository = repository,
+                        conversations = conversations,
+                        onOpen = { person -> openDirectContact(person) },
+                        onRemove = { conversationId ->
+                            scope.launch {
+                                runCatching { repository.deleteDirectChatForMe(conversationId) }
+                                    .onSuccess { reload() }
+                                    .onFailure { onError(it.message ?: "حذف گفتگو ناموفق بود.") }
+                            }
+                        }
+                    )
                     MessengerTab.CALLS -> MessengerEmpty(
                         "تماس‌ها",
                         "تاریخچهٔ تماس‌ها هنوز در این نسخه فعال نشده است."
@@ -1278,49 +1289,140 @@ fun MessengerAvatar(url: String?, name: String, size: Int = 48) {
 }
 
 @Composable
-private fun MessengerContacts(repository: ChatRepository, conversations: List<ConversationItem>, onOpen: (Profile) -> Unit) {
+private fun MessengerContacts(
+    repository: ChatRepository,
+    conversations: List<ConversationItem>,
+    onOpen: (Profile) -> Unit,
+    onRemove: (String) -> Unit
+) {
     var query by rememberSaveable { mutableStateOf("") }
-    var people by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var contacts by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var loadingContacts by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var removeTarget by remember { mutableStateOf<Profile?>(null) }
+
+    val directPeerIds = remember(conversations) {
+        conversations.asSequence()
+            .filter { it.conversation.conversationType == "direct" && !it.archived }
+            .mapNotNull { it.peerId }
+            .distinct()
+            .toList()
+    }
+    val directConversationByPeer = remember(conversations) {
+        conversations.filter { it.conversation.conversationType == "direct" && !it.archived }
+            .mapNotNull { row -> row.peerId?.let { it to row.conversation.id } }
+            .toMap()
+    }
+
+    LaunchedEffect(directPeerIds) {
+        loadingContacts = true
+        errorText = null
+        try {
+            contacts = repository.getProfilesByIds(directPeerIds)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            errorText = failure.message ?: "بارگذاری مخاطبین انجام نشد."
+        } finally {
+            loadingContacts = false
+        }
+    }
 
     LaunchedEffect(query) {
         val clean = TelegramPeopleSearchRules.normalizeQuery(query)
-        if (!TelegramPeopleSearchRules.shouldSearch(query)) {
-            people = emptyList()
+        if (clean.isBlank() || !TelegramPeopleSearchRules.shouldSearch(query)) {
+            searchResults = emptyList()
             searching = false
-        } else {
-            delay(280)
-            searching = true
-            people = runCatching { repository.searchUsers(clean) }.getOrDefault(emptyList())
+            return@LaunchedEffect
+        }
+        delay(280)
+        searching = true
+        errorText = null
+        try {
+            searchResults = repository.searchUsers(clean)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            searchResults = emptyList()
+            errorText = failure.message ?: "جستجوی مخاطبین ناموفق بود."
+        } finally {
             searching = false
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
+    val isSearchMode = query.isNotBlank()
+    val displayedPeople = if (isSearchMode) searchResults else contacts
+    val groupedPeople = displayedPeople
+        .sortedBy { (it.displayName.ifBlank { it.username }).lowercase(java.util.Locale.ROOT) }
+        .groupBy { TelegramPeopleSearchRules.sectionKey(it.displayName, it.username) }
+        .toSortedMap()
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         TelegramPeopleSearchField(value = query, onValueChange = { query = it })
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         when {
-            !TelegramPeopleSearchRules.shouldSearch(query) ->
-                MessengerEmpty("مخاطبین", "برای جستجوی مخاطب حداقل سه حرف وارد کن.")
-            searching -> Row(
+            errorText != null -> MessengerEmpty("خطا در مخاطبین", errorText!!)
+            isSearchMode && !TelegramPeopleSearchRules.shouldSearch(query) ->
+                MessengerEmpty("جستجوی مخاطب", "برای جستجو دست‌کم سه نویسه وارد کن.")
+            searching || (!isSearchMode && loadingContacts) -> Row(
                 Modifier.fillMaxWidth().padding(18.dp),
                 horizontalArrangement = Arrangement.Center
             ) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            people.isEmpty() -> MessengerEmpty("کاربری پیدا نشد", "نام یا نام کاربری را دوباره بررسی کن.")
-            else -> LazyColumn {
-                items(people, key = { it.id }) { person ->
-                    val isContact = conversations.any {
-                        it.peerId == person.id && it.conversation.conversationType == "direct"
+            groupedPeople.isEmpty() -> MessengerEmpty(
+                if (isSearchMode) "کاربری پیدا نشد" else "هنوز مخاطبی نداری",
+                if (isSearchMode) "نام یا نام کاربری را دوباره بررسی کن."
+                else "گفتگوهای خصوصی در این فهرست نمایش داده می‌شوند. برای پیدا کردن افراد جدید جستجو کن."
+            )
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                groupedPeople.forEach { (section, sectionProfiles) ->
+                    stickyHeader(key = "contacts-section-$section") {
+                        TelegramPeopleSectionHeader(section)
                     }
-                    TelegramPersonRow(
-                        profile = person,
-                        isExistingContact = isContact,
-                        onClick = { onOpen(person) }
-                    )
-                    HorizontalDivider()
+                    items(sectionProfiles, key = { it.id }) { person ->
+                        val conversationId = directConversationByPeer[person.id]
+                        TelegramPersonRow(
+                            profile = person,
+                            isExistingContact = conversationId != null,
+                            onClick = { onOpen(person) },
+                            trailingContent = {
+                                if (conversationId != null) {
+                                    IconButton(onClick = { removeTarget = person }) {
+                                        Icon(
+                                            Icons.Filled.DeleteOutline,
+                                            contentDescription = "حذف از فهرست گفتگوها",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                        HorizontalDivider()
+                    }
                 }
             }
         }
+    }
+
+    removeTarget?.let { person ->
+        AlertDialog(
+            onDismissRequest = { removeTarget = null },
+            title = { Text("حذف مخاطب از فهرست؟") },
+            text = {
+                Text("گفتگوی خصوصی با ${person.displayName} فقط از فهرست حساب تو حذف می‌شود؛ پیام‌های طرف مقابل حذف نخواهند شد.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val conversationId = directConversationByPeer[person.id]
+                    removeTarget = null
+                    if (conversationId != null) onRemove(conversationId)
+                }) { Text("حذف گفتگو") }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeTarget = null }) { Text("انصراف") }
+            }
+        )
     }
 }
 
