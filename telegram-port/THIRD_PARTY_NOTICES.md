@@ -361,3 +361,10 @@ Adapted source:
 The adaptation preserves the visible-item alpha/stagger entrance behavior and uses the upstream `CubicBezierInterpolator` already imported into the app. Telegram's `RecyclerListView` and `FlickerLoadingView` dependencies were replaced by standard AndroidX `RecyclerView`; the implementation is therefore an adaptation, not an unmodified source copy.
 
 The dialog list adapter and ComposeView bridge are Rozhinagram integration code informed by Telegram's `DialogsActivity`/`DialogsAdapter` architecture. They do not include Telegram account, MTProto, TLRPC or MessagesController code.
+## DialogCell visual/interaction adaptation — 2027-01-01
+
+Reference project: https://github.com/TelegramMessenger/Telegram-Android
+ Pinned revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+ Reference source: `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java` (GPL-2.0-or-later).
+
+`TelegramDialogCellView.kt` is a Rozhinagram native Android View implementation informed by the upstream DialogCell's row hierarchy and layout metrics. It is not copied upstream source. The full upstream class was not imported because it depends on Telegram-only `TLRPC`, `MessagesController`, `ImageReceiver`, `Theme`, stories/reactions and account/session objects. This adaptation uses Rozhinagram `ConversationItem`, `MessageStatusStore`, Coil and existing Supabase media URLs instead. No Telegram backend or account/session dependency is added by this adaptation.
