@@ -2089,49 +2089,37 @@ private fun MessengerPrivacySettingsDialog(
     var busy by remember { mutableStateOf(false) }
 
     MessengerFullScreenPage("حریم خصوصی", onDismiss) {
-        TelegramSettingsSection("حریم خصوصی")
-        PrivacyVisibilityOptions("آخرین بازدید و وضعیت آنلاین", lastSeen) { lastSeen = it }
-        PrivacyVisibilityOptions("عکس پروفایل", photo) { photo = it }
-        PrivacyVisibilityOptions("وضعیت در حال نوشتن", typing) { typing = it }
-        TelegramSettingsSection("تعاملات")
-        TelegramSettingsSwitchCell(
-            title = "قابلیت جستجوی حساب",
-            subtitle = "اگر خاموش باشد، حساب تو در جستجوی کاربران نمایش داده نمی‌شود.",
-            checked = searchable,
-            onCheckedChange = { searchable = it },
-            icon = Icons.Filled.Search
-        )
-        TelegramSettingsSwitchCell(
-            title = "رسید خواندن پیام‌ها",
-            subtitle = "با خاموش‌کردن، تیک آبی خوانده‌شدن پیام‌ها برای دیگران ارسال نمی‌شود.",
-            checked = receipts,
-            onCheckedChange = { receipts = it },
-            icon = Icons.Filled.DoneAll,
-            divider = false
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("«مخاطبین» در این نسخه یعنی افرادی که با آن‌ها گفتگوی مستقیم داری.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(22.dp))
-        Button(
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts, searchable)
-                        val updatedProfile = repository.getProfile(userId)
-                        onSaved(updatedProfile)
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        onError(failure.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.")
-                    } finally {
-                        busy = false
+        com.amz.messenger.telegramport.TelegramNativePrivacyContent(
+            lastSeen = lastSeen,
+            photo = photo,
+            typing = typing,
+            receipts = receipts,
+            searchable = searchable,
+            busy = busy,
+            onLastSeenChange = { lastSeen = it },
+            onPhotoChange = { photo = it },
+            onTypingChange = { typing = it },
+            onReceiptsChange = { receipts = it },
+            onSearchableChange = { searchable = it },
+            onSave = {
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            repository.updatePrivacySettings(userId, lastSeen, photo, typing, receipts, searchable)
+                            onSaved(repository.getProfile(userId))
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            onError(failure.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.")
+                        } finally {
+                            busy = false
+                        }
                     }
                 }
-            }
-        ) { Text(if (busy) "در حال ذخیره..." else "ذخیره تنظیمات") }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
