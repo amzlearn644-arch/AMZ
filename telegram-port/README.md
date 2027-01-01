@@ -690,7 +690,7 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - صفحهٔ پروفایل خود کاربر و پروفایل مخاطب به ساختار Native Android View منتقل شده‌اند؛ گالری عکس و کنترل‌های ویرایش از repository فعلی استفاده می‌کنند.
 - صفحهٔ حریم خصوصی با کنترل‌های Native Android View و ذخیره‌سازی فعلی Supabase جایگزین شده است.
 - نوار ابزار گفتگو Native Android View است و از `ButtonBounce` رسمی تلگرام برای بازخورد لمس استفاده می‌کند.
-- ورودی متن گفتگو اکنون از کلاس upstream واقعی `org.telegram.ui.Components.EditTextBoldCursor` استفاده می‌کند؛ وضعیت متن، selection، محدودیت چندخطی و ارسال همچنان به لایهٔ Rozhinagram متصل است.
+- ورودی متن گفتگو یک Android `EditText` مستقل با ابعاد، چندخطی‌شدن، RTL و رفتار selection نزدیک به الگوی تلگرام است؛ تلاش برای اتصال مستقیم `EditTextBoldCursor` به‌دلیل وابستگی آن به `EditTextEffects` و کلاس‌های blur/theme خارج از ماژول فعلی بود و پس از شکست CI برگشت داده شد.
 - پنل ایموجی/استیکر/GIF دارای تب‌های مستقل و تاریخچهٔ ایموجی است. ارسال استیکرهای فعلی از مسیر پیام Supabase و انتخاب GIF از مسیر فایل/آپلود موجود استفاده می‌کند.
 
 ### مرزهایی که هنوز تکمیل نشده‌اند
@@ -702,7 +702,7 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 
 ### منبع upstream و مجوز
 - Telegram Android revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
-- اجزای مستقیم فعال در runtime شامل `TextDetailSettingsCell`, `ButtonBounce`, `CubicBezierInterpolator` و اکنون `EditTextBoldCursor` هستند.
+- اجزای مستقیم فعال در runtime شامل `TextDetailSettingsCell`, `ButtonBounce` و `CubicBezierInterpolator` هستند. `EditTextBoldCursor` فقط بررسی شد و وارد runtime نشده است.
 - منبع `EditTextBoldCursor.java`: `TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java`.
 - فایل اتصال Rozhinagram: `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramNativeMessageInput.kt`.
 - انتساب و مجوز GPL-2.0-or-later در `THIRD_PARTY_NOTICES.md` ثبت شده است.
@@ -711,8 +711,8 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - آخرین گیت کامل موفق قبل از ادغام مستقیم `EditTextBoldCursor`: [workflow 53200217728](https://github.com/amzlearn644-arch/AMZ/actions/runs/53200217728).
 - هر دو job یعنی `build-and-test` و `backend-auth-validation` موفق شدند.
 - Artifact آزمایشی: `Rozhinagram-TGPORT-debug`, حجم 29,538,924 بایت؛ SHA-256: `669cf3a8082151363d11525590741dcd5aaed8422d80e3f781162ee4aa099623`.
-- Commit ادغام مستقیم `EditTextBoldCursor`: `79d2810e985675c55b7af8a299db66f3a4a5b850`. نتیجهٔ CI این commit باید جداگانه بررسی شود؛ موفقیت گیت قبلی به این commit تعمیم داده نمی‌شود.
+- تلاش برای ادغام مستقیم `EditTextBoldCursor` در commit `79d2810` با خطای نبودن کلاس/زنجیرهٔ وابستگی در app module شکست خورد؛ تغییر در commit `e8f1cb08d42be59e3e84096856ada78d647f44a9` برگشت داده شد. این مورد به‌عنوان جزء منتقل‌شده گزارش نمی‌شود.
 - تست روی دستگاه واقعی، مقایسهٔ screenshot با Telegram و تست چندحسابی هنوز انجام نشده است.
 
 ### وضعیت کلی
-این خوشه build-verified نیست تا CI مربوط به commit `79d2810` سبز شود. مهاجرت کامل کلاینت نیز هنوز تکمیل نشده است؛ مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
+این خوشه پس از برگشت تغییر ناسازگار باید با CI روی commit `e8f1cb0` دوباره تأیید شود. مهاجرت کامل کلاینت نیز هنوز تکمیل نشده است؛ مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
