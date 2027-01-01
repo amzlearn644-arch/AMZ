@@ -331,3 +331,13 @@ The original `DialogsActivity.java` (757,869 bytes), `DialogCell.java` (~342 KB)
 | Licensing | GPL-2.0-or-later obligations, attribution and corresponding source |
 
 Do not replace Supabase with Telegram infrastructure. Direct upstream UI classes may require dependency isolation or adapter layers; document every case where a cohesive source cluster cannot be reused directly.
+
+## Direct upstream source integration — 2027-01-01
+
+| Telegram upstream source (pinned revision) | Runtime destination | Supabase boundary | Status |
+|---|---|---|---|
+| `Components/ButtonBounce.java` | `android-messenger/app/src/main/java/org/telegram/ui/Components/ButtonBounce.java` | View-only press/release animation; no backend dependency | Imported and wired into main ActionBar buttons |
+| `Components/CubicBezierInterpolator.java` | `android-messenger/app/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java` | Pure animation timing; no backend dependency | Imported as upstream support class |
+| `ActionBar` button host | `TelegramBounceIconButton.kt` | Compose host wraps a native Android View; click callbacks remain existing app actions | Integrated for menu/search/compose |
+
+The two Java classes are direct upstream source imports, not Compose reimplementations. Build verification is pending the CI run triggered by this change. Next target: a cohesive native dialog-list/RecyclerView cluster with a mapper from Supabase `ConversationItem` and no TLRPC/session dependency.
