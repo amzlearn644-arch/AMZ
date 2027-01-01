@@ -350,3 +350,10 @@ The two Java classes are direct upstream source imports, not Compose reimplement
 | `DialogCell.java` | `TelegramDialogCell.kt` | Existing Supabase ConversationItem and message state | Current row renderer retained; native View cell migration is next |
 
 Tests: `TelegramDialogsDiffRulesTest.kt` covers conversation identity, content updates and header identity. Build/device verification is pending.
+## Native DialogCell rendering — 2027-01-01
+
+| Telegram upstream reference | Rozhinagram runtime | Notes |
+|---|---|---|
+| `Cells/DialogCell.java` visual hierarchy and common row metrics | `TelegramDialogCellView.kt` | Native Android View row; adapted for `ConversationItem`, Coil avatar loading, delivery state and Supabase callbacks. Not a direct source copy because upstream class depends on TLRPC/Theme/MessagesController and Telegram session state. |
+| `DialogsAdapter` recycling pattern | `TelegramDialogsRecycler.kt` | Native RecyclerView/ListAdapter with separate native conversation-cell and Compose header view types. |
+| Telegram dialog sent/read indicator behavior | `TelegramDialogCellView.kt` + `MessageStatusStore` | Native indicator updates from shared status listener; existing Supabase delivery state retained. |
