@@ -381,3 +381,20 @@ was reverted. The current composer remains a standalone Android `EditText`
 with Telegram-like sizing, multiline behavior, RTL handling and Rozhinagram
 draft/send callbacks. Do not describe `EditTextBoldCursor` as ported unless its
 full dependency chain is deliberately integrated and tested.
+ 
+## Telegram MessageDrawable text-bubble geometry port
+
+The Compose message bubble path in `TelegramMessageBubbleShape.kt` now follows
+the text-bubble branch of Telegram Android's `MessageDrawable.generatePath(...)`
+at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+
+- Upstream: `TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java`
+- Adapted file: `android-messenger/app/src/main/java/com/amz/messenger/TelegramMessageBubbleShape.kt`
+- Ported geometry: 2dp inset, 17dp default radius, 6dp connected-corner radius,
+  8dp tail shoulder, Telegram's asymmetric tail arc, and separate incoming/outgoing
+  paths. Media rows omit the text tail and retain full rounded corners.
+- This is a geometry port, not the complete upstream Drawable. Telegram's wallpaper
+  shaders, NinePatch cache, shadow rendering, animated gradient, blur integration,
+  theme/resource provider and grouped-cell clipping are not included.
+- The upstream source remains GPL-2.0-or-later; retain this notice and the
+  Telegram Android license with distributed source/binaries.
