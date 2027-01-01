@@ -28,6 +28,7 @@ import com.amz.messenger.AMZLanguageState
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.target.ImageViewTarget
+import com.amz.messenger.R
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.ui.Cells.TextDetailSettingsCell
@@ -294,12 +295,12 @@ fun TelegramNativeSettingsScreen(
         modifier = modifier,
         factory = { context ->
             val root = LinearLayout(context).apply {
-                orientation = VERTICAL
+                orientation = LinearLayout.VERTICAL
                 setBackgroundColor(ThemeColors.background(context))
             }
             val search = EditText(context).apply {
                 hint = "جستجو در تنظیمات"
-                singleLine = true
+                isSingleLine = true
                 textSize = 15f
                 setTextColor(ThemeColors.text(context))
                 setHintTextColor(0xFF8797A5.toInt())
