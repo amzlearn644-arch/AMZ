@@ -373,3 +373,15 @@ Tests: `TelegramDialogsDiffRulesTest.kt` covers conversation identity, content u
 - `EmojiView` requires Telegram `BaseFragment`, `TLRPC`, `MediaDataController`, `NotificationCenter`, Telegram sticker/GIF services and account state.
 - `ChatMessageCell` requires Telegram `MessageObject`, `TLRPC`, `MessagesController`, `Theme`, `ImageReceiver` and Telegram media services.
 - Directly importing these classes would reintroduce Telegram account/network dependencies and would not make them render Supabase message models. Keep the Supabase adapter boundary until equivalent model/view bridges exist.
+
+ 
+## Telegram message bubble geometry — 2027-01-02
+
+| Telegram Android upstream | Rozhinagram runtime | Status / boundary |
+|---|---|---|
+| `MessageDrawable.generatePath(...)` in `org.telegram.ui.ActionBar.MessageDrawable` | `TelegramMessageBubbleShape.kt` | Compose path now follows the upstream text-bubble geometry: asymmetric incoming/outgoing paths, grouped corner radii, and tail arc. Media bubbles use full rounded corners. |
+| Full `MessageDrawable.draw(...)` | Not imported as a whole | Theme shaders, blur/wallpaper integration, NinePatch cache, animated gradient and native theme provider remain outside this port. |
+
+The upstream `ChatMessageCell` is still not imported; it depends on Telegram's
+message/account/media model stack. The current Supabase-backed RecyclerView timeline
+continues to render existing Rozhinagram message models.
