@@ -284,6 +284,162 @@ fun TelegramNativeProfileContent(
     )
 }
 
+
+@Composable
+fun TelegramNativePeerProfileContent(
+    displayName: String,
+    username: String,
+    bio: String?,
+    avatarUrl: String?,
+    photos: List<ProfilePhoto>,
+    showPhoto: Boolean,
+    lastSeen: String,
+    onCopyUsername: () -> Unit,
+    onPhotoClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val nameState = rememberUpdatedState(displayName)
+    val bioState = rememberUpdatedState(bio)
+    val photoListState = rememberUpdatedState(photos)
+    val canShowPhoto = rememberUpdatedState(showPhoto)
+    val avatarState = rememberUpdatedState(avatarUrl)
+    val usernameClick = rememberUpdatedState(onCopyUsername)
+    val photoClick = rememberUpdatedState(onPhotoClick)
+    val lastSeenState = rememberUpdatedState(lastSeen)
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(TelegramAccountUi.dp(18), TelegramAccountUi.dp(24), TelegramAccountUi.dp(18), TelegramAccountUi.dp(28))
+                setBackgroundColor(TelegramAccountUi.surface(context))
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val hero = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(TelegramAccountUi.dp(136), TelegramAccountUi.dp(136))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = TelegramAccountUi.rounded(TelegramAccountUi.elevated(context), 68)
+                clipToOutline = true
+                setOnClickListener { (tag as? String)?.takeIf { it.isNotBlank() }?.let { url -> photoClick.value(url) } }
+            }
+            root.addView(hero)
+            val name = TextView(context).apply {
+                textSize = 23f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(TelegramAccountUi.primary(context))
+                gravity = Gravity.CENTER
+                setPadding(0, TelegramAccountUi.dp(13), 0, TelegramAccountUi.dp(3))
+            }
+            root.addView(name)
+            val usernameRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(TelegramAccountUi.dp(8), TelegramAccountUi.dp(3), TelegramAccountUi.dp(8), TelegramAccountUi.dp(3))
+                setOnClickListener { usernameClick.value() }
+            }
+            val user = TextView(context).apply {
+                textSize = 14f
+                setTextColor(TelegramAccountUi.accent(context))
+            }
+            val copy = TextView(context).apply {
+                text = "  ⧉"
+                textSize = 18f
+                setTextColor(TelegramAccountUi.accent(context))
+            }
+            usernameRow.addView(user)
+            usernameRow.addView(copy)
+            root.addView(usernameRow)
+            val sectionPhotos = TelegramAccountUi.section(context, "عکس‌های پروفایل")
+            val gallery = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, TelegramAccountUi.dp(6), 0, TelegramAccountUi.dp(14))
+            }
+            val galleryScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(gallery)
+            }
+            root.addView(sectionPhotos)
+            root.addView(galleryScroll)
+            val aboutLabel = TelegramAccountUi.section(context, "دربارهٔ من")
+            val about = TextView(context).apply {
+                textSize = 14f
+                setTextColor(TelegramAccountUi.secondary(context))
+                gravity = if (LocaleController.isRTL) Gravity.RIGHT else Gravity.LEFT
+                setPadding(TelegramAccountUi.dp(4), TelegramAccountUi.dp(3), TelegramAccountUi.dp(4), TelegramAccountUi.dp(12))
+            }
+            root.addView(aboutLabel)
+            root.addView(about)
+            val lastSeenRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(TelegramAccountUi.dp(4), TelegramAccountUi.dp(13), TelegramAccountUi.dp(4), TelegramAccountUi.dp(8))
+            }
+            val lastSeenTitle = TextView(context).apply {
+                text = "آخرین بازدید"
+                textSize = 13f
+                setTextColor(TelegramAccountUi.primary(context))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val lastSeenValue = TextView(context).apply {
+                textSize = 12f
+                setTextColor(TelegramAccountUi.secondary(context))
+            }
+            lastSeenRow.addView(lastSeenTitle)
+            lastSeenRow.addView(lastSeenValue)
+            root.addView(lastSeenRow)
+            root.tag = PeerProfileViews(hero, name, user, galleryScroll, gallery, sectionPhotos, aboutLabel, about, lastSeenValue)
+            root
+        },
+        update = { root ->
+            val views = root.tag as PeerProfileViews
+            val shownAvatar = avatarState.value.takeIf { canShowPhoto.value }
+            TelegramAccountUi.applyImage(root.context, views.avatar, shownAvatar)
+            views.avatar.tag = shownAvatar
+            views.avatar.isClickable = !shownAvatar.isNullOrBlank()
+            views.avatar.visibility = View.VISIBLE
+            views.name.text = nameState.value
+            views.username.text = "@${username.removePrefix("@")}"
+            views.lastSeen.text = lastSeenState.value
+            views.about.text = bioState.value.orEmpty()
+            val visiblePhotos = if (canShowPhoto.value) photoListState.value.filter { !it.signedUrl.isNullOrBlank() } else emptyList()
+            views.photosTitle.visibility = if (visiblePhotos.isEmpty()) View.GONE else View.VISIBLE
+            views.photosScroll.visibility = if (visiblePhotos.isEmpty()) View.GONE else View.VISIBLE
+            views.gallery.removeAllViews()
+            visiblePhotos.forEach { photo ->
+                val image = ImageView(root.context).apply {
+                    layoutParams = LinearLayout.LayoutParams(TelegramAccountUi.dp(88), TelegramAccountUi.dp(88)).apply {
+                        marginEnd = TelegramAccountUi.dp(9)
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = TelegramAccountUi.rounded(TelegramAccountUi.elevated(root.context), 10)
+                    clipToOutline = true
+                    setOnClickListener { photo.signedUrl?.let { photoClick.value(it) } }
+                }
+                TelegramAccountUi.applyImage(root.context, image, photo.signedUrl)
+                views.gallery.addView(image)
+            }
+            val hasBio = !bioState.value.isNullOrBlank()
+            views.aboutTitle.visibility = if (hasBio) View.VISIBLE else View.GONE
+            views.about.visibility = if (hasBio) View.VISIBLE else View.GONE
+        }
+    )
+}
+
+private data class PeerProfileViews(
+    val avatar: ImageView,
+    val name: TextView,
+    val username: TextView,
+    val photosScroll: HorizontalScrollView,
+    val gallery: LinearLayout,
+    val photosTitle: TextView,
+    val aboutTitle: TextView,
+    val about: TextView,
+    val lastSeen: TextView
+)
+
 private data class ProfileViews(
     val avatar: ImageView,
     val heroName: TextView,
