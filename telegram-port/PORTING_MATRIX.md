@@ -364,7 +364,7 @@ Tests: `TelegramDialogsDiffRulesTest.kt` covers conversation identity, content u
 |---|---|---|
 | `org.telegram.ui.Cells.TextDetailSettingsCell` | `TelegramNativeSettingsScreen.kt` | Direct upstream cell used in settings list; actions route to existing Supabase-backed pages. |
 | `org.telegram.ui.Components.ButtonBounce` | `TelegramChatToolbarView.kt`, `TelegramBounceIconButton.kt` | Direct upstream press animation used by toolbar buttons. |
-| `org.telegram.ui.Components.EditTextBoldCursor` | `TelegramNativeMessageInput.kt` | Direct upstream native text input; draft/send state remains Rozhinagram-owned. |
+| `org.telegram.ui.Components.EditTextBoldCursor` | Evaluated for `TelegramNativeMessageInput.kt` | Not imported: it extends `EditTextEffects` and requires a Telegram blur/theme/editor dependency chain not present in the app module. Current composer remains a Telegram-styled Android `EditText`. |
 | Telegram profile/settings presentation patterns | `TelegramNativeAccountScreens.kt` | Native profile editor, peer profile, gallery and privacy controls; not a wholesale Activity import. |
 | Telegram EmojiView tab concept | `TelegramNativeEmojiPanel.kt` | Presentation adaptation only. Current sticker collection is Unicode/emoji; GIF is imported from device. Telegram's server-backed packs and inline GIF search are not connected. |
 | Telegram ChatActivity list lifecycle patterns | `TelegramChatRecyclerHost.kt` | RecyclerView + DiffUtil + Supabase presentation models; full upstream ChatMessageCell is not yet integrated. |
