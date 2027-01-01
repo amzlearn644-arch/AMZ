@@ -11,4 +11,7 @@ public final class AndroidUtilities {
     public static int dp(float value) {
         return (int) (value * Resources.getSystem().getDisplayMetrics().density + 0.5f);
     }
+    public static int dp(int value) {
+        return dp((float) value);
+    }
 }
