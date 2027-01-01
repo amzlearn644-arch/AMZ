@@ -71,6 +71,7 @@ private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context)
     private val recentScroll = HorizontalScrollView(context)
     private val recentStrip = LinearLayout(context)
     private val grid = RecyclerView(context)
+    private val gifAction = TextView(context)
     private val adapter = EmojiGridAdapter { value ->
         when (activeTab) {
             TAB_EMOJI -> chooseEmoji(value)
@@ -140,6 +141,18 @@ private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context)
         grid.overScrollMode = View.OVER_SCROLL_NEVER
         grid.itemAnimator = null
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, dp(185)))
+        gifAction.apply {
+            text = "انتخاب GIF از دستگاه"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(accent())
+            background = rounded(accent().let { blend(it, Color.WHITE, .86f) }, 10)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { callbacks.onGif() }
+            visibility = GONE
+        }
+        addView(gifAction, LayoutParams(LayoutParams.MATCH_PARENT, dp(72)))
 
         renderTabs()
         renderCategories()
@@ -229,17 +242,13 @@ private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context)
             }
             TAB_GIF -> {
                 grid.visibility = GONE
-                if (childCount > 0 && getChildAt(childCount - 1) !is TextView) {
-                    // The GIF tile is the final panel child, above the system keyboard.
-                    val gif = actionText("انتخاب GIF از دستگاه", 14f) { callbacks.onGif() }
-                    gif.background = rounded(accent().let { blend(it, Color.WHITE, .86f) }, 10)
-                    gif.setTextColor(accent())
-                    val index = childCount
-                    addView(gif, LayoutParams(LayoutParams.MATCH_PARENT, dp(72)))
-                    gif.tag = "gif-action"
-                }
             }
         }
+        updateGifActionVisibility()
+    }
+
+    private fun updateGifActionVisibility() {
+        gifAction.visibility = if (activeTab == TAB_GIF) VISIBLE else GONE
     }
 
     private fun chooseEmoji(value: String) {
@@ -262,8 +271,8 @@ private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context)
 
     private fun dp(value: Int) = AndroidUtilities.dp(value)
     private fun spanCount() = (resources.displayMetrics.widthPixels / dp(42)).coerceIn(6, 9)
-    private fun isDark() = prefs.getBoolean("dark_theme", true) ||
-        context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true)
+    private fun isDark() = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
+        .getBoolean("dark_theme", true)
     private fun primaryText() = if (isDark()) Color.WHITE else 0xFF202124.toInt()
     private fun secondaryText() = if (isDark()) 0xFF9BAAB8.toInt() else 0xFF737A80.toInt()
     private fun accent() = 0xFF3390EC.toInt()
