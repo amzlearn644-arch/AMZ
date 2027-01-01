@@ -107,3 +107,14 @@ This is the first direct upstream runtime code integration. It is not a full Tel
 - [ ] CI build/unit-test gate for this exact commit.
 - [ ] Device tests for fast scroll, selection, rotation, RTL and accessibility.
 - [ ] Next: port a larger cohesive native dialog-cell/view cluster, separating Telegram model dependencies.
+## Native dialog-cell slice — 2027-01-01
+
+- [x] Conversation rows now use a native Android `TelegramDialogCellView` inside RecyclerView ViewHolders.
+- [x] Native avatar image loading uses the existing Coil singleton and Supabase signed URLs.
+- [x] Native title/preview/time/unread/verified/muted/selection UI and click/long-click actions wired.
+- [x] Delivery ticks remain live through `MessageStatusStore` listener callbacks.
+- [x] Selection and theme changes rebind native visible rows.
+- [ ] CI build/unit-test gate for this exact commit.
+- [ ] Physical-device comparison, TalkBack, RTL and rapid-scroll checks.
+
+Note: upstream `DialogCell.java` itself is not copied because it is coupled to Telegram's internal messaging stack. This is a native Rozhinagram adaptation of its reusable cell structure.
