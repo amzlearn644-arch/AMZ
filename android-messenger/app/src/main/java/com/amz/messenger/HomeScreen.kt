@@ -2338,7 +2338,7 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
         com.amz.messenger.telegramport.TelegramNativeProfileContent(
             displayName = name,
             username = profile.username,
-            phoneNumber = profile.phoneNumber,
+            phoneNumber = profile.phoneNumber.orEmpty(),
             bio = bio,
             avatarUrl = avatarUrl,
             photos = photos,
