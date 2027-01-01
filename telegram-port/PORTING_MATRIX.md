@@ -341,3 +341,12 @@ Do not replace Supabase with Telegram infrastructure. Direct upstream UI classes
 | `ActionBar` button host | `TelegramBounceIconButton.kt` | Compose host wraps a native Android View; click callbacks remain existing app actions | Integrated for menu/search/compose |
 
 The two Java classes are direct upstream source imports, not Compose reimplementations. CI run `53190678812` passed both Android build/unit tests and backend validation; artifact size 29,472,204 bytes, SHA-256 `1cffe596a84e10fe5a21b85d6275ef31c0a8045a451864c7d58cb88a41ab7665`. Device visual/interaction validation remains open. Next target: a cohesive native dialog-list/RecyclerView cluster with a mapper from Supabase `ConversationItem` and no TLRPC/session dependency.
+## Native dialogs list integration — 2027-01-01
+
+| Upstream reference | Rozhinagram runtime integration | Data boundary | Status |
+|---|---|---|---|
+| `DialogsActivity.java` / `DialogsAdapter.java` | `TelegramDialogsRecycler.kt` native RecyclerView + ListAdapter + DiffUtil | `TelegramDialogsEntry.Conversation(ConversationItem)` | Main Chats tab switched from LazyColumn; Telegram controller/TLRPC stack excluded |
+| `RecyclerItemsEnterAnimator.java` | `TelegramRecyclerItemsEnterAnimator.kt` | AndroidX RecyclerView child views | Focused source adaptation; uses imported Telegram CubicBezierInterpolator |
+| `DialogCell.java` | `TelegramDialogCell.kt` | Existing Supabase ConversationItem and message state | Current row renderer retained; native View cell migration is next |
+
+Tests: `TelegramDialogsDiffRulesTest.kt` covers conversation identity, content updates and header identity. Build/device verification is pending.
