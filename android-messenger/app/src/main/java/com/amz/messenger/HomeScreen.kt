@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -526,12 +527,14 @@ fun MessengerHome(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = {
+                        TelegramBounceIconButton(
+                            iconRes = if (selectedConversationIds.isNotEmpty()) R.drawable.ic_tg_close else R.drawable.ic_tg_menu,
+                            contentDescription = if (selectedConversationIds.isNotEmpty()) "لغو انتخاب" else "منو",
+                            tint = MaterialTheme.colorScheme.primary.toArgb(),
+                            modifier = Modifier.size(width = 56.dp, height = 56.dp)
+                        ) {
                             if (selectedConversationIds.isNotEmpty()) selectedConversationIds = emptySet()
                             else scope.launch { drawer.open() }
-                        }) {
-                            Icon(if (selectedConversationIds.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Menu,
-                                if (selectedConversationIds.isNotEmpty()) "لغو انتخاب" else "منو", tint = MaterialTheme.colorScheme.primary)
                         }
                     },
                     actions = {
@@ -585,14 +588,21 @@ fun MessengerHome(
                                 }
                             }
                         } else {
-                            IconButton(onClick = { showSearch = true }) {
-                                Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            IconButton(onClick = {
+                            TelegramBounceIconButton(
+                                iconRes = R.drawable.ic_tg_search,
+                                contentDescription = "جستجو",
+                                tint = MaterialTheme.colorScheme.primary.toArgb(),
+                                modifier = Modifier.size(width = 48.dp, height = 56.dp),
+                                onClick = { showSearch = true }
+                            )
+                            TelegramBounceIconButton(
+                                iconRes = R.drawable.ic_tg_compose,
+                                contentDescription = "پیام جدید",
+                                tint = MaterialTheme.colorScheme.primary.toArgb(),
+                                modifier = Modifier.size(width = 48.dp, height = 56.dp)
+                            ) {
                                 newChatStartsInGroup = false
                                 showNewChat = true
-                            }) {
-                                Icon(Icons.Filled.Edit, "پیام جدید", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
