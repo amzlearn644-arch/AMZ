@@ -36,3 +36,7 @@ gradle :rozhinagram-app:assembleDebug
 ```
 
 The resulting APK uses the experimental application ID, so it can be installed without replacing the production Rozhinagram app. The CI build is a compile/test gate; final readiness still requires sign-in and two-device messaging tests against the live Supabase project, plus Pushy background-delivery testing.
+
+## Direct Telegram source reuse
+
+The shared main app source now includes the actual upstream Telegram Android `ButtonBounce.java` and `CubicBezierInterpolator.java` classes at the pinned revision. They are used by the main ActionBar menu/search/compose controls through `TelegramBounceIconButton.kt`. This is direct animation source reuse; it does not add MTProto, Telegram account login or Telegram server access. Supabase Auth/Postgres/Realtime/Storage and Pushy remain the app's service boundary.
