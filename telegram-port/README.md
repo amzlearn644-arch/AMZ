@@ -639,3 +639,8 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - تغییر HomeScreen و منابع آیکون ثبت شده است.
 - گیت build/unit-test این تغییر هنوز باید در CI جدید تأیید شود؛ تا قبل از نتیجهٔ موفق، این برش build-verified محسوب نمی‌شود.
 - این یک خوشهٔ کوچک و کم‌وابستگی است، نه انتقال کامل ActionBar یا DialogCell. مرحلهٔ بعد انتقال یک خوشهٔ بزرگ‌تر Android View/RecyclerView از Telegram با adapter داده‌ای Supabase است.
+### CI gate — direct-source ActionBar slice
+- Workflow run: [53190678812](https://github.com/amzlearn644-arch/AMZ/actions/runs/53190678812) — `build-and-test` and `backend-auth-validation` both succeeded.
+- Debug artifact: `Rozhinagram-TGPORT-debug`, 29,472,204 bytes.
+- SHA-256: `1cffe596a84e10fe5a21b85d6275ef31c0a8045a451864c7d58cb88a41ab7665`.
+- The first run exposed a missing Kotlin import; the import was fixed and the final run above passed. Device-level interaction and screenshot comparison remain outstanding.
