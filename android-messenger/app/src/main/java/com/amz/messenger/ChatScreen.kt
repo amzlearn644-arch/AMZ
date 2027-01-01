@@ -198,6 +198,7 @@ fun MessengerChatScreen(
     var chatMenuExpanded by remember(item.conversation.id) { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     var emojiVisible by remember { mutableStateOf(false) }
+    var emojiPanelTab by remember(item.conversation.id) { mutableIntStateOf(0) }
     var emojiPickerRequested by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(emojiPickerRequested, imeBottom) {
@@ -1825,6 +1826,7 @@ fun MessengerChatScreen(
                             emojiPickerRequested = false
                             focusManager.clearFocus(force = true)
                         } else {
+                            emojiPanelTab = 0
                             emojiVisible = false
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
@@ -1871,6 +1873,8 @@ fun MessengerChatScreen(
                                         multipleMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.FILE ->
                                         attachmentPicker.launch(arrayOf("*/*"))
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.GIF ->
+                                        attachmentPicker.launch(arrayOf("image/gif"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.AUDIO ->
                                         attachmentPicker.launch(arrayOf("audio/*"))
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.MULTIPLE_FILES ->
@@ -1883,8 +1887,12 @@ fun MessengerChatScreen(
                                         )
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.POLL ->
                                         showCreatePollDialog = true
-                                    com.amz.messenger.telegramport.TelegramAttachmentAction.STICKERS ->
-                                        showStickerPicker = true
+                                    com.amz.messenger.telegramport.TelegramAttachmentAction.STICKERS -> {
+                                        emojiPanelTab = 1
+                                        emojiVisible = true
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                    }
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.TTL ->
                                         ttlMenuExpanded = true
                                     com.amz.messenger.telegramport.TelegramAttachmentAction.SCHEDULE ->
@@ -2042,17 +2050,35 @@ fun MessengerChatScreen(
                 }
 
                 }
-                AnimatedVisibility(emojiVisible) {
-                    MessengerEmojiPicker({ emoji ->
-                        // Match Telegram-style composer behavior: chosen emoji is appended
-                        // after the current draft instead of being inserted at an old cursor.
-                        val updated = messageText + emoji
-                        messageText = updated
-                        messageSelection = TextRange(updated.length)
-                        draftPreferences.edit().putString(draftKey, updated).apply()
-                    }, {
-                        emojiVisible = false
-                    })
+                if (emojiVisible) {
+                    com.amz.messenger.telegramport.TelegramNativeEmojiPanel(
+                        initialTab = emojiPanelTab,
+                        onEmoji = { emoji ->
+                            // Chosen emoji appends to the live draft and restores the cursor at its end.
+                            val updated = messageText + emoji
+                            messageText = updated
+                            messageSelection = TextRange(updated.length)
+                            draftPreferences.edit().putString(draftKey, updated).apply()
+                        },
+                        onSticker = { sticker ->
+                            scope.launch {
+                                runCatching {
+                                    repository.sendSticker(item.conversation.id, userId, sticker, activeTopicId)
+                                }.onSuccess {
+                                    refresh()
+                                    onChanged()
+                                }.onFailure {
+                                    reportChatMessage(it.message ?: "ارسال استیکر ناموفق بود.")
+                                }
+                            }
+                        },
+                        onGif = {
+                            emojiVisible = false
+                            attachmentPicker.launch(arrayOf("image/gif"))
+                        },
+                        onDismiss = { emojiVisible = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 conversationTransfers.filter { it.rawState in setOf("queued", "uploading", "retrying", "paused") }.take(2).forEach { transfer ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
