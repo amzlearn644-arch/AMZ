@@ -3568,47 +3568,18 @@ private fun MessengerPeerProfileDialog(profile: Profile, photos: List<ProfilePho
     val context = LocalContext.current
     var previewPhotoUrl by remember { mutableStateOf<String?>(null) }
     MessengerFullScreenPage("پروفایل مخاطب", onDismiss) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.clickable(enabled = showPhoto && !profile.avatarUrl.isNullOrBlank()) { previewPhotoUrl = profile.avatarUrl }) {
-                MessengerAvatar(if (showPhoto) profile.avatarUrl else null, profile.displayName, 176)
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 23.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(messengerUsername(profile.username), color = Color(0xFF6ABBEF), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCopyUsername))
-                IconButton(onClick = onCopyUsername) { Icon(Icons.Filled.ContentCopy, "کپی شناسه", tint = MaterialTheme.colorScheme.primary) }
-            }
-        }
-        if (photos.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(vertical = 14.dp))
-            Text("عکس‌های پروفایل", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Spacer(Modifier.height(8.dp))
-            photos.chunked(3).forEach { photoRow ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    photoRow.forEach { photo ->
-                        Box(Modifier.clickable(enabled = !photo.signedUrl.isNullOrBlank()) { previewPhotoUrl = photo.signedUrl }) {
-                            MessengerAvatar(photo.signedUrl, profile.displayName, 76)
-                        }
-                    }
-                }
-            }
-        }
-        if (!profile.bio.isNullOrBlank()) {
-            HorizontalDivider(Modifier.padding(vertical = 14.dp))
-            Text("دربارهٔ من", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(profile.bio.orEmpty(), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        }
-        HorizontalDivider(Modifier.padding(vertical = 14.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(9.dp))
-            Text("آخرین بازدید", fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            Text(lastSeen, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(18.dp))
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به گفتگو") }
+        com.amz.messenger.telegramport.TelegramNativePeerProfileContent(
+            displayName = profile.displayName,
+            username = profile.username,
+            bio = profile.bio,
+            avatarUrl = profile.avatarUrl,
+            photos = photos,
+            showPhoto = showPhoto,
+            lastSeen = lastSeen,
+            onCopyUsername = onCopyUsername,
+            onPhotoClick = { previewPhotoUrl = it },
+            modifier = Modifier.fillMaxSize()
+        )
     }
     previewPhotoUrl?.let { url ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { previewPhotoUrl = null }) {
