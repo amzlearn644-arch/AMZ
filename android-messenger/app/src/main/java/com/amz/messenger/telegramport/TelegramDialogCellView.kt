@@ -45,6 +45,12 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
     private val previewRow = LinearLayout(context)
     private val trailingColumn = LinearLayout(context)
     private val divider = View(context)
+    private var boundItem: ConversationItem? = null
+    private var boundUserId: String = ""
+    private var boundColors: TelegramDialogCellColors? = null
+    private val statusListener: (String) -> Unit = { messageId ->
+        if (boundItem?.lastMessage?.id == messageId) post { updateDeliveryIndicator() }
+    }
 
     init {
         orientation = VERTICAL
@@ -200,10 +206,10 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
         onClick: () -> Unit,
         onLongClick: () -> Unit
     ) {
+        boundItem = item
+        boundUserId = userId
+        boundColors = colors
         val message = item.lastMessage
-        val currentDelivery = message?.let {
-            MessageStatusStore.status(it.id, item.lastMessageStatus)
-        } ?: item.lastMessageStatus
 
         title.text = item.title
         title.setTextColor(colors.primaryText)
@@ -214,16 +220,7 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
         preview.text = message?.let(::previewText) ?: item.subtitle
         preview.setTextColor(colors.secondaryText)
 
-        val outgoing = message?.senderId == userId
-        delivery.visibility = if (outgoing) VISIBLE else GONE
-        if (outgoing) {
-            delivery.text = when (currentDelivery) {
-                MessageDeliveryStatus.SENDING -> "◷"
-                MessageDeliveryStatus.SENT -> "✓"
-                MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> "✓✓"
-            }
-            delivery.setTextColor(if (currentDelivery == MessageDeliveryStatus.READ) 0xFF4DA6E8.toInt() else colors.secondaryText)
-        }
+        updateDeliveryIndicator()
 
         time.text = message?.createdAt?.let(::messengerTime).orEmpty()
         time.setTextColor(if (item.unreadCount > 0) colors.accent else colors.secondaryText)
@@ -276,6 +273,34 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
         setOnLongClickListener {
             onLongClick()
             true
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        MessageStatusStore.addListener(statusListener)
+        updateDeliveryIndicator()
+    }
+
+    override fun onDetachedFromWindow() {
+        MessageStatusStore.removeListener(statusListener)
+        super.onDetachedFromWindow()
+    }
+
+    private fun updateDeliveryIndicator() {
+        val item = boundItem ?: return
+        val colors = boundColors ?: return
+        val message = item.lastMessage
+        val outgoing = message?.senderId == boundUserId
+        delivery.visibility = if (outgoing) VISIBLE else GONE
+        if (outgoing && message != null) {
+            val status = MessageStatusStore.status(message.id, item.lastMessageStatus)
+            delivery.text = when (status) {
+                MessageDeliveryStatus.SENDING -> "◷"
+                MessageDeliveryStatus.SENT -> "✓"
+                MessageDeliveryStatus.DELIVERED, MessageDeliveryStatus.READ -> "✓✓"
+            }
+            delivery.setTextColor(if (status == MessageDeliveryStatus.READ) 0xFF4DA6E8.toInt() else colors.secondaryText)
         }
     }
 
