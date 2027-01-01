@@ -3,6 +3,7 @@ package com.amz.messenger.telegramport
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -93,6 +94,7 @@ fun TelegramDialogsRecycler(
 ) {
     val parentComposition = rememberCompositionContext()
     val latestContent = rememberUpdatedState(content)
+    val hasAnimatedInitialRows = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val adapter = remember(parentComposition) {
         TelegramDialogsAdapter(parentComposition) { entry -> latestContent.value(entry) }
     }
@@ -112,7 +114,15 @@ fun TelegramDialogsRecycler(
             }
         },
         update = { recyclerView ->
-            if (adapter.currentList != entries) adapter.submitList(entries)
+            if (adapter.currentList != entries) {
+                adapter.submitList(entries) {
+                    val firstConversation = entries.indexOfFirst { it is TelegramDialogsEntry.Conversation }
+                    if (firstConversation >= 0 && hasAnimatedInitialRows.compareAndSet(false, true)) {
+                        TelegramRecyclerItemsEnterAnimator(recyclerView)
+                            .animateVisibleItems(firstConversation)
+                    }
+                }
+            }
             if (recyclerView.adapter !== adapter) recyclerView.adapter = adapter
         }
     )
