@@ -662,3 +662,20 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 ### Verification
 - Automated build/unit tests are pending the CI run for the current implementation commit.
 - Physical device scroll, selection, TalkBack and RTL verification remain outstanding.
+## Native dialog-cell rendering — 2027-01-01
+
+### Implemented
+- Added `TelegramDialogCellView.kt`, a native Android `LinearLayout` row used directly by the RecyclerView adapter for conversation entries; folder/story/loading/empty entries remain ComposeView rows.
+- Migrated avatar, title, verified/muted indicators, preview, delivery ticks, timestamp, unread counter, selection state, click and long-press handling to native Android Views.
+- Avatar image loading uses the app's existing Coil 3 singleton loader and existing Supabase signed avatar URL; no second cache or media backend was introduced.
+- Added delivery-status listeners to `MessageStatusStore` so native rows update SENT/DELIVERED/READ ticks without waiting for a full list refresh.
+- Selection and theme changes explicitly rebind visible native rows; conversation data changes still flow through ListAdapter/DiffUtil.
+- Cell spacing follows the upstream Telegram DialogCell information hierarchy and common metrics (avatar inset, 70dp row, message column offset).
+
+### Upstream boundary
+- Reviewed upstream `DialogCell.java` at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- The complete upstream class is very large and coupled to Telegram `MessagesController`, `TLRPC`, `ImageReceiver`, `Theme`, stories, reactions, and Telegram account/session state. Copying it into this Supabase app would introduce a second incompatible messaging runtime, so it was not imported.
+- The new native cell is a Rozhinagram implementation following the reusable visual hierarchy and layout metrics; it is not represented as an unmodified Telegram source import. Existing direct upstream imports (`ButtonBounce`, `CubicBezierInterpolator`) remain in active runtime use.
+
+### Verification
+- CI for this native-cell slice is pending. Device comparison and accessibility checks are still required.
