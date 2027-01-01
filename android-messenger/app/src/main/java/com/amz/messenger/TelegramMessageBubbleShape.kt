@@ -1,14 +1,17 @@
 /*
- * Compose adaptation of Telegram Android's message bubble path geometry.
- *
- * Upstream: TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
+ * Compose port of the text-bubble path generation in Telegram Android's
+ * MessageDrawable.generatePath(...), pinned to:
  * https://github.com/TelegramMessenger/Telegram-Android
- * Pinned upstream commit: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+ * Revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+ *
  * Copyright (C) Telegram contributors.
- * Licensed under GPL-2.0-or-later; see telegram-port/vendor/Telegram-Android/LICENSE.
+ * Licensed under GPL-2.0-or-later. See telegram-port/vendor/Telegram-Android/LICENSE
+ * and telegram-port/THIRD_PARTY_NOTICES.md.
  */
 package com.amz.messenger
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -18,14 +21,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * Reproduces Telegram's asymmetric grouped-message silhouette in Compose:
- * large outer corners, compact corners where adjacent messages touch, and
- * a small curved tail on the final text bubble in a message group.
+ * Telegram's original MessageDrawable text-bubble silhouette, adapted to Compose.
  *
- * Telegram's original MessageDrawable also supports cached backgrounds,
- * animated gradients, wallpaper shaders and partial list-cell clipping.
- * Those View-specific features intentionally remain in Telegram; this shape
- * ports only the independent path geometry used by Rozhinagram's Compose UI.
+ * This ports the upstream text-message path (including Telegram's 2dp inset,
+ * 8dp tail shoulder, 2.6dp tail tip, 6dp connected-corner radius and 17dp
+ * standalone radius). Group adjacency controls the compact top/bottom corners.
+ * Media bubbles intentionally omit the text tail at the call site.
+ *
+ * Theme shaders, wallpaper blur, NinePatch caching and animated backgrounds remain
+ * in Telegram's full Drawable and are not represented by this geometry-only port.
  */
 internal data class TelegramMessageBubbleShape(
     val outgoing: Boolean,
@@ -39,81 +43,118 @@ internal data class TelegramMessageBubbleShape(
         density: Density
     ): Outline {
         val path = Path()
-        val left = with(density) { 2.dp.toPx() }
-        val right = size.width - left
-        val top = with(density) { 2.dp.toPx() }
-        val bottom = size.height - top
-        val outerRadius = with(density) { 17.dp.toPx() }
-        val nearRadius = with(density) { 6.dp.toPx() }
-        val tailInset = if (hasTail && lastInGroup) with(density) { 8.dp.toPx() } else 0f
-        val tailTipInset = with(density) { 2.dp.toPx() }
-        val tailHeight = with(density) { 11.dp.toPx() }
+        if (size.width <= 0f || size.height <= 0f) return Outline.Generic(path)
 
-        val topNearRadius = if (firstInGroup) outerRadius else nearRadius
-        val bottomNearRadius = if (lastInGroup) outerRadius else nearRadius
-        val topLeftRadius = if (outgoing) outerRadius else topNearRadius
-        val topRightRadius = if (outgoing) topNearRadius else outerRadius
-        val bottomLeftRadius = if (outgoing) outerRadius else bottomNearRadius
-        val bottomRightRadius = if (outgoing) bottomNearRadius else outerRadius
+        val px: (Float) -> Float = { with(density) { it.dp.toPx() } }
+        val left = 0f
+        val top = 0f
+        val right = size.width
+        val bottom = size.height
+        val padding = px(2f)
+        val radius = minOf(px(17f), ((size.height - padding) / 2f).coerceAtLeast(0f))
+        val nearRadius = px(6f).coerceAtMost(radius)
+        val smallRadius = px(6f)
+        val tailShoulder = px(8f)
+        val tailTip = px(2.6f)
+        val tailEnabled = hasTail && lastInGroup
+        val topRadius = if (firstInGroup) radius else nearRadius
+        val bottomRadius = if (lastInGroup) radius else nearRadius
 
-        val maxRadius = minOf(size.width / 2f, size.height / 2f)
-        val tl = topLeftRadius.coerceAtMost(maxRadius)
-        val tr = topRightRadius.coerceAtMost(maxRadius)
-        val bl = bottomLeftRadius.coerceAtMost(maxRadius)
-        val br = bottomRightRadius.coerceAtMost(maxRadius)
+        fun arc(rect: Rect, start: Float, sweep: Float) {
+            path.arcTo(rect, start, sweep, false)
+        }
 
         if (outgoing) {
-            path.moveTo(left + bl, bottom)
-            if (hasTail && lastInGroup) {
-                val baseX = (right - tailInset).coerceAtLeast(left + bl)
-                path.lineTo(baseX, bottom)
-                path.cubicTo(
-                    right - with(density) { 5.dp.toPx() }, bottom,
-                    right - tailTipInset, bottom,
-                    right - tailTipInset, bottom
+            // Port of MessageDrawable.generatePath() for isOut == true,
+            // TYPE_TEXT, full bubble, normal (non-media) rendering.
+            path.moveTo(right - tailTip, bottom - padding)
+            path.lineTo(left + padding + radius, bottom - padding)
+            arc(
+                Rect(left + padding, bottom - padding - radius * 2f,
+                    left + padding + radius * 2f, bottom - padding),
+                90f, 90f
+            )
+
+            path.lineTo(left + padding, top + padding + radius)
+            arc(
+                Rect(left + padding, top + padding,
+                    left + padding + radius * 2f, top + padding + radius * 2f),
+                180f, 90f
+            )
+
+            path.lineTo(right - tailShoulder - topRadius, top + padding)
+            arc(
+                Rect(right - tailShoulder - topRadius * 2f, top + padding,
+                    right - tailShoulder, top + padding + topRadius * 2f),
+                270f, 90f
+            )
+
+            if (tailEnabled) {
+                path.lineTo(right - tailShoulder, bottom - padding - smallRadius - px(3f))
+                arc(
+                    Rect(
+                        right - tailShoulder,
+                        bottom - padding - smallRadius * 2f - px(9f),
+                        right - px(7f) + smallRadius * 2f,
+                        bottom - padding - px(1f)
+                    ),
+                    180f, -83f
                 )
-                path.cubicTo(
-                    right - with(density) { 1.dp.toPx() }, bottom - with(density) { 4.dp.toPx() },
-                    right - tailInset, bottom - with(density) { 7.dp.toPx() },
-                    right - tailInset, bottom - tailHeight
-                )
-                path.lineTo(right - tailInset, top + tr)
             } else {
-                path.lineTo(right - br, bottom)
-                path.quadraticTo(right, bottom, right, bottom - br)
-                path.lineTo(right, top + tr)
+                path.lineTo(right - padding, bottom - padding - bottomRadius)
+                arc(
+                    Rect(right - padding - bottomRadius * 2f, bottom - padding - bottomRadius * 2f,
+                        right - padding, bottom - padding),
+                    0f, 90f
+                )
+                path.lineTo(left + padding + bottomRadius, bottom - padding)
             }
-            path.quadraticTo(right - tailInset, top, right - tailInset - tr, top)
-            path.lineTo(left + tl, top)
-            path.quadraticTo(left, top, left, top + tl)
-            path.lineTo(left, bottom - bl)
-            path.quadraticTo(left, bottom, left + bl, bottom)
         } else {
-            path.moveTo(left + (if (hasTail && lastInGroup) tailInset else 0f), bottom)
-            path.lineTo(right - br, bottom)
-            path.quadraticTo(right, bottom, right, bottom - br)
-            path.lineTo(right, top + tr)
-            path.quadraticTo(right, top, right - tr, top)
-            val bubbleLeft = left + tailInset
-            path.lineTo(bubbleLeft + tl, top)
-            path.quadraticTo(bubbleLeft, top, bubbleLeft, top + tl)
-            if (hasTail && lastInGroup) {
-                path.lineTo(left + tailInset, bottom - tailHeight)
-                path.cubicTo(
-                    left + tailInset, bottom - with(density) { 7.dp.toPx() },
-                    left + with(density) { 1.dp.toPx() }, bottom - with(density) { 4.dp.toPx() },
-                    left + tailTipInset, bottom
-                )
-                path.cubicTo(
-                    left + with(density) { 5.dp.toPx() }, bottom,
-                    left + tailInset - with(density) { 1.dp.toPx() }, bottom,
-                    left + tailInset, bottom
+            // Mirrored Telegram incoming text-bubble path.
+            path.moveTo(left + tailTip, bottom - padding)
+            path.lineTo(right - padding - radius, bottom - padding)
+            arc(
+                Rect(right - padding - radius * 2f, bottom - padding - radius * 2f,
+                    right - padding, bottom - padding),
+                90f, -90f
+            )
+
+            path.lineTo(right - padding, top + padding + radius)
+            arc(
+                Rect(right - padding - radius * 2f, top + padding,
+                    right - padding, top + padding + radius * 2f),
+                0f, -90f
+            )
+
+            path.lineTo(left + tailShoulder + topRadius, top + padding)
+            arc(
+                Rect(left + tailShoulder, top + padding,
+                    left + tailShoulder + topRadius * 2f, top + padding + topRadius * 2f),
+                270f, -90f
+            )
+
+            if (tailEnabled) {
+                path.lineTo(left + tailShoulder, bottom - padding - smallRadius - px(3f))
+                arc(
+                    Rect(
+                        left + px(7f) - smallRadius * 2f,
+                        bottom - padding - smallRadius * 2f - px(9f),
+                        left + tailShoulder,
+                        bottom - padding - px(1f)
+                    ),
+                    0f, 83f
                 )
             } else {
-                path.lineTo(left, bottom - bl)
-                path.quadraticTo(left, bottom, left + bl, bottom)
+                path.lineTo(left + padding, bottom - padding - bottomRadius)
+                arc(
+                    Rect(left + padding, bottom - padding - bottomRadius * 2f,
+                        left + padding + bottomRadius * 2f, bottom - padding),
+                    180f, -90f
+                )
+                path.lineTo(right - padding - bottomRadius, bottom - padding)
             }
         }
+
         path.close()
         return Outline.Generic(path)
     }
