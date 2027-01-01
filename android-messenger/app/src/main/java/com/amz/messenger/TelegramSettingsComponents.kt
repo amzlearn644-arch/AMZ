@@ -1,60 +1,71 @@
 /*
- * Rozhinagram Compose adaptation of Telegram Android settings cells.
+ * Native Telegram Android settings-cell integration for Rozhinagram.
  *
- * Upstream: https://github.com/TelegramMessenger/Telegram-Android
- * Pinned revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
- * Source components inspected:
- *   TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java
- *   TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+ * Upstream source used directly:
  *   TMessagesProj/src/main/java/org/telegram/ui/Cells/TextDetailSettingsCell.java
- *   TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
- *   TMessagesProj/src/main/java/org/telegram/ui/Cells/ShadowSectionCell.java
+ * Pinned source revision: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7.
  *
- * These are clean Compose adaptations of the upstream row sizing, typography,
- * section spacing, divider insets, RTL-aware start/end layout and switch rows.
- * Telegram's Android View/Theme/RecyclerListView runtime is deliberately not
- * imported; all actions remain connected to Rozhinagram's existing callbacks,
- * Supabase repository and local preferences.
+ * The imported cell is hosted through AndroidView; Compose is retained only
+ * as the app-level composition bridge. Clicks and switch state remain owned by
+ * the Supabase-backed Rozhinagram settings screens.
  *
- * The upstream project is licensed under GNU GPL v2 or later. Preserve this
- * notice, the upstream LICENSE and corresponding source-code obligations.
+ * Telegram Android is GPL-2.0-or-later. Keep THIRD_PARTY_NOTICES.md and the
+ * pinned source/license obligations when distributing derived binaries.
  */
 package com.amz.messenger
 
-import androidx.compose.foundation.background
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.ui.Cells.TextDetailSettingsCell
 
 @Composable
 fun TelegramSettingsSection(
     title: String,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = title,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 40.dp)
-            .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 5.dp),
-        color = MaterialTheme.colorScheme.primary,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+    val currentTitle = rememberUpdatedState(title)
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val background = MaterialTheme.colorScheme.background.toArgb()
+    AndroidView(
+        modifier = modifier.fillMaxWidth().heightIn(min = 40.dp),
+        factory = { context ->
+            TextView(context).apply {
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(13), AndroidUtilities.dp(20), AndroidUtilities.dp(5))
+                setTextColor(accent)
+                setBackgroundColor(background)
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                accessibilityHeadingCompat(true)
+            }
+        },
+        update = { view ->
+            view.text = currentTitle.value
+            view.setTextColor(accent)
+            view.setBackgroundColor(background)
+        }
     )
 }
 
@@ -71,80 +82,106 @@ fun TelegramSettingsCell(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     divider: Boolean = true
 ) {
-    val titleColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (subtitle == null) 50.dp else 62.dp)
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                Box(
-                    Modifier.size(34.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-                Spacer(Modifier.width(13.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(
-                    title,
-                    color = titleColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!value.isNullOrBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    value,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (trailingContent != null) {
-                Spacer(Modifier.width(8.dp))
-                trailingContent()
-            } else if (showChevron) {
-                Spacer(Modifier.width(5.dp))
+    val latestTitle = rememberUpdatedState(title)
+    val latestSubtitle = rememberUpdatedState(subtitle)
+    val latestClick = rememberUpdatedState(onClick)
+    val textColor = (if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface).toArgb()
+    val background = MaterialTheme.colorScheme.surface.toArgb()
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button) { latestClick.value?.invoke() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                 Icon(
-                    Icons.Filled.ChevronLeft,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f),
-                    modifier = Modifier.size(20.dp)
+                    tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(23.dp)
                 )
             }
         }
-        if (divider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = if (icon == null) 16.dp else 63.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = .22f),
-                thickness = 0.6.dp
+        AndroidView(
+            modifier = Modifier.weight(1f).height(65.dp),
+            factory = { context ->
+                TextDetailSettingsCell(context).apply {
+                    setBackgroundColor(background)
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+            },
+            update = { cell ->
+                // The upstream class owns its 64dp measurement and inset divider.
+                cell.setTextAndValue(latestTitle.value, latestSubtitle.value.orEmpty(), divider)
+                cell.getTextView().setTextColor(textColor)
+                cell.getValueTextView().setTextColor(secondary)
+                cell.setBackgroundColor(background)
+                cell.contentDescription = buildString {
+                    append(latestTitle.value)
+                    latestSubtitle.value?.takeIf { it.isNotBlank() }?.let { append(". "); append(it) }
+                    value?.takeIf { it.isNotBlank() }?.let { append(". "); append(it) }
+                }
+            }
+        )
+        if (!value.isNullOrBlank()) {
+            Text(
+                value,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 6.dp)
             )
         }
+        if (trailingContent != null) {
+            Row(content = trailingContent)
+        } else if (showChevron) {
+            Text(
+                if (AMZLanguageState.isEnglish) "›" else "‹",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 24.sp,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+        }
+    }
+}
+
+private class NativeSettingsSwitchRow(context: android.content.Context) : LinearLayout(context) {
+    val titleView = TextView(context)
+    val subtitleView = TextView(context)
+    val switchView = Switch(context)
+    var suppress = false
+    var onChecked: ((Boolean) -> Unit)? = null
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(7), AndroidUtilities.dp(20), AndroidUtilities.dp(7))
+        val labels = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleView.textSize = 15f
+        subtitleView.textSize = 12f
+        subtitleView.setTextColor(0xFF8B98A5.toInt())
+        labels.addView(titleView)
+        labels.addView(subtitleView)
+        addView(labels)
+        addView(switchView)
+        switchView.setOnCheckedChangeListener { _, checked ->
+            if (!suppress) onChecked?.invoke(checked)
+        }
+        setBackgroundColor(Color.TRANSPARENT)
+    }
+
+    fun update(checked: Boolean) {
+        suppress = true
+        switchView.isChecked = checked
+        suppress = false
     }
 }
 
@@ -158,45 +195,49 @@ fun TelegramSettingsSwitchCell(
     enabled: Boolean = true,
     divider: Boolean = true
 ) {
+    val latestTitle = rememberUpdatedState(title)
+    val latestSubtitle = rememberUpdatedState(subtitle)
+    val latestChange = rememberUpdatedState(onCheckedChange)
+    val latestEnabled = rememberUpdatedState(enabled)
+    val latestChecked = rememberUpdatedState(checked)
+    val background = MaterialTheme.colorScheme.surface.toArgb()
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (subtitle == null) 54.dp else 66.dp)
-                .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
                 }
-                Spacer(Modifier.width(13.dp))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(title, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitle,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            AndroidView(
+                modifier = Modifier.weight(1f).heightIn(min = if (subtitle == null) 54.dp else 66.dp),
+                factory = { context ->
+                    NativeSettingsSwitchRow(context).apply {
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            AndroidUtilities.dp(if (subtitle == null) 54 else 66)
+                        )
+                    }
+                },
+                update = { row ->
+                    row.titleView.text = latestTitle.value
+                    row.subtitleView.text = latestSubtitle.value.orEmpty()
+                    row.subtitleView.visibility = if (latestSubtitle.value.isNullOrBlank()) View.GONE else View.VISIBLE
+                    row.isEnabled = latestEnabled.value
+                    row.switchView.isEnabled = latestEnabled.value
+                    row.onChecked = { latestChange.value(it) }
+                    row.update(latestChecked.value)
+                    row.setBackgroundColor(background)
+                    row.setOnClickListener {
+                        if (latestEnabled.value) latestChange.value(!row.switchView.isChecked)
+                    }
                 }
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
             )
         }
-        if (divider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = if (icon == null) 16.dp else 63.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = .22f),
-                thickness = 0.6.dp
-            )
-        }
+        if (divider) HorizontalDivider(
+            modifier = Modifier.padding(start = if (icon == null) 20.dp else 72.dp, end = 16.dp),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = .22f),
+            thickness = 0.6.dp
+        )
     }
 }
 
@@ -205,13 +246,25 @@ fun TelegramSettingsInfo(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = text,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-        lineHeight = 17.sp
+    val currentText = rememberUpdatedState(text)
+    val foreground = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    AndroidView(
+        modifier = modifier.fillMaxWidth(),
+        factory = { context ->
+            TextView(context).apply {
+                textSize = 12f
+                setTextColor(foreground)
+                setLineSpacing(AndroidUtilities.dp(3).toFloat(), 1f)
+                setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(9), AndroidUtilities.dp(20), AndroidUtilities.dp(9))
+            }
+        },
+        update = { view ->
+            view.text = currentText.value
+            view.setTextColor(foreground)
+        }
     )
+}
+
+private fun View.accessibilityHeadingCompat(isHeading: Boolean) {
+    if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = isHeading
 }
