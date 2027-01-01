@@ -641,7 +641,25 @@ fun MessengerHome(
                         }
                         TelegramDialogsRecycler(
                             entries = dialogEntries,
-                            modifier = Modifier.fillMaxSize()
+                            userId = userId,
+                            selectedConversationIds = selectedConversationIds,
+                            modifier = Modifier.fillMaxSize(),
+                            onConversationClick = { row ->
+                                if (selectedConversationIds.isNotEmpty()) {
+                                    selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
+                                        selectedConversationIds - row.conversation.id
+                                    } else {
+                                        selectedConversationIds + row.conversation.id
+                                    }
+                                } else selected = row
+                            },
+                            onConversationLongClick = { row ->
+                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
+                                    selectedConversationIds - row.conversation.id
+                                } else {
+                                    selectedConversationIds + row.conversation.id
+                                }
+                            }
                         ) { entry ->
                             when (entry) {
                                 TelegramDialogsEntry.Folders -> MessengerFolders(
@@ -665,30 +683,7 @@ fun MessengerHome(
                                     CircularProgressIndicator(color = messengerAccent)
                                 }
                                 is TelegramDialogsEntry.Empty -> MessengerEmpty(entry.title, entry.subtitle)
-                                is TelegramDialogsEntry.Conversation -> {
-                                    val row = entry.item
-                                    MessengerConversationRow(
-                                        item = row,
-                                        userId = userId,
-                                        selected = row.conversation.id in selectedConversationIds,
-                                        onClick = {
-                                            if (selectedConversationIds.isNotEmpty()) {
-                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
-                                                    selectedConversationIds - row.conversation.id
-                                                } else {
-                                                    selectedConversationIds + row.conversation.id
-                                                }
-                                            } else selected = row
-                                        },
-                                        onLongClick = {
-                                            selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
-                                                selectedConversationIds - row.conversation.id
-                                            } else {
-                                                selectedConversationIds + row.conversation.id
-                                            }
-                                        }
-                                    )
-                                }
+                                is TelegramDialogsEntry.Conversation -> Unit
                             }
                         }
                     }
