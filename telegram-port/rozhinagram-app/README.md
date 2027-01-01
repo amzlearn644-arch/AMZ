@@ -40,3 +40,6 @@ The resulting APK uses the experimental application ID, so it can be installed w
 ## Direct Telegram source reuse
 
 The shared main app source now includes the actual upstream Telegram Android `ButtonBounce.java` and `CubicBezierInterpolator.java` classes at the pinned revision. They are used by the main ActionBar menu/search/compose controls through `TelegramBounceIconButton.kt`. This is direct animation source reuse; it does not add MTProto, Telegram account login or Telegram server access. Supabase Auth/Postgres/Realtime/Storage and Pushy remain the app's service boundary.
+## Native Telegram-style dialogs list
+
+The main Chats tab now uses an AndroidX RecyclerView/ListAdapter/DiffUtil pipeline with ComposeView holders. Dialog entries are mapped from the existing Supabase `ConversationItem` model; folders, stories, unread/selection state and click callbacks remain owned by Rozhinagram. A focused adaptation of Telegram's `RecyclerItemsEnterAnimator` supplies staggered row entrance motion. No Telegram backend, account, MTProto or TLRPC dependency was added.
