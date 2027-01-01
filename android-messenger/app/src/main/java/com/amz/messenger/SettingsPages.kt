@@ -173,10 +173,21 @@ fun MessengerAboutPage(onDismiss: () -> Unit) {
         }.getOrDefault("نامشخص")
     }
     MessengerFullScreenPage("درباره Rozhinagram", onDismiss) {
-        Text("Rozhinagram", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(10.dp))
-        Text("ساخته‌شده توسط Amin", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(16.dp))
+        Text(
+            "Rozhinagram",
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)
+        )
+        Text(
+            "ساخته‌شده توسط Amin",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        TelegramSettingsSection("اطلاعات برنامه")
         val rows = listOf(
             "نسخهٔ برنامه" to BuildConfig.VERSION_NAME,
             "زمان ساخت این نسخه" to BuildConfig.BUILD_DATE,
@@ -184,15 +195,18 @@ fun MessengerAboutPage(onDismiss: () -> Unit) {
             "نسخهٔ هدف اندروید" to "Android 16 (API 36)",
             "تاریخ نصب روی این دستگاه" to installedAt
         )
-        rows.forEach { (label, value) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value, fontWeight = FontWeight.Medium)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .25f))
+        rows.forEachIndexed { index, (label, value) ->
+            TelegramSettingsCell(title = label, value = value, showChevron = false, divider = index < rows.lastIndex)
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Created by Amin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Spacer(Modifier.height(20.dp))
+        TelegramSettingsInfo("این صفحه نسخه، سازگاری و اطلاعات سازندهٔ برنامه را نمایش می‌دهد.")
+        Text(
+            "Created by Amin",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -206,26 +220,34 @@ fun MessengerLanguagePage(onDismiss: () -> Unit) {
         mutableStateOf(prefs.getString("app_language", "fa") ?: "fa")
     }
     MessengerFullScreenPage("زبان برنامه", onDismiss) {
-        listOf("fa" to "فارسی", "en" to "English").forEach { (code, label) ->
-            Row(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
-                    .clickable {
-                        selected = code
-                        AMZLanguageState.setLanguage(code)
-                        prefs.edit().putString("app_language", code).apply()
-                    }.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                if (selected == code) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        Text(
-            if (selected == "en") "The app language is saved and applied immediately."
-            else "زبان برنامه ذخیره می‌شود و تغییرات بلافاصله اعمال می‌شوند.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
+        TelegramSettingsSection("انتخاب زبان")
+        TelegramSettingsCell(
+            title = "فارسی",
+            subtitle = "زبان راست‌به‌چپ",
+            value = if (selected == "fa") "✓" else null,
+            onClick = {
+                selected = "fa"
+                AMZLanguageState.setLanguage("fa")
+                prefs.edit().putString("app_language", "fa").apply()
+            },
+            showChevron = false
+        )
+        TelegramSettingsCell(
+            title = "English",
+            subtitle = "Left-to-right language",
+            value = if (selected == "en") "✓" else null,
+            onClick = {
+                selected = "en"
+                AMZLanguageState.setLanguage("en")
+                prefs.edit().putString("app_language", "en").apply()
+            },
+            showChevron = false,
+            divider = false
+        )
+        Spacer(Modifier.height(16.dp))
+        TelegramSettingsInfo(
+            if (selected == "en") "The app language is saved on this device and applied immediately."
+            else "زبان برنامه روی همین دستگاه ذخیره می‌شود و بلافاصله اعمال می‌شود."
         )
     }
 }
