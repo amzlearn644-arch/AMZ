@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -120,6 +121,8 @@ fun TelegramDialogsRecycler(
     )
     val latestColors = rememberUpdatedState(cellColors)
     val hasAnimatedInitialRows = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val lastBoundSelection = remember { mutableStateOf<Set<String>>(emptySet()) }
+    val lastBoundColors = remember { mutableStateOf(cellColors) }
 
     val adapter = remember(parentComposition) {
         TelegramDialogsAdapter(
@@ -155,12 +158,21 @@ fun TelegramDialogsRecycler(
         update = { recyclerView ->
             if (adapter.currentList != entries) {
                 adapter.submitList(entries) {
+                    lastBoundSelection.value = latestSelectedIds.value
+                    lastBoundColors.value = latestColors.value
                     val firstConversation = entries.indexOfFirst { it is TelegramDialogsEntry.Conversation }
                     if (firstConversation >= 0 && hasAnimatedInitialRows.compareAndSet(false, true)) {
                         TelegramRecyclerItemsEnterAnimator(recyclerView)
                             .animateVisibleItems(firstConversation)
                     }
                 }
+            } else if (
+                lastBoundSelection.value != latestSelectedIds.value ||
+                lastBoundColors.value != latestColors.value
+            ) {
+                if (adapter.itemCount > 0) adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                lastBoundSelection.value = latestSelectedIds.value
+                lastBoundColors.value = latestColors.value
             }
             if (recyclerView.adapter !== adapter) recyclerView.adapter = adapter
         }
