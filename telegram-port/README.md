@@ -708,14 +708,15 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - انتساب و مجوز GPL-2.0-or-later در `THIRD_PARTY_NOTICES.md` ثبت شده است.
 
 ### گیت CI
-- آخرین گیت کامل موفق قبل از ادغام مستقیم `EditTextBoldCursor`: [workflow 53200217728](https://github.com/amzlearn644-arch/AMZ/actions/runs/53200217728).
+- آخرین گیت کامل موفق: [workflow 53202245766](https://github.com/amzlearn644-arch/AMZ/actions/runs/53202245766) روی commit `3ec8609109a494ca02f865a286fc05ed363a40e2`.
 - هر دو job یعنی `build-and-test` و `backend-auth-validation` موفق شدند.
-- Artifact آزمایشی: `Rozhinagram-TGPORT-debug`, حجم 29,538,924 بایت؛ SHA-256: `669cf3a8082151363d11525590741dcd5aaed8422d80e3f781162ee4aa099623`.
+- Artifact آزمایشی: `Rozhinagram-TGPORT-debug`, حجم 29,538,921 بایت؛ SHA-256: `c522131fccd07a52edf24a56580b24aaca2b258373c52668212aa986b29eeee5`؛ [دانلود از GitHub Actions](https://github.com/amzlearn644-arch/AMZ/actions/runs/53202245766/artifacts/18427256096).
+- مرحلهٔ Release signing اجرا شد اما به‌دلیل ثبت‌نشدن چهار Secret لازم، ساخت Release امضاشده عمداً Skip شد. این Artifact فقط Debug است.
 - تلاش برای ادغام مستقیم `EditTextBoldCursor` در commit `79d2810` با خطای نبودن کلاس/زنجیرهٔ وابستگی در app module شکست خورد؛ تغییر در commit `e8f1cb08d42be59e3e84096856ada78d647f44a9` برگشت داده شد. این مورد به‌عنوان جزء منتقل‌شده گزارش نمی‌شود.
 - تست روی دستگاه واقعی، مقایسهٔ screenshot با Telegram و تست چندحسابی هنوز انجام نشده است.
 
 ### وضعیت کلی
-این خوشه پس از برگشت تغییر ناسازگار باید با CI روی commit `e8f1cb0` دوباره تأیید شود. مهاجرت کامل کلاینت نیز هنوز تکمیل نشده است؛ مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
+این خوشه از نظر CI خودکار موفق است، اما مهاجرت کامل کلاینت تکمیل نشده است. مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
 
 ## پایدارسازی امضای نسخه‌های انتشار — ۲ ژانویهٔ ۲۰۲۷
 
