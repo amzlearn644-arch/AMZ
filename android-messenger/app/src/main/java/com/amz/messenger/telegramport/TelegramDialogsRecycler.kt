@@ -37,12 +37,20 @@ sealed interface TelegramDialogsEntry {
     }
 }
 
-private object TelegramDialogsDiff : DiffUtil.ItemCallback<TelegramDialogsEntry>() {
-    override fun areItemsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
+object TelegramDialogsDiffRules {
+    fun areItemsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
         oldItem.key == newItem.key
 
-    override fun areContentsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
+    fun areContentsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
         oldItem == newItem
+}
+
+private object TelegramDialogsDiff : DiffUtil.ItemCallback<TelegramDialogsEntry>() {
+    override fun areItemsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
+        TelegramDialogsDiffRules.areItemsTheSame(oldItem, newItem)
+
+    override fun areContentsTheSame(oldItem: TelegramDialogsEntry, newItem: TelegramDialogsEntry): Boolean =
+        TelegramDialogsDiffRules.areContentsTheSame(oldItem, newItem)
 }
 
 private class TelegramDialogsViewHolder(
