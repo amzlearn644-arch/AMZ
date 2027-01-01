@@ -29,6 +29,7 @@ import org.telegram.messenger.AndroidUtilities
  */
 @Composable
 fun TelegramNativeEmojiPanel(
+    initialTab: Int = 0,
     onEmoji: (String) -> Unit,
     onSticker: (String) -> Unit,
     onGif: () -> Unit,
@@ -42,7 +43,7 @@ fun TelegramNativeEmojiPanel(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            NativeTelegramEmojiPanel(context).apply {
+            NativeTelegramEmojiPanel(context, initialTab).apply {
                 bind(
                     onEmoji = { emojiCallback.value(it) },
                     onSticker = { stickerCallback.value(it) },
@@ -62,7 +63,7 @@ fun TelegramNativeEmojiPanel(
     )
 }
 
-private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context) {
+private class NativeTelegramEmojiPanel(context: Context, initialTab: Int) : LinearLayout(context) {
     private val prefs = context.getSharedPreferences("rozhinagram_emoji", Context.MODE_PRIVATE)
     private val header = TextView(context)
     private val tabStrip = LinearLayout(context)
@@ -88,7 +89,7 @@ private class NativeTelegramEmojiPanel(context: Context) : LinearLayout(context)
         "واکنش‌ها" to listOf("👍", "👎", "👏", "🙏", "🤝", "💪", "👌", "✌️", "🫶", "❤️", "💔", "💯"),
         "مناسبت‌ها" to listOf("🎉", "🎂", "🎁", "🎄", "🎃", "💐", "🌹", "🔥", "⭐", "🏆", "🎈", "🍀")
     )
-    private var activeTab = TAB_EMOJI
+    private var activeTab = initialTab.coerceIn(TAB_EMOJI, TAB_GIF)
     private var activeCategory = 0
     private var activeStickerPack = 0
     private var callbacks = Callbacks()
