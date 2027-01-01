@@ -357,3 +357,19 @@ Tests: `TelegramDialogsDiffRulesTest.kt` covers conversation identity, content u
 | `Cells/DialogCell.java` visual hierarchy and common row metrics | `TelegramDialogCellView.kt` | Native Android View row; adapted for `ConversationItem`, Coil avatar loading, delivery state and Supabase callbacks. Not a direct source copy because upstream class depends on TLRPC/Theme/MessagesController and Telegram session state. |
 | `DialogsAdapter` recycling pattern | `TelegramDialogsRecycler.kt` | Native RecyclerView/ListAdapter with separate native conversation-cell and Compose header view types. |
 | Telegram dialog sent/read indicator behavior | `TelegramDialogCellView.kt` + `MessageStatusStore` | Native indicator updates from shared status listener; existing Supabase delivery state retained. |
+
+## Expanded native Telegram UI integration — 2027-01-02
+
+| Telegram Android upstream | Rozhinagram runtime | Status / boundary |
+|---|---|---|
+| `org.telegram.ui.Cells.TextDetailSettingsCell` | `TelegramNativeSettingsScreen.kt` | Direct upstream cell used in settings list; actions route to existing Supabase-backed pages. |
+| `org.telegram.ui.Components.ButtonBounce` | `TelegramChatToolbarView.kt`, `TelegramBounceIconButton.kt` | Direct upstream press animation used by toolbar buttons. |
+| `org.telegram.ui.Components.EditTextBoldCursor` | `TelegramNativeMessageInput.kt` | Direct upstream native text input; draft/send state remains Rozhinagram-owned. |
+| Telegram profile/settings presentation patterns | `TelegramNativeAccountScreens.kt` | Native profile editor, peer profile, gallery and privacy controls; not a wholesale Activity import. |
+| Telegram EmojiView tab concept | `TelegramNativeEmojiPanel.kt` | Presentation adaptation only. Current sticker collection is Unicode/emoji; GIF is imported from device. Telegram's server-backed packs and inline GIF search are not connected. |
+| Telegram ChatActivity list lifecycle patterns | `TelegramChatRecyclerHost.kt` | RecyclerView + DiffUtil + Supabase presentation models; full upstream ChatMessageCell is not yet integrated. |
+
+### Explicit blockers to a literal whole-client import
+- `EmojiView` requires Telegram `BaseFragment`, `TLRPC`, `MediaDataController`, `NotificationCenter`, Telegram sticker/GIF services and account state.
+- `ChatMessageCell` requires Telegram `MessageObject`, `TLRPC`, `MessagesController`, `Theme`, `ImageReceiver` and Telegram media services.
+- Directly importing these classes would reintroduce Telegram account/network dependencies and would not make them render Supabase message models. Keep the Supabase adapter boundary until equivalent model/view bridges exist.
