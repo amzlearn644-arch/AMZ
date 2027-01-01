@@ -1,12 +1,13 @@
 package com.amz.messenger.telegramport
 
 import android.view.ViewGroup
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.viewinterop.AndroidView
@@ -16,14 +17,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.amz.messenger.data.ConversationItem
 
-/**
- * Dialog-list data bridge. Telegram's DialogsActivity/DialogsAdapter use a
- * RecyclerView-backed cell pipeline; this keeps that native recycling and
- * diffing boundary while rendering each Rozhinagram-owned row through Compose.
- *
- * Supabase ConversationItem remains the only conversation model. No TLObject,
- * TLRPC, MessagesController, or Telegram account state crosses this boundary.
- */
 sealed interface TelegramDialogsEntry {
     val key: String
 
@@ -54,16 +47,27 @@ private object TelegramDialogsDiff : DiffUtil.ItemCallback<TelegramDialogsEntry>
         TelegramDialogsDiffRules.areContentsTheSame(oldItem, newItem)
 }
 
-private class TelegramDialogsViewHolder(
+private class TelegramDialogsComposeHolder(
     val composeView: ComposeView
 ) : RecyclerView.ViewHolder(composeView)
 
+private class TelegramDialogsCellHolder(
+    val cellView: TelegramDialogCellView
+) : RecyclerView.ViewHolder(cellView)
+
 private class TelegramDialogsAdapter(
     private val parentComposition: androidx.compose.runtime.CompositionContext,
-    private val render: @Composable (TelegramDialogsEntry) -> Unit
-) : ListAdapter<TelegramDialogsEntry, TelegramDialogsViewHolder>(TelegramDialogsDiff) {
+    private val render: @Composable (TelegramDialogsEntry) -> Unit,
+    private val bindConversation: (TelegramDialogCellView, ConversationItem) -> Unit
+) : ListAdapter<TelegramDialogsEntry, RecyclerView.ViewHolder>(TelegramDialogsDiff) {
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TelegramDialogsViewHolder {
+    override fun getItemViewType(position: Int): Int =
+        if (getItem(position) is TelegramDialogsEntry.Conversation) TYPE_DIALOG else TYPE_COMPOSE
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == TYPE_DIALOG) {
+            return TelegramDialogsCellHolder(TelegramDialogCellView(parent.context))
+        }
         val view = ComposeView(parent.context).apply {
             setParentCompositionContext(parentComposition)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -72,31 +76,66 @@ private class TelegramDialogsAdapter(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        return TelegramDialogsViewHolder(view)
+        return TelegramDialogsComposeHolder(view)
     }
 
-    override fun onBindViewHolder(holder: TelegramDialogsViewHolder, position: Int) {
-        val entry = getItem(position)
-        holder.composeView.setContent { render(entry) }
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val entry = getItem(position)) {
+            is TelegramDialogsEntry.Conversation -> {
+                (holder as TelegramDialogsCellHolder).cellView.let { bindConversation(it, entry.item) }
+            }
+            else -> (holder as TelegramDialogsComposeHolder).composeView.setContent { render(entry) }
+        }
+    }
+
+    companion object {
+        private const val TYPE_COMPOSE = 0
+        private const val TYPE_DIALOG = 1
     }
 }
 
-/**
- * Native RecyclerView host for the Telegram-style dialogs screen.
- * The parent composition owns the renderer and the list state; the adapter
- * owns stable diffing and native View recycling.
- */
 @Composable
 fun TelegramDialogsRecycler(
     entries: List<TelegramDialogsEntry>,
+    userId: String,
+    selectedConversationIds: Set<String>,
     modifier: Modifier = Modifier,
+    onConversationClick: (ConversationItem) -> Unit,
+    onConversationLongClick: (ConversationItem) -> Unit,
     content: @Composable (TelegramDialogsEntry) -> Unit
 ) {
     val parentComposition = rememberCompositionContext()
     val latestContent = rememberUpdatedState(content)
+    val latestUserId = rememberUpdatedState(userId)
+    val latestSelectedIds = rememberUpdatedState(selectedConversationIds)
+    val latestOnClick = rememberUpdatedState(onConversationClick)
+    val latestOnLongClick = rememberUpdatedState(onConversationLongClick)
+    val scheme = MaterialTheme.colorScheme
+    val cellColors = TelegramDialogCellColors(
+        primaryText = scheme.onSurface.toArgb(),
+        secondaryText = scheme.onSurfaceVariant.toArgb(),
+        accent = scheme.primary.toArgb(),
+        selectedBackground = scheme.primary.copy(alpha = .13f).toArgb(),
+        background = scheme.surface.toArgb()
+    )
+    val latestColors = rememberUpdatedState(cellColors)
     val hasAnimatedInitialRows = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+
     val adapter = remember(parentComposition) {
-        TelegramDialogsAdapter(parentComposition) { entry -> latestContent.value(entry) }
+        TelegramDialogsAdapter(
+            parentComposition = parentComposition,
+            render = { entry -> latestContent.value(entry) },
+            bindConversation = { view, item ->
+                view.bind(
+                    item = item,
+                    userId = latestUserId.value,
+                    selected = item.conversation.id in latestSelectedIds.value,
+                    colors = latestColors.value,
+                    onClick = { latestOnClick.value(item) },
+                    onLongClick = { latestOnLongClick.value(item) }
+                )
+            }
+        )
     }
 
     AndroidView(
@@ -104,7 +143,7 @@ fun TelegramDialogsRecycler(
         factory = { context ->
             RecyclerView(context).apply {
                 layoutManager = LinearLayoutManager(context)
-                this.adapter = adapter
+                adapter = this@apply.adapter
                 itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator().apply {
                     supportsChangeAnimations = false
                 }
