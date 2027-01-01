@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.amz.messenger.AMZLanguageState
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.target.ImageViewTarget
