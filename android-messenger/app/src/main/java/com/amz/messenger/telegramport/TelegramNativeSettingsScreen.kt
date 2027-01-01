@@ -252,11 +252,10 @@ private class TelegramNativeSettingsAdapter(
 }
 
 private object ThemeColors {
-    fun background(context: Context): Int {
-        val dark = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
-            .getBoolean("dark_theme", true)
-        return if (dark) 0xFF17212B.toInt() else Color.WHITE
-    }
+    fun dark(context: Context): Boolean = context.getSharedPreferences("amz_ui_preferences", Context.MODE_PRIVATE)
+        .getBoolean("dark_theme", true)
+    fun background(context: Context): Int = if (dark(context)) 0xFF17212B.toInt() else Color.WHITE
+    fun text(context: Context): Int = if (dark(context)) Color.WHITE else 0xFF222222.toInt()
 }
 
 /**
@@ -324,7 +323,7 @@ fun TelegramNativeSettingsScreen(
             }
             val list = RecyclerView(context).apply {
                 layoutManager = LinearLayoutManager(context)
-                adapter = this@apply.adapter
+                this.adapter = adapter
                 overScrollMode = RecyclerView.OVER_SCROLL_NEVER
                 itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator().apply { supportsChangeAnimations = false }
             }
@@ -339,6 +338,13 @@ fun TelegramNativeSettingsScreen(
                 search.setSelection(search.text.length)
             }
             root.setBackgroundColor(ThemeColors.background(root.context))
+            LocaleController.isRTL = !AMZLanguageState.isEnglish
+            val previousDark = root.getTag(android.R.id.content) as? Boolean
+            val currentDark = latestDark.value
+            if (previousDark != currentDark) {
+                (root.getChildAt(1) as RecyclerView).adapter?.notifyDataSetChanged()
+                root.setTag(android.R.id.content, currentDark)
+            }
             val raw = listOf(
                 NativeSettingsEntry.Header("حساب"),
                 NativeSettingsEntry.Profile(latestProfileName.value, latestUsername.value, latestAvatar.value),
