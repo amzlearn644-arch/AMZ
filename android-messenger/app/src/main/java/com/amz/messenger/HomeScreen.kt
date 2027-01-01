@@ -1886,89 +1886,35 @@ private fun MessengerSettings(
             localizeUiText(label).lowercase().contains(q) || localizeUiText(description).lowercase().contains(q)
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        OutlinedTextField(
-            value = settingsQuery,
-            onValueChange = { settingsQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("جستجو در تنظیمات") },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary) },
-            trailingIcon = {
-                if (settingsQuery.isNotBlank()) IconButton(onClick = { settingsQuery = "" }) {
-                    Icon(Icons.Filled.Close, "پاک کردن", tint = MaterialTheme.colorScheme.primary)
-                }
+    com.amz.messenger.telegramport.TelegramNativeSettingsScreen(
+        profileName = profile?.displayName ?: "حساب کاربری",
+        username = profile?.username.orEmpty(),
+        avatarUrl = profile?.avatarUrl,
+        darkTheme = AMZThemeState.dark,
+        query = settingsQuery,
+        onQueryChange = { settingsQuery = it },
+        onThemeToggle = onTheme,
+        onAction = { action ->
+            when (action) {
+                com.amz.messenger.telegramport.TelegramSettingsAction.EDIT_PROFILE -> onEdit()
+                com.amz.messenger.telegramport.TelegramSettingsAction.CHAT_APPEARANCE -> onChatAppearance()
+                com.amz.messenger.telegramport.TelegramSettingsAction.CONTACTS -> onContacts()
+                com.amz.messenger.telegramport.TelegramSettingsAction.PRIVACY -> onPrivacy()
+                com.amz.messenger.telegramport.TelegramSettingsAction.DEVICES -> onDevices()
+                com.amz.messenger.telegramport.TelegramSettingsAction.APP_LOCK -> onAppLock()
+                com.amz.messenger.telegramport.TelegramSettingsAction.NOTIFICATIONS -> onNotifications()
+                com.amz.messenger.telegramport.TelegramSettingsAction.CLOSE_FRIENDS -> onCloseFriends()
+                com.amz.messenger.telegramport.TelegramSettingsAction.DATA_STORAGE -> onDataStorage()
+                com.amz.messenger.telegramport.TelegramSettingsAction.LANGUAGE -> onLanguage()
+                com.amz.messenger.telegramport.TelegramSettingsAction.ABOUT -> onAbout()
+                com.amz.messenger.telegramport.TelegramSettingsAction.APPEARANCE -> onAppearance()
+                com.amz.messenger.telegramport.TelegramSettingsAction.SUPPORT -> showSupportDialog = true
+                com.amz.messenger.telegramport.TelegramSettingsAction.SIGN_OUT -> onSignOut()
+                com.amz.messenger.telegramport.TelegramSettingsAction.DELETE_ACCOUNT -> onDeleteAccount()
             }
-        )
-        Spacer(Modifier.height(8.dp))
-        if (matches("حساب", "account")) MessengerSettingsSection("حساب")
-        if (matches("ویرایش پروفایل", "profile username")) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .clickable(onClick = onEdit).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MessengerAvatar(profile?.avatarUrl, profile?.displayName ?: "A", 58)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(profile?.displayName ?: "حساب کاربری", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(messengerUsername(profile?.username.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text("ویرایش پروفایل", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
-            }
-            Icon(if (AMZLanguageState.isEnglish) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
-        }
-
-        if (matches("چت", "chat")) MessengerSettingsSection("چت")
-        if (matches("تنظیمات چت", "رنگ پس‌زمینه اندازه متن")) MessengerSettingRow(Icons.Filled.Palette, "تنظیمات چت", "رنگ، پس‌زمینه و اندازه نوشته‌ها", onChatAppearance, Color(0xFF5288C1))
-        if (matches("همگام‌سازی مخاطبین", "یافتن دوستان")) MessengerSettingRow(Icons.Filled.Contacts, "همگام‌سازی مخاطبین", "یافتن دوستانی که در Rozhinagram حساب دارند", onContacts, Color(0xFF5288C1))
-
-        if (matches("حریم خصوصی", "privacy")) MessengerSettingsSection("حریم خصوصی")
-        if (matches("حریم خصوصی", "آخرین بازدید")) MessengerSettingRow(Icons.Filled.Lock, "حریم خصوصی", "آخرین بازدید، عکس پروفایل و رسید خواندن", onPrivacy, Color(0xFF6B9DD1))
-        if (matches("دستگاه‌های فعال", "لغو دسترسی")) MessengerSettingRow(Icons.Filled.Devices, "دستگاه‌های فعال", "مشاهده و لغو دسترسی دستگاه‌ها", onDevices, Color(0xFF5288C1))
-        if (matches("قفل برنامه", "رمز اختصاصی")) MessengerSettingRow(Icons.Filled.Fingerprint, "قفل برنامه", "رمز ۶ تا ۱۲ رقمی؛ تغییر و لغو با رمز فعلی", onAppLock, Color(0xFF5F9CC8))
-
-        if (matches("اعلان‌ها", "notifications")) MessengerSettingsSection("اعلان‌ها")
-        if (matches("اعلان‌ها", "تنظیم اعلان")) MessengerSettingRow(Icons.Filled.Notifications, "اعلان‌ها", "تنظیم اعلان‌های برنامه", onNotifications, Color(0xFF5288C1))
-        if (matches("دوستان نزدیک استوری", "دوستان نزدیک")) MessengerSettingRow(Icons.Filled.Group, "دوستان نزدیک استوری", "مدیریت فهرست دوستان نزدیک", onCloseFriends, Color(0xFF7CA5C7))
-
-        if (matches("داده و حافظه", "مدیریت رسانه")) MessengerSettingsSection("داده و حافظه")
-        if (matches("داده و حافظه", "مدیریت رسانه‌ها")) MessengerSettingRow(Icons.Filled.Storage, "داده و حافظه", "مدیریت رسانه‌ها و حافظهٔ موقت", onDataStorage, Color(0xFFB58B65))
-
-        if (matches("زبان برنامه", "فارسی English")) MessengerSettingsSection("زبان")
-        if (matches("زبان برنامه", "فارسی English")) MessengerSettingRow(Icons.Filled.Language, "زبان برنامه", "فارسی / English", onLanguage, Color(0xFF6B9DD1))
-
-        if (matches("درباره Rozhinagram", "نسخه")) MessengerSettingsSection("درباره")
-        if (matches("درباره Rozhinagram", "نسخه")) MessengerSettingRow(Icons.Filled.Info, "درباره Rozhinagram", "نسخهٔ " + BuildConfig.VERSION_NAME, onAbout, Color(0xFF8F9DAA))
-
-        if (matches("ظاهر", "تم")) MessengerSettingsSection("ظاهر")
-        if (matches("تم برنامه", "روشن تاریک")) TelegramSettingsSwitchCell(
-            title = "تم برنامه",
-            subtitle = if (AMZThemeState.dark) "تم تاریک" else "تم روشن",
-            checked = AMZThemeState.dark,
-            onCheckedChange = { onTheme() },
-            icon = Icons.Filled.DarkMode,
-            divider = false
-        )
-        if (matches("ظاهر برنامه", "رنگ اصلی تم روشن تاریک")) MessengerSettingRow(
-            Icons.Filled.Palette,
-            "ظاهر برنامه",
-            "انتخاب تم روشن یا تاریک و رنگ اصلی همه بخش‌ها",
-            onAppearance,
-            Color(0xFF5288C1)
-        )
-
-        if (matches("پشتیبانی", "support")) MessengerSettingsSection("پشتیبانی")
-        if (matches("تماس با پشتیبانی", "@Ammmin_33")) MessengerSettingRow(Icons.Filled.HelpOutline, "تماس با پشتیبانی", "@Ammmin_33", {
-            showSupportDialog = true
-        }, Color(0xFF5288C1))
-
-        Spacer(Modifier.height(12.dp))
-        if (matches("خروج از حساب", "خروج")) MessengerSettingRow(Icons.Filled.Logout, "خروج از حساب", "خروج پس از تأیید", onSignOut, Color(0xFFE07A72))
-        if (matches("حذف حساب کاربری", "حذف دائمی")) MessengerSettingRow(Icons.Filled.DeleteForever, "حذف حساب کاربری", "حذف دائمی پروفایل و اطلاعات شخصی", onDeleteAccount, Color(0xFFE05252))
-        if (settingsQuery.isBlank()) Text("Created by Amin", modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-    }
+        },
+        modifier = Modifier.fillMaxSize()
+    )
     if (showSupportDialog) AlertDialog(
         onDismissRequest = { showSupportDialog = false },
         icon = { Icon(Icons.Filled.HelpOutline, null, tint = MaterialTheme.colorScheme.primary) },
