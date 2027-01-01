@@ -43,8 +43,7 @@ fun TelegramNativeMessageInput(
                     latestValueChange.value(text, start, end)
                 }
                 setOnFocusChangeListener { _, focused -> latestFocusChange.value(focused) }
-                setText(value)
-                setSelectionSafely(selectionStart, selectionEnd)
+                setValueFromCompose(value, selectionStart, selectionEnd)
             }
         },
         update = { editText ->
@@ -53,8 +52,7 @@ fun TelegramNativeMessageInput(
                 latestValueChange.value(text, start, end)
             }
             if (editText.text?.toString() != value) {
-                editText.setText(value)
-                editText.setSelectionSafely(selectionStart, selectionEnd)
+                editText.setValueFromCompose(value, selectionStart, selectionEnd)
             } else if (editText.hasFocus()) {
                 editText.setSelectionSafely(selectionStart, selectionEnd)
             }
@@ -110,6 +108,17 @@ private class TelegramMessageEditText(context: Context) : EditText(context) {
 
     fun setOnTextChanged(callback: (String, Int, Int) -> Unit) {
         textChanged = callback
+    }
+
+    fun setValueFromCompose(value: String, start: Int, end: Int) {
+        if (text?.toString() == value) {
+            setSelectionSafely(start, end)
+            return
+        }
+        suppressWatcher = true
+        setText(value)
+        suppressWatcher = false
+        setSelectionSafely(start, end)
     }
 
     fun setSelectionSafely(start: Int, end: Int) {
