@@ -195,6 +195,7 @@ fun MessengerChatScreen(
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var showHistoryDeleteConfirm by remember { mutableStateOf(false) }
     var showChatDeleteConfirm by remember { mutableStateOf(false) }
+    var chatMenuExpanded by remember(item.conversation.id) { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     var emojiVisible by remember { mutableStateOf(false) }
     var emojiPickerRequested by remember { mutableStateOf(false) }
@@ -1535,234 +1536,214 @@ fun MessengerChatScreen(
         containerColor = MessengerChatStyleState.wallpaperColor(),
         snackbarHost = { SnackbarHost(chatSnackbarHostState) },
         topBar = {
-            TopAppBar(
-                // Keep the full Material app-bar height; 56dp compressed the header on IME resize.
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                title = {
-                    if (selectedMessageIds.isNotEmpty()) {
-                        Text("${selectedMessageIds.size} پیام انتخاب‌شده", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    } else {
-                        val canShowPeerPhoto = peerProfile?.let { it.profilePhotoVisibility == "everyone" || (it.profilePhotoVisibility == "contacts" && directPeerId != null) } ?: false
-                        val canShowPeerLastSeen = peerProfile?.let { it.lastSeenVisibility == "everyone" || (it.lastSeenVisibility == "contacts" && directPeerId != null) } ?: false
-                        val canSeePeerTyping = item.conversation.conversationType == "group" ||
-                            (peerProfile?.typingVisibility == "everyone" ||
-                                (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct"))
+            val canShowPeerPhoto = peerProfile?.let {
+                it.profilePhotoVisibility == "everyone" ||
+                    (it.profilePhotoVisibility == "contacts" && directPeerId != null)
+            } ?: false
+            val canShowPeerLastSeen = peerProfile?.let {
+                it.lastSeenVisibility == "everyone" ||
+                    (it.lastSeenVisibility == "contacts" && directPeerId != null)
+            } ?: false
+            val canSeePeerTyping = item.conversation.conversationType == "group" ||
+                (peerProfile?.typingVisibility == "everyone" ||
+                    (peerProfile?.typingVisibility == "contacts" && item.conversation.conversationType == "direct"))
+            val peerTyping = canSeePeerTyping && (
+                presenceByUser.values.any {
+                    it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
+                } || fallbackTypingUsers.any { directPeerId == null || it.userId == directPeerId }
+            )
+            val recentPeerHeartbeat = peerProfile?.lastSeenAt?.let { timestamp ->
+                runCatching {
+                    val lastSeenMillis = Instant.parse(timestamp).toEpochMilli()
+                    System.currentTimeMillis() - lastSeenMillis in 0..90_000L
+                }.getOrDefault(false)
+            } == true
+            val peerOnline = directPeerId != null && canShowPeerLastSeen &&
+                (presenceByUser.values.any { it.userId == directPeerId } ||
+                    GlobalPresenceStore.isOnline(directPeerId) || recentPeerHeartbeat)
+            val onlineGroupMembers = presenceByUser.values.map { it.userId }
+                .filter { it != userId }.distinct().size
+            val headerSubtitle = when {
+                connectionStatus != "Rozhinagram" -> "Connecting…"
+                directPeerId != null && directBlockState == 1 -> "شما توسط ${item.title} بلاک شده‌اید"
+                directPeerId != null && directBlockState == 2 -> "این مخاطب توسط شما بلاک شده است"
+                isChannelConversation -> if (item.conversation.isPublic) "کانال عمومی" else "کانال خصوصی"
+                peerTyping -> if (directPeerId == null) "یکی از اعضا در حال نوشتن..." else "در حال نوشتن..."
+                directPeerId == null && isGroupConversation -> "${onlineGroupMembers} نفر آنلاین • ${item.subtitle}"
+                peerOnline && canShowPeerLastSeen -> "آنلاین"
+                canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
+                directPeerId != null -> "آخرین بازدید مخفی است"
+                else -> item.subtitle
+            }
+            val headerStatusColor = when {
+                connectionStatus != "Rozhinagram" -> 0xFFE05252.toInt()
+                peerTyping -> 0xFF4CAF83.toInt()
+                else -> 0xFF8FA3B5.toInt()
+            }
+            val headerAvatarUrl = if (directPeerId == null) item.avatarUrl
+                else if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null
 
-                        val typingPresence = if (canSeePeerTyping) presenceByUser.values.firstOrNull {
-                            it.userId != userId && it.typing && (directPeerId == null || it.userId == directPeerId)
-                        } else null
-                        val fallbackTyping = if (canSeePeerTyping) fallbackTypingUsers.firstOrNull {
-                            directPeerId == null || it.userId == directPeerId
-                        } else null
-                        val peerTyping = typingPresence != null || fallbackTyping != null
-                        val recentPeerHeartbeat = peerProfile?.lastSeenAt?.let { timestamp ->
-            runCatching {
-                val lastSeenMillis = Instant.parse(timestamp).toEpochMilli()
-                System.currentTimeMillis() - lastSeenMillis in 0..90_000L
-            }.getOrDefault(false)
-        } == true
-        val peerOnline = directPeerId != null && canShowPeerLastSeen &&
-            (presenceByUser.values.any { it.userId == directPeerId } ||
-                GlobalPresenceStore.isOnline(directPeerId) || recentPeerHeartbeat)
-                        val onlineGroupMembers = presenceByUser.values.map { it.userId }.filter { it != userId }.distinct().size
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                .clickable {
+            Box(Modifier.fillMaxWidth().height(64.dp)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    factory = { context -> com.amz.messenger.telegramport.TelegramChatToolbarView(context) },
+                    update = { toolbar ->
+                        toolbar.bind(
+                            titleText = if (selectedMessageIds.isNotEmpty()) "${selectedMessageIds.size} پیام انتخاب‌شده" else item.title,
+                            subtitleText = if (selectedMessageIds.isNotEmpty()) "" else headerSubtitle,
+                            avatarUrl = headerAvatarUrl,
+                            statusColor = headerStatusColor,
+                            selectedCount = selectedMessageIds.size,
+                            showMembers = item.conversation.conversationType != "direct",
+                            callbacks = com.amz.messenger.telegramport.TelegramChatToolbarView.Callbacks(
+                                onBack = onBack,
+                                onOpenProfile = {
                                     if (directPeerId != null) showPeerProfile = true
                                     else showConversationSettings = true
                                 },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val headerAvatarUrl = if (directPeerId == null) item.avatarUrl
-                                else if (canShowPeerPhoto) (peerProfile?.avatarUrl ?: item.avatarUrl) else null
-                            TelegramChatHeaderAvatar(headerAvatarUrl, item.title, 42, online = peerOnline && canShowPeerLastSeen)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    item.title,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    when {
-                                        connectionStatus != "Rozhinagram" -> "Connecting…"
-                                        directPeerId != null && directBlockState == 1 -> "شما توسط ${item.title} بلاک شده‌اید"
-                                        directPeerId != null && directBlockState == 2 -> "این مخاطب توسط شما بلاک شده است"
-                                        isChannelConversation -> if (item.conversation.isPublic) "کانال عمومی" else "کانال خصوصی"
-                                        peerTyping -> if (directPeerId == null) "${typingPresence?.displayName ?: fallbackTyping?.displayName ?: "یکی از اعضا"} در حال نوشتن..." else "در حال نوشتن..."
-                                        directPeerId == null && item.conversation.conversationType == "group" -> "${onlineGroupMembers} نفر آنلاین • ${item.subtitle}"
-                                        peerOnline && canShowPeerLastSeen -> "آنلاین"
-                                        canShowPeerLastSeen -> messengerLastSeen(peerProfile?.lastSeenAt)
-                                        directPeerId != null -> "آخرین بازدید مخفی است"
-                                        else -> item.subtitle
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = when {
-                                        connectionStatus != "Rozhinagram" -> MaterialTheme.colorScheme.error
-                                        peerTyping -> Color(0xFF4CAF83)
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
+                                onMembers = { showMembers = true },
+                                onSearch = { showSearch = true },
+                                onMore = { chatMenuExpanded = true },
+                                onCopy = {
+                                    val copied = messages.filter { it.id in selectedMessageIds }.joinToString("\n") { it.body }
+                                    clipboard.setText(AnnotatedString(copied))
+                                    selectedMessageIds = emptySet()
+                                    reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
+                                },
+                                onReply = {
+                                    messages.firstOrNull { it.id in selectedMessageIds }?.let { replyTo = it }
+                                    selectedMessageIds = emptySet()
+                                },
+                                onForward = {
+                                    messages.firstOrNull { it.id in selectedMessageIds }?.let { forwardingMessage = it }
+                                    selectedMessageIds = emptySet()
+                                },
+                                onDelete = { showDeleteSelectedConfirm = true },
+                                onClearSelection = { selectedMessageIds = emptySet() }
+                            )
+                        )
+                    }
+                )
+
+                DropdownMenu(
+                    expanded = chatMenuExpanded && selectedMessageIds.isEmpty(),
+                    onDismissRequest = { chatMenuExpanded = false }
+                ) {
+                    if (messages.any { it.attachmentPath != null && it.messageType in setOf("image", "gif", "video") }) {
+                        DropdownMenuItem(
+                            text = { Text("رسانه‌های گفتگو") },
+                            leadingIcon = { Icon(Icons.Filled.Collections, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { chatMenuExpanded = false; showSharedMediaGallery = true }
+                        )
+                    }
+                    if (isGroupConversation) {
+                        DropdownMenuItem(
+                            text = { Text("موضوعات گروه") },
+                            leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { chatMenuExpanded = false; showTopicsDialog = true }
+                        )
+                        if (canManageGroupMembers) DropdownMenuItem(
+                            text = { Text("درخواست‌های عضویت") },
+                            leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { chatMenuExpanded = false; showJoinRequests = true }
+                        )
+                    }
+                    if (isDirectConversation || isGroupConversation || isChannelOwner) {
+                        DropdownMenuItem(
+                            text = { Text("پیام‌های زمان‌بندی‌شده") },
+                            leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { chatMenuExpanded = false; showScheduledList = true }
+                        )
+                    }
+                    if (isChannelOwner) DropdownMenuItem(
+                        text = { Text("آمار کانال") },
+                        leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { chatMenuExpanded = false; showChannelAnalytics = true }
+                    )
+                    if (!isChannelConversation || isChannelOwner) DropdownMenuItem(
+                        text = { Text("مدیریت انتقال فایل‌ها") },
+                        leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { chatMenuExpanded = false; showAttachmentTransfers = true }
+                    )
+                    if ((isGroupConversation && canManageGroupInvites) || isChannelOwner) {
+                        DropdownMenuItem(
+                            text = { Text("ساخت لینک دعوت") },
+                            leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = {
+                                chatMenuExpanded = false
+                                scope.launch {
+                                    runCatching { repository.createInvite(item.conversation.id) }
+                                        .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); reportChatMessage("لینک دعوت کپی شد.") }
+                                        .onFailure { reportChatMessage(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
+                                }
+                            }
+                        )
+                    }
+                    if (!isDirectConversation) DropdownMenuItem(
+                        text = { Text(if (isChannelConversation) "اطلاعات کانال" else "اطلاعات گروه") },
+                        leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { chatMenuExpanded = false; showConversationSettings = true }
+                    )
+                    if (isDirectConversation) DropdownMenuItem(
+                        text = { Text("پاک‌کردن تاریخچه") },
+                        leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { chatMenuExpanded = false; showHistoryDeleteConfirm = true }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when {
+                                    isDirectConversation -> "حذف گفتگو"
+                                    isGroupConversation && canDeleteConversationForEveryone -> "حذف کامل گروه"
+                                    isChannelOwner -> "حذف کانال"
+                                    isChannelConversation -> "ترک کانال"
+                                    isGroupConversation -> "ترک گروه"
+                                    else -> "حذف گفتگو"
+                                },
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { chatMenuExpanded = false; showChatDeleteConfirm = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
+                        leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = {
+                            chatMenuExpanded = false
+                            scope.launch {
+                                runCatching { repository.setConversationPreference(item.conversation.id, userId, muted = !item.muted) }
+                                    .onSuccess { onChanged() }
+                                    .onFailure { reportChatMessage(it.message ?: "تغییر اعلان‌ها ناموفق بود.") }
                             }
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (selectedMessageIds.isNotEmpty()) selectedMessageIds = emptySet() else onBack()
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary) }
-                },
-                actions = {
-                    if (selectedMessageIds.isNotEmpty()) {
-                        IconButton(onClick = {
-                            val copied = messages.filter { it.id in selectedMessageIds }.joinToString("\n") { it.body }
-                            clipboard.setText(AnnotatedString(copied))
-                            selectedMessageIds = emptySet()
-                            reportChatMessage("متن پیام‌های انتخاب‌شده کپی شد.")
-                        }) { Icon(Icons.Filled.ContentCopy, "کپی پیام‌ها", tint = MaterialTheme.colorScheme.primary) }
-                        IconButton(onClick = {
-                            messages.firstOrNull { it.id in selectedMessageIds }?.let { replyTo = it }
-                            selectedMessageIds = emptySet()
-                        }) { Icon(Icons.AutoMirrored.Filled.Reply, "پاسخ", tint = MaterialTheme.colorScheme.primary) }
-                        IconButton(onClick = {
-                            messages.firstOrNull { it.id in selectedMessageIds }?.let { forwardingMessage = it }
-                            selectedMessageIds = emptySet()
-                        }) { Icon(Icons.Filled.Forward, "فوروارد", tint = MaterialTheme.colorScheme.primary) }
-                        IconButton(onClick = { showDeleteSelectedConfirm = true }) { Icon(Icons.Filled.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error) }
-                        IconButton(onClick = { selectedMessageIds = emptySet() }) { Icon(Icons.Filled.Close, "لغو انتخاب", tint = MaterialTheme.colorScheme.primary) }
-                    } else {
-                    if (item.conversation.conversationType != "direct") IconButton(onClick = { showMembers = true }) { Icon(Icons.Filled.Group, "اعضای گفتگو", tint = MaterialTheme.colorScheme.primary) }
-                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "جستجو", tint = MaterialTheme.colorScheme.primary) }
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MaterialTheme.colorScheme.primary) }
-                        DropdownMenu(menu, { menu = false }) {
-                            if (messages.any { it.attachmentPath != null && it.messageType in setOf("image", "gif", "video") }) {
-                                DropdownMenuItem(
-                                    text = { Text("رسانه‌های گفتگو") },
-                                    leadingIcon = { Icon(Icons.Filled.Collections, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { menu = false; showSharedMediaGallery = true }
-                                )
+                    )
+                    DropdownMenuItem(
+                        text = { Text("بایگانی گفتگو") },
+                        leadingIcon = { Icon(Icons.Filled.Archive, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = {
+                            chatMenuExpanded = false
+                            scope.launch {
+                                runCatching { repository.setConversationPreference(item.conversation.id, userId, archived = true) }
+                                onChanged()
+                                onBack()
                             }
-                            if (isGroupConversation) {
-                                DropdownMenuItem(
-                                    text = { Text("موضوعات گروه") },
-                                    leadingIcon = { Icon(Icons.Filled.Forum, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { menu = false; showTopicsDialog = true }
-                                )
-                                if (canManageGroupMembers) DropdownMenuItem(
-                                    text = { Text("درخواست‌های عضویت") },
-                                    leadingIcon = { Icon(Icons.Filled.PersonAddAlt, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { menu = false; showJoinRequests = true }
-                                )
+                        }
+                    )
+                    if (isDirectConversation && item.peerId != null) DropdownMenuItem(
+                        text = { Text("مسدودکردن کاربر") },
+                        leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = {
+                            chatMenuExpanded = false
+                            scope.launch {
+                                runCatching { repository.blockUser(userId, item.peerId) }
+                                    .onSuccess { directBlockState = 2; reportChatMessage("این مخاطب مسدود شد.") }
+                                    .onFailure { reportChatMessage(it.message ?: "مسدودسازی ناموفق بود.") }
                             }
-                            if (isDirectConversation || isGroupConversation || isChannelOwner) {
-                                DropdownMenuItem(
-                                    text = { Text("پیام‌های زمان‌بندی‌شده") },
-                                    leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { menu = false; showScheduledList = true }
-                                )
-                            }
-                            if (isChannelOwner) DropdownMenuItem(
-                                text = { Text("آمار کانال") },
-                                leadingIcon = { Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = { menu = false; showChannelAnalytics = true }
-                            )
-                            if (!isChannelConversation || isChannelOwner) DropdownMenuItem(
-                                text = { Text("مدیریت انتقال فایل‌ها") },
-                                leadingIcon = { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = { menu = false; showAttachmentTransfers = true }
-                            )
-                            if ((isGroupConversation && canManageGroupInvites) || isChannelOwner) {
-                                DropdownMenuItem(
-                                    text = { Text("ساخت لینک دعوت") },
-                                    leadingIcon = { Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = {
-                                        menu = false
-                                        scope.launch {
-                                            runCatching { repository.createInvite(item.conversation.id) }
-                                                .onSuccess { clipboard.setText(AnnotatedString("https://amz.chat/join/" + it)); reportChatMessage("لینک دعوت کپی شد.") }
-                                                .onFailure { reportChatMessage(it.message ?: "ساخت لینک دعوت ناموفق بود.") }
-                                        }
-                                    }
-                                )
-                            }
-                            if (!isDirectConversation) DropdownMenuItem(
-                                text = { Text(if (isChannelConversation) "اطلاعات کانال" else "اطلاعات گروه") },
-                                leadingIcon = { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    showConversationSettings = true
-                                }
-                            )
-                            if (isDirectConversation) DropdownMenuItem(
-                                text = { Text("پاک‌کردن تاریخچه") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteSweep, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = { menu = false; showHistoryDeleteConfirm = true }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        when {
-                                            isDirectConversation -> "حذف گفتگو"
-                                            isGroupConversation && canDeleteConversationForEveryone -> "حذف کامل گروه"
-                                            isChannelOwner -> "حذف کانال"
-                                            isChannelConversation -> "ترک کانال"
-                                            isGroupConversation -> "ترک گروه"
-                                            else -> "حذف گفتگو"
-                                        },
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menu = false; showChatDeleteConfirm = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (item.muted) "فعال‌کردن اعلان‌ها" else "بی‌صداکردن گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.setConversationPreference(item.conversation.id, userId, muted = !item.muted) }
-                                            .onSuccess { onChanged() }
-                                            .onFailure { reportChatMessage(it.message ?: "تغییر اعلان‌ها ناموفق بود.") }
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("بایگانی گفتگو") },
-                                leadingIcon = { Icon(Icons.Filled.Archive, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.setConversationPreference(item.conversation.id, userId, archived = true) }
-                                        onChanged()
-                                        onBack()
-                                    }
-                                }
-                            )
-                            if (isDirectConversation && item.peerId != null) DropdownMenuItem(
-                                text = { Text("مسدودکردن کاربر") },
-                                leadingIcon = { Icon(Icons.Filled.Block, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        runCatching { repository.blockUser(userId, item.peerId) }
-                                            .onSuccess { directBlockState = 2; reportChatMessage("این مخاطب مسدود شد.") }
-                                            .onFailure { reportChatMessage(it.message ?: "مسدودسازی ناموفق بود.") }
-                                    }
-                                }
-                            )
-                        }                    }
-                    }
+                        }
+                    )
                 }
-            )
+            }
         },
         bottomBar = {
             Column(
