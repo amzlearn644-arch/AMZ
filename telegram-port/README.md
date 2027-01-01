@@ -716,3 +716,14 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 
 ### وضعیت کلی
 این خوشه پس از برگشت تغییر ناسازگار باید با CI روی commit `e8f1cb0` دوباره تأیید شود. مهاجرت کامل کلاینت نیز هنوز تکمیل نشده است؛ مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
+
+## پایدارسازی امضای نسخه‌های انتشار — ۲ ژانویهٔ ۲۰۲۷
+
+درخواست مالک پروژه برای داشتن یک کلید ثابت انتشار ثبت و زیرساخت آن آماده شد:
+- `android-messenger/app/build.gradle.kts` مقادیر امضا را از Gradle properties یا متغیرهای محیطی می‌خواند.
+- workflow آزمایشی، در صورت وجود چهار Secret امضا، علاوه بر APK آزمایشی یک APK از نوع Release نیز می‌سازد و با نام `Rozhinagram-TGPORT-release-signed` آپلود می‌کند.
+- فایل‌های keystore و key container در `.gitignore` قرار گرفتند؛ کلید خصوصی نباید وارد Git شود.
+- نام Secretهای لازم: `ROZHINAGRAM_KEYSTORE_BASE64`, `ROZHINAGRAM_STORE_PASSWORD`, `ROZHINAGRAM_KEY_ALIAS`, `ROZHINAGRAM_KEY_PASSWORD`.
+- تا وقتی مالک keystore را در GitHub Actions Secrets ثبت نکند، workflow فقط APK آزمایشی Debug می‌سازد؛ وجود signing config به‌تنهایی به معنی APK امضاشده نیست.
+
+**نکتهٔ به‌روزرسانی:** امضای ثابت برای نصب نسخهٔ جدید روی نسخهٔ قبلی لازم است، اما به‌تنهایی حجم دانلود APK را کم نمی‌کند. نصب مستقیم APK معمولاً کل APK جدید را دریافت می‌کند؛ تحویل delta واقعی به زیرساخت توزیع مثل Android App Bundle/Google Play یا updater اختصاصی نیاز دارد. چون نسخه‌های CI فعلی Debug هستند و کلید انتشار قبلی در سوابق پروژه ثبت نشده، اولین Release با کلید ثابت جدید مبنای امضاهای بعدی خواهد بود و ممکن است برای جایگزینی نصب Debug قبلی، یک‌بار حذف/نصب مجدد لازم شود.
