@@ -368,3 +368,21 @@ Reference project: https://github.com/TelegramMessenger/Telegram-Android
  Reference source: `TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java` (GPL-2.0-or-later).
 
 `TelegramDialogCellView.kt` is a Rozhinagram native Android View implementation informed by the upstream DialogCell's row hierarchy and layout metrics. It is not copied upstream source. The full upstream class was not imported because it depends on Telegram-only `TLRPC`, `MessagesController`, `ImageReceiver`, `Theme`, stories/reactions and account/session objects. This adaptation uses Rozhinagram `ConversationItem`, `MessageStatusStore`, Coil and existing Supabase media URLs instead. No Telegram backend or account/session dependency is added by this adaptation.
+
+## Telegram native message input — EditTextBoldCursor
+
+The message composer now directly uses Telegram Android's native
+`org.telegram.ui.Components.EditTextBoldCursor` implementation rather than a
+generic Android `EditText`.
+
+- Upstream file: `TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java`
+- Upstream project: https://github.com/TelegramMessenger/Telegram-Android
+- Pinned upstream revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+- Adapted integration: `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramNativeMessageInput.kt`
+- Reused upstream behavior includes Telegram's custom cursor rendering and configurable
+  cursor/hint colors; Rozhinagram supplies its own text state, Persian direction,
+  multiline limits, and Supabase-backed send callback.
+- Telegram's complete chat input container, bot keyboard, inline query, sticker/GIF
+  controller, and MTProto send pipeline are not imported by this component.
+- License: GPL-2.0-or-later. Preserve the upstream license and this notice in
+  distributed source and binaries.
