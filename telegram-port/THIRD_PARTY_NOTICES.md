@@ -334,3 +334,17 @@ GPL corresponding-source requirements.
 ## Final backend boundary clarification
 
 The product does **not** use Telegram's servers, Telegram API credentials, Telegram accounts, MTProto or TLRPC at runtime. The owner explicitly requires the existing Supabase backend to remain because users need the current independent Rozhinagram accounts and data. Telegram Android source is the client/UI/interaction reference and source base; Supabase repositories/adapters replace Telegram's account and network boundaries. Pushy remains the notification transport. Preserve GPL-2.0-or-later obligations for all derived source.
+
+## Direct Telegram Android source imports — 2027-01-01
+
+Project: `https://github.com/TelegramMessenger/Telegram-Android`
+ Pinned revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+License: GNU GPL v. 2 or later (GPL-2.0-or-later).
+
+The following upstream Java source files were imported into the main Rozhinagram app source tree, retaining their original `org.telegram.ui.Components` package:
+- `TMessagesProj/src/main/java/org/telegram/ui/Components/ButtonBounce.java` → `android-messenger/app/src/main/java/org/telegram/ui/Components/ButtonBounce.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java` → `android-messenger/app/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java`
+
+Their use is wired through `com.amz.messenger.telegramport.TelegramBounceIconButton`, which hosts a native Android View and applies the upstream press/release/bounce behavior to the main ActionBar menu, search and compose actions. The wrapper and vector resources are Rozhinagram integration code, not upstream Telegram source.
+
+The two imported classes are presentation/animation-only and do not access Telegram accounts, MTProto, TLRPC or Telegram servers. Preserve the upstream GPL license and source notices when redistributing the application and corresponding source.
