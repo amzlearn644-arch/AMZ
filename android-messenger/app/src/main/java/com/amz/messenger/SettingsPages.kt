@@ -40,24 +40,15 @@ fun MessengerFullScreenPage(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .statusBarsPadding()
-                        .height(56.dp)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.ArrowBack, "بازگشت", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(
-                        title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                androidx.compose.ui.viewinterop.AndroidView(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                    factory = { context ->
+                        com.amz.messenger.telegramport.TelegramPageActionBar(context).apply {
+                            bind(title, onDismiss)
+                        }
+                    },
+                    update = { toolbar -> toolbar.bind(title, onDismiss) }
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Column(
                     Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
