@@ -164,7 +164,7 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
         row.addView(contentColumn)
 
         trailingColumn.apply {
-            minWidth = dp(34)
+            minimumWidth = dp(34)
             orientation = VERTICAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
