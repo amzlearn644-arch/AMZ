@@ -43,7 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 enum class TelegramAttachmentAction {
-    PHOTO, VIDEO, FILE, AUDIO, MULTIPLE_FILES, MULTIPLE_MEDIA,
+    PHOTO, VIDEO, GIF, FILE, AUDIO, MULTIPLE_FILES, MULTIPLE_MEDIA,
     POLL, STICKERS, TTL, SCHEDULE, SILENT
 }
 
@@ -72,16 +72,17 @@ internal fun TelegramAttachmentSheet(
                 AttachmentTile(Icons.Outlined.InsertDriveFile, "فایل", { onAction(TelegramAttachmentAction.FILE) }, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AttachmentTile(Icons.Filled.Image, "GIF", { onAction(TelegramAttachmentAction.GIF) }, Modifier.weight(1f))
                 AttachmentTile(Icons.Outlined.FolderOpen, "چند فایل", { onAction(TelegramAttachmentAction.MULTIPLE_FILES) }, Modifier.weight(1f))
                 AttachmentTile(Icons.Filled.Collections, "چند رسانه", { onAction(TelegramAttachmentAction.MULTIPLE_MEDIA) }, Modifier.weight(1f))
-                AttachmentTile(Icons.Outlined.AudioFile, "صوت", { onAction(TelegramAttachmentAction.AUDIO) }, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AttachmentTile(Icons.Outlined.AudioFile, "صوت", { onAction(TelegramAttachmentAction.AUDIO) }, Modifier.weight(1f))
                 AttachmentTile(Icons.Filled.Poll, "نظرسنجی", { onAction(TelegramAttachmentAction.POLL) }, Modifier.weight(1f))
                 AttachmentTile(Icons.Outlined.Stars, "استیکرها", { onAction(TelegramAttachmentAction.STICKERS) }, Modifier.weight(1f))
-                AttachmentTile(Icons.Outlined.LockClock, "زمان‌دار", { onAction(TelegramAttachmentAction.TTL) }, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AttachmentTile(Icons.Outlined.LockClock, "زمان‌دار", { onAction(TelegramAttachmentAction.TTL) }, Modifier.weight(1f))
                 AttachmentTile(Icons.Filled.Schedule, "زمان‌بندی", { onAction(TelegramAttachmentAction.SCHEDULE) }, Modifier.weight(1f), enabled = canSchedule)
                 AttachmentTile(
                     Icons.Outlined.NotificationsOff,
@@ -89,7 +90,6 @@ internal fun TelegramAttachmentSheet(
                     { onAction(TelegramAttachmentAction.SILENT) },
                     Modifier.weight(1f)
                 )
-                Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.size(8.dp))
         }
