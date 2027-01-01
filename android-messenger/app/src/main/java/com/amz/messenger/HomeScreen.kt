@@ -46,6 +46,8 @@ import com.amz.messenger.telegramport.TelegramPeopleSearchRules
 import com.amz.messenger.telegramport.TelegramPeopleSearchField
 import com.amz.messenger.telegramport.TelegramPersonRow
 import com.amz.messenger.telegramport.TelegramPeopleSectionHeader
+import com.amz.messenger.telegramport.TelegramDialogsEntry
+import com.amz.messenger.telegramport.TelegramDialogsRecycler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -623,12 +625,26 @@ fun MessengerHome(
                 ) { targetTab ->
                 when (targetTab) {
                     MessengerTab.CHATS -> {
-                        LazyColumn(
-                            Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 16.dp)
-                        ) {
-                            item(key = "chat-folders") {
-                                MessengerFolders(
+                        val dialogEntries = buildList<TelegramDialogsEntry> {
+                            add(TelegramDialogsEntry.Folders)
+                            if (folder != MessengerFolder.ARCHIVED) add(TelegramDialogsEntry.Stories)
+                            when {
+                                loading && visible.isEmpty() -> add(TelegramDialogsEntry.Loading)
+                                visible.isEmpty() -> add(
+                                    TelegramDialogsEntry.Empty(
+                                        if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری",
+                                        "با دکمه پیام جدید اولین گفتگو را شروع کن."
+                                    )
+                                )
+                                else -> visible.forEach { add(TelegramDialogsEntry.Conversation(it)) }
+                            }
+                        }
+                        TelegramDialogsRecycler(
+                            entries = dialogEntries,
+                            modifier = Modifier.fillMaxSize()
+                        ) { entry ->
+                            when (entry) {
+                                TelegramDialogsEntry.Folders -> MessengerFolders(
                                     selected = folder,
                                     customFolders = customFolders,
                                     conversations = conversations,
@@ -637,38 +653,39 @@ fun MessengerHome(
                                     onSelectCustom = { selectedCustomFolderId = it; folder = MessengerFolder.ALL },
                                     onManage = { showCustomFolders = true }
                                 )
-                            }
-                            if (folder != MessengerFolder.ARCHIVED) {
-                                item(key = "stories-rail") {
-                                    MessengerStoriesRail(stories, { showStoryComposer = true }, { viewingStory = it })
+                                TelegramDialogsEntry.Stories -> MessengerStoriesRail(
+                                    stories,
+                                    { showStoryComposer = true },
+                                    { viewingStory = it }
+                                )
+                                TelegramDialogsEntry.Loading -> Box(
+                                    Modifier.fillMaxWidth().height(180.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = messengerAccent)
                                 }
-                            }
-                            if (loading && visible.isEmpty()) {
-                                item(key = "chat-loading") {
-                                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(color = messengerAccent)
-                                    }
-                                }
-                            } else if (visible.isEmpty()) {
-                                item(key = "chat-empty") {
-                                    MessengerEmpty(
-                                        if (folder == MessengerFolder.ARCHIVED) "بایگانی خالی است" else "هنوز گفتگویی نداری",
-                                        "با دکمه پیام جدید اولین گفتگو را شروع کن."
-                                    )
-                                }
-                            } else {
-                                items(visible, key = { it.conversation.id }) { row ->
+                                is TelegramDialogsEntry.Empty -> MessengerEmpty(entry.title, entry.subtitle)
+                                is TelegramDialogsEntry.Conversation -> {
+                                    val row = entry.item
                                     MessengerConversationRow(
                                         item = row,
                                         userId = userId,
                                         selected = row.conversation.id in selectedConversationIds,
                                         onClick = {
                                             if (selectedConversationIds.isNotEmpty()) {
-                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                                selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
+                                                    selectedConversationIds - row.conversation.id
+                                                } else {
+                                                    selectedConversationIds + row.conversation.id
+                                                }
                                             } else selected = row
                                         },
                                         onLongClick = {
-                                            selectedConversationIds = if (row.conversation.id in selectedConversationIds) selectedConversationIds - row.conversation.id else selectedConversationIds + row.conversation.id
+                                            selectedConversationIds = if (row.conversation.id in selectedConversationIds) {
+                                                selectedConversationIds - row.conversation.id
+                                            } else {
+                                                selectedConversationIds + row.conversation.id
+                                            }
                                         }
                                     )
                                 }
