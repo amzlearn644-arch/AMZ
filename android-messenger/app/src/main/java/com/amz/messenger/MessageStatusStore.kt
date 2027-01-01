@@ -1,6 +1,7 @@
 package com.amz.messenger
 
 import androidx.compose.runtime.mutableStateMapOf
+import java.util.concurrent.CopyOnWriteArraySet
 import com.amz.messenger.data.MessageDeliveryStatus
 
 /**
@@ -9,11 +10,16 @@ import com.amz.messenger.data.MessageDeliveryStatus
  */
 object MessageStatusStore {
     private val states = mutableStateMapOf<String, MessageDeliveryStatus>()
+    private val listeners = CopyOnWriteArraySet<(String) -> Unit>()
+
+    fun addListener(listener: (String) -> Unit) { listeners.add(listener) }
+    fun removeListener(listener: (String) -> Unit) { listeners.remove(listener) }
 
     fun update(values: Map<String, MessageDeliveryStatus>) {
         values.forEach { (messageId, incoming) ->
             val current = states[messageId]
             states[messageId] = strongest(current, incoming)
+            if (current != states[messageId]) listeners.forEach { listener -> listener(messageId) }
         }
         // Keep this process cache bounded during long-lived sessions.
         if (states.size > 5_000) {
