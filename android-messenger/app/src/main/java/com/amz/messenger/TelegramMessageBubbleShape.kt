@@ -10,7 +10,6 @@
  */
 package com.amz.messenger
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -67,7 +66,7 @@ internal data class TelegramMessageBubbleShape(
         if (outgoing) {
             // Port of MessageDrawable.generatePath() for isOut == true,
             // TYPE_TEXT, full bubble, normal (non-media) rendering.
-            path.moveTo(right - tailTip, bottom - padding)
+            path.moveTo(if (tailEnabled) right - tailTip else right - padding - bottomRadius, bottom - padding)
             path.lineTo(left + padding + radius, bottom - padding)
             arc(
                 Rect(left + padding, bottom - padding - radius * 2f,
@@ -82,10 +81,11 @@ internal data class TelegramMessageBubbleShape(
                 180f, 90f
             )
 
-            path.lineTo(right - tailShoulder - topRadius, top + padding)
+            val topRightInset = if (tailEnabled) tailShoulder else padding
+            path.lineTo(right - topRightInset - topRadius, top + padding)
             arc(
-                Rect(right - tailShoulder - topRadius * 2f, top + padding,
-                    right - tailShoulder, top + padding + topRadius * 2f),
+                Rect(right - topRightInset - topRadius * 2f, top + padding,
+                    right - topRightInset, top + padding + topRadius * 2f),
                 270f, 90f
             )
 
@@ -111,7 +111,7 @@ internal data class TelegramMessageBubbleShape(
             }
         } else {
             // Mirrored Telegram incoming text-bubble path.
-            path.moveTo(left + tailTip, bottom - padding)
+            path.moveTo(if (tailEnabled) left + tailTip else left + padding + bottomRadius, bottom - padding)
             path.lineTo(right - padding - radius, bottom - padding)
             arc(
                 Rect(right - padding - radius * 2f, bottom - padding - radius * 2f,
@@ -126,10 +126,11 @@ internal data class TelegramMessageBubbleShape(
                 0f, -90f
             )
 
-            path.lineTo(left + tailShoulder + topRadius, top + padding)
+            val topLeftInset = if (tailEnabled) tailShoulder else padding
+            path.lineTo(left + topLeftInset + topRadius, top + padding)
             arc(
-                Rect(left + tailShoulder, top + padding,
-                    left + tailShoulder + topRadius * 2f, top + padding + topRadius * 2f),
+                Rect(left + topLeftInset, top + padding,
+                    left + topLeftInset + topRadius * 2f, top + padding + topRadius * 2f),
                 270f, -90f
             )
 
