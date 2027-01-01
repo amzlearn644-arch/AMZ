@@ -15,6 +15,7 @@ import androidx.core.widget.ImageViewCompat
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.target.ImageViewTarget
+import com.amz.messenger.R
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.ui.Components.ButtonBounce
