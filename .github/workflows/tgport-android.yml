@@ -41,6 +41,39 @@ jobs:
       - name: Build and run repository tests
         working-directory: telegram-port
         run: gradle --no-daemon :adapter-contract:test :rozhinagram-app:testDebugUnitTest :rozhinagram-app:assembleDebug
+      - name: Prepare persistent release signing
+        id: signing
+        env:
+          ROZHINAGRAM_KEYSTORE_BASE64: ${{ secrets.ROZHINAGRAM_KEYSTORE_BASE64 }}
+          ROZHINAGRAM_STORE_PASSWORD: ${{ secrets.ROZHINAGRAM_STORE_PASSWORD }}
+          ROZHINAGRAM_KEY_ALIAS: ${{ secrets.ROZHINAGRAM_KEY_ALIAS }}
+          ROZHINAGRAM_KEY_PASSWORD: ${{ secrets.ROZHINAGRAM_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ROZHINAGRAM_KEYSTORE_BASE64" ] || [ -z "$ROZHINAGRAM_STORE_PASSWORD" ] || [ -z "$ROZHINAGRAM_KEY_ALIAS" ] || [ -z "$ROZHINAGRAM_KEY_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Persistent release signing secrets are not configured; debug artifact will still be built."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/rozhinagram-signing"
+          printf '%s' "$ROZHINAGRAM_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/rozhinagram-signing/upload.jks"
+          test -s "$RUNNER_TEMP/rozhinagram-signing/upload.jks"
+          echo "ROZHINAGRAM_STORE_FILE=$RUNNER_TEMP/rozhinagram-signing/upload.jks" >> "$GITHUB_ENV"
+          echo "ROZHINAGRAM_STORE_PASSWORD=$ROZHINAGRAM_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ROZHINAGRAM_KEY_ALIAS=$ROZHINAGRAM_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ROZHINAGRAM_KEY_PASSWORD=$ROZHINAGRAM_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        working-directory: telegram-port
+        run: gradle --no-daemon :rozhinagram-app:assembleRelease
+      - name: Upload signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rozhinagram-TGPORT-release-signed
+          path: telegram-port/rozhinagram-app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload experimental APK
         uses: actions/upload-artifact@v4
         with:
