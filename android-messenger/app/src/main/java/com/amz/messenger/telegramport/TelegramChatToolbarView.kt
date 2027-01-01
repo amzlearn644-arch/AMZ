@@ -25,7 +25,7 @@ import org.telegram.ui.Components.ButtonBounce
  * invoke Rozhinagram's existing chat/profile/search/menu actions.
  */
 class TelegramChatToolbarView(context: Context) : LinearLayout(context) {
-    private val back = BounceToolbarButton(context, android.R.drawable.ic_media_previous, "بازگشت")
+    private val back = BounceToolbarButton(context, R.drawable.ic_tg_back, "بازگشت")
     private val avatar = ImageView(context)
     private val avatarFallback = TextView(context)
     private val avatarFrame = FrameLayout(context)
@@ -123,7 +123,7 @@ class TelegramChatToolbarView(context: Context) : LinearLayout(context) {
         callbacks: Callbacks
     ) {
         this.callbacks = callbacks
-        back.bindIcon(android.R.drawable.ic_media_previous, if (selectedCount > 0) "لغو انتخاب" else "بازگشت")
+        back.bindIcon(R.drawable.ic_tg_back, if (selectedCount > 0) "لغو انتخاب" else "بازگشت")
         back.setOnClickListener {
             if (selectedCount > 0) callbacks.onClearSelection() else callbacks.onBack()
         }
