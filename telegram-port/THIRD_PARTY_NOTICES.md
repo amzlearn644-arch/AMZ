@@ -348,3 +348,16 @@ The following upstream Java source files were imported into the main Rozhinagram
 Their use is wired through `com.amz.messenger.telegramport.TelegramBounceIconButton`, which hosts a native Android View and applies the upstream press/release/bounce behavior to the main ActionBar menu, search and compose actions. The wrapper and vector resources are Rozhinagram integration code, not upstream Telegram source.
 
 The two imported classes are presentation/animation-only and do not access Telegram accounts, MTProto, TLRPC or Telegram servers. Preserve the upstream GPL license and source notices when redistributing the application and corresponding source.
+## Telegram dialogs list animation adaptation — 2027-01-01
+
+Project: https://github.com/TelegramMessenger/Telegram-Android
+ Pinned revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`
+License: GNU GPL v. 2 or later (GPL-2.0-or-later).
+
+Adapted source:
+- Upstream: `TMessagesProj/src/main/java/org/telegram/ui/Components/RecyclerItemsEnterAnimator.java`
+- Rozhinagram: `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramRecyclerItemsEnterAnimator.kt`
+
+The adaptation preserves the visible-item alpha/stagger entrance behavior and uses the upstream `CubicBezierInterpolator` already imported into the app. Telegram's `RecyclerListView` and `FlickerLoadingView` dependencies were replaced by standard AndroidX `RecyclerView`; the implementation is therefore an adaptation, not an unmodified source copy.
+
+The dialog list adapter and ComposeView bridge are Rozhinagram integration code informed by Telegram's `DialogsActivity`/`DialogsAdapter` architecture. They do not include Telegram account, MTProto, TLRPC or MessagesController code.
