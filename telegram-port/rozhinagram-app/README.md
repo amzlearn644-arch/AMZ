@@ -43,3 +43,6 @@ The shared main app source now includes the actual upstream Telegram Android `Bu
 ## Native Telegram-style dialogs list
 
 The main Chats tab now uses an AndroidX RecyclerView/ListAdapter/DiffUtil pipeline with ComposeView holders. Dialog entries are mapped from the existing Supabase `ConversationItem` model; folders, stories, unread/selection state and click callbacks remain owned by Rozhinagram. A focused adaptation of Telegram's `RecyclerItemsEnterAnimator` supplies staggered row entrance motion. No Telegram backend, account, MTProto or TLRPC dependency was added.
+## Native dialog-cell implementation
+
+Conversation rows are rendered by native Android `TelegramDialogCellView` instances in the RecyclerView adapter. The cell uses the existing Coil singleton for avatars and existing `MessageStatusStore` for live delivery ticks. It accepts only Supabase-backed `ConversationItem` data. Telegram's full `DialogCell.java` was reviewed but not copied because its internal dependencies require Telegram's own session/network/model runtime.
