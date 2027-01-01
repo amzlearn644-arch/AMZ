@@ -1834,35 +1834,25 @@ fun MessengerChatScreen(
                         Icon(Icons.Outlined.Mood, "ایموجی", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     }
 
-                    CompositionLocalProvider(LocalLayoutDirection provides if (AMZLanguageState.isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-                    OutlinedTextField(
-                        value = TextFieldValue(text = messageText, selection = messageSelection),
-                        onValueChange = {
-                            messageText = it.text
-                            messageSelection = it.selection
+                    com.amz.messenger.telegramport.TelegramNativeMessageInput(
+                        value = messageText,
+                        selectionStart = messageSelection.start,
+                        selectionEnd = messageSelection.end,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        onValueChange = { text, start, end ->
+                            messageText = text
+                            messageSelection = TextRange(start, end)
                             emojiVisible = false
                             emojiPickerRequested = false
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .onFocusChanged { state ->
-                                if (state.isFocused) {
-                                    emojiVisible = false
-                                    emojiPickerRequested = false
-                                }
-                            },
-                        placeholder = { Text("پیام\u200E...", fontSize = 14.sp) },
-                        maxLines = 5,
-                        shape = RoundedCornerShape(22.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            disabledBorderColor = Color.Transparent,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            cursorColor = Color(0xFF8DB9DC)
-                        )
+                        onFocusChanged = { focused ->
+                            if (focused) {
+                                emojiVisible = false
+                                emojiPickerRequested = false
+                            }
+                        }
                     )
-                    }
 
                     IconButton(onClick = { attachmentMenuExpanded = true }) {
                         Icon(Icons.Outlined.AttachFile, "پیوست و امکانات", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
