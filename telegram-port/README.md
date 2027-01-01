@@ -644,3 +644,21 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - Debug artifact: `Rozhinagram-TGPORT-debug`, 29,472,204 bytes.
 - SHA-256: `1cffe596a84e10fe5a21b85d6275ef31c0a8045a451864c7d58cb88a41ab7665`.
 - The first run exposed a missing Kotlin import; the import was fixed and the final run above passed. Device-level interaction and screenshot comparison remain outstanding.
+## Dialogs list — native RecyclerView pipeline — 2027-01-01
+
+### Scope implemented
+- Replaced the main Chats tab's Compose `LazyColumn` with a native AndroidX `RecyclerView` host.
+- Added `TelegramDialogsRecycler.kt`: `ListAdapter`, `DiffUtil.ItemCallback`, stable entry keys, ComposeView-backed view holders and parent-composition ownership.
+- Added a Supabase-to-dialog-list boundary using `TelegramDialogsEntry.Conversation(ConversationItem)`. The adapter never accepts Telegram TLObjects or controller objects.
+- Kept folders, stories rail, loading/empty states, conversation preview, unread badges, selected-chat state, long-press selection and existing click actions in the same list.
+- Added `TelegramRecyclerItemsEnterAnimator.kt`, a focused adaptation of upstream Telegram `RecyclerItemsEnterAnimator.java`; its alpha/stagger behavior uses the already imported upstream `CubicBezierInterpolator`.
+- Added unit tests for DiffUtil identity/content behavior and fixed header-row keys.
+
+### Upstream source and limits
+- Reference: `DialogsActivity.java`, `DialogsAdapter.java`, `RecyclerItemsEnterAnimator.java` at pinned revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- Full upstream `DialogsAdapter` and `DialogCell` are tightly coupled to `MessagesController`, `TLRPC`, Telegram account state and Telegram-specific view classes; they were not copied blindly. The new RecyclerView/DiffUtil pipeline reproduces the reusable list boundary while retaining the existing `ConversationItem`/Supabase data contract.
+- `TelegramDialogCell.kt` remains the current row renderer in this slice; the next target is a larger native dialog-cell rendering cluster.
+
+### Verification
+- Automated build/unit tests are pending the CI run for the current implementation commit.
+- Physical device scroll, selection, TalkBack and RTL verification remain outstanding.
