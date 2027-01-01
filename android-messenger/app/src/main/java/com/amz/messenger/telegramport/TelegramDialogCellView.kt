@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import coil3.target.ImageViewTarget
 import com.amz.messenger.MessageStatusStore
 import com.amz.messenger.data.ConversationItem
 import com.amz.messenger.data.MessageDeliveryStatus
@@ -163,11 +164,11 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
         row.addView(contentColumn)
 
         trailingColumn.apply {
+            minWidth = dp(34)
             orientation = VERTICAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
                 marginStart = dp(8)
-                minWidth = dp(34)
             }
         }
         time.apply {
@@ -256,7 +257,7 @@ class TelegramDialogCellView(context: Context) : LinearLayout(context) {
                 avatar.setImageDrawable(null)
                 val request = ImageRequest.Builder(context)
                     .data(url)
-                    .target(avatar)
+                    .target(ImageViewTarget(avatar))
                     .build()
                 SingletonImageLoader.get(context).enqueue(request)
             }
