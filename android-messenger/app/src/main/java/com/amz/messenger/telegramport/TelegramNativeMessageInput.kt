@@ -8,7 +8,7 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
-import org.telegram.ui.Components.EditTextBoldCursor
+import android.widget.EditText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -60,7 +60,7 @@ fun TelegramNativeMessageInput(
     )
 }
 
-private class TelegramMessageEditText(context: Context) : EditTextBoldCursor(context) {
+private class TelegramMessageEditText(context: Context) : EditText(context) {
     private var suppressWatcher = false
     private var textChanged: ((String, Int, Int) -> Unit)? = null
 
@@ -76,9 +76,7 @@ private class TelegramMessageEditText(context: Context) : EditTextBoldCursor(con
             setColor(surface)
         }
         setTextColor(foreground)
-        setHintColor(hintColor)
-        setCursorColor(0xFF3390EC.toInt())
-        setSupportRtlHint(true)
+        setHintTextColor(hintColor)
         hint = "پیام…"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9))
