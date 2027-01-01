@@ -96,3 +96,14 @@
 - [ ] Next port: larger native RecyclerView/dialog-list cluster and Supabase `ConversationItem` mapper.
 
 This is the first direct upstream runtime code integration. It is not a full Telegram ActionBar or DialogCell port.
+## Dialogs list native pipeline — 2027-01-01
+
+- [x] Main Chats tab moved from `LazyColumn` to AndroidX `RecyclerView`.
+- [x] `ListAdapter` + `DiffUtil` stable conversation identity keyed by Supabase conversation ID.
+- [x] ComposeView holders preserve existing `TelegramDialogCell` presentation and current Supabase callbacks.
+- [x] Folder strip, stories rail, loading/empty states and long-press selection retained.
+- [x] Added a focused adaptation of Telegram `RecyclerItemsEnterAnimator` for staggered row entrance.
+- [x] Added unit tests for list diff identity/content behavior.
+- [ ] CI build/unit-test gate for this exact commit.
+- [ ] Device tests for fast scroll, selection, rotation, RTL and accessibility.
+- [ ] Next: port a larger cohesive native dialog-cell/view cluster, separating Telegram model dependencies.
