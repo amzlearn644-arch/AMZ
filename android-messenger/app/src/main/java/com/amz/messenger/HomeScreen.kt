@@ -2347,105 +2347,53 @@ private fun MessengerProfileEditor(profile: Profile, repo: ChatRepository, userI
     LaunchedEffect(userId) { photos = runCatching { repo.getProfilePhotos(userId) }.getOrDefault(emptyList()) }
 
     MessengerFullScreenPage("ویرایش پروفایل", onDismiss) {
-        TelegramSettingsSection("تصویر حساب")
-        TelegramProfileIdentityHeader(
+        com.amz.messenger.telegramport.TelegramNativeProfileContent(
             displayName = name,
-            username = messengerUsername(profile.username),
-            avatar = { MessengerAvatar(avatarUrl, name, 112) }
-        )
-        MessengerSettingRow(
-            Icons.Filled.PhotoCamera,
-            "تغییر عکس اصلی پروفایل",
-            "انتخاب تصویر جدید برای حساب",
-            onClick = { picker.launch("image/*") }
-        )
-        if (!avatarUrl.isNullOrBlank()) {
-            TelegramSettingsCell(
-                title = "حذف عکس اصلی پروفایل",
-                subtitle = "عکس‌های گالری جداگانه باقی می‌مانند",
-                icon = Icons.Filled.DeleteOutline,
-                onClick = { showDeleteMainAvatarConfirm = true },
-                destructive = true
-            )
-        }
-        TelegramSettingsSection("گالری عکس‌های پروفایل")
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            photos.forEach { photo ->
-                Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box {
-                        MessengerAvatar(photo.signedUrl, name, 64)
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    runCatching { repo.deleteProfilePhoto(userId, photo.id) }
-                                        .onSuccess { photos = photos.filterNot { it.id == photo.id } }
-                                        .onFailure { onError(it.message ?: "حذف عکس ناموفق بود.") }
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
-                        ) { Icon(Icons.Filled.Close, "حذف عکس", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp)) }
+            username = profile.username,
+            phoneNumber = profile.phoneNumber,
+            bio = bio,
+            avatarUrl = avatarUrl,
+            photos = photos,
+            galleryBusy = galleryBusy,
+            saving = busy,
+            onDisplayNameChange = { name = it },
+            onBioChange = { bio = it },
+            onChangeMainPhoto = { picker.launch("image/*") },
+            onDeleteMainPhoto = { showDeleteMainAvatarConfirm = true },
+            onAddGalleryPhoto = {
+                if (photos.size < 6 && !galleryBusy) galleryPicker.launch("image/*")
+            },
+            onDeleteGalleryPhoto = { photoId ->
+                scope.launch {
+                    try {
+                        repo.deleteProfilePhoto(userId, photoId)
+                        photos = photos.filterNot { it.id == photoId }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        onError(failure.message ?: "حذف عکس ناموفق بود.")
                     }
                 }
-            }
-        }
-        TelegramSettingsCell(
-            title = if (galleryBusy) "در حال افزودن عکس..." else "افزودن عکس پروفایل",
-            subtitle = "حداکثر ۶ تصویر • ${photos.size}/6",
-            icon = Icons.Filled.AddPhotoAlternate,
-            onClick = { if (photos.size < 6 && !galleryBusy) galleryPicker.launch("image/*") },
-            showChevron = true
-        )
-        TelegramSettingsSection("اطلاعات حساب")
-        TelegramSettingsCell(
-            title = "نام کاربری",
-            value = messengerUsername(profile.username),
-            showChevron = false
-        )
-        TelegramSettingsCell(
-            title = "شماره تلفن",
-            value = profile.phoneNumber,
-            subtitle = "برای امنیت حساب از این صفحه قابل تغییر نیست",
-            showChevron = false
-        )
-        TelegramSettingsSection("اطلاعات عمومی")
-        TelegramAuthTextField(
-            value = name,
-            onValueChange = { name = it.take(40) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("نام نمایشی") },
-            singleLine = true
-        )
-        Spacer(Modifier.height(10.dp))
-        TelegramAuthTextField(
-            value = bio,
-            onValueChange = { bio = it.take(160) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("دربارهٔ من") },
-            minLines = 3
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("تنظیمات نمایش آخرین بازدید را می‌توانی از بخش حریم خصوصی تغییر بدهی.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(22.dp))
-        TelegramAuthPrimaryButton(
-            text = if (busy) "در حال ذخیره..." else "ذخیره تغییرات",
-            enabled = !busy && name.trim().length >= 2,
-            onClick = {
-                busy = true
-                scope.launch {
-                    runCatching { repo.updateProfile(userId, name, bio, visibility) }
-                        .onSuccess {
-                            runCatching { repo.getProfile(userId) }
-                                .onSuccess(onSaved)
-                                .onFailure { onError(it.message ?: "پروفایل خوانده نشد.") }
+            },
+            onSave = {
+                if (!busy && name.trim().length >= 2) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            repo.updateProfile(userId, name, bio, visibility)
+                            onSaved(repo.getProfile(userId))
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            onError(failure.message ?: "ذخیره پروفایل ناموفق بود.")
+                        } finally {
+                            busy = false
                         }
-                        .onFailure { onError(it.message ?: "ذخیره پروفایل ناموفق بود.") }
-                    busy = false
+                    }
                 }
-            }
+            },
+            modifier = Modifier.fillMaxSize()
         )
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
     }
     if (showDeleteMainAvatarConfirm) AlertDialog(
         onDismissRequest = { showDeleteMainAvatarConfirm = false },
