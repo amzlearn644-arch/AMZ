@@ -143,7 +143,7 @@ fun TelegramDialogsRecycler(
         factory = { context ->
             RecyclerView(context).apply {
                 layoutManager = LinearLayoutManager(context)
-                adapter = this@apply.adapter
+                this.adapter = adapter
                 itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator().apply {
                     supportsChangeAnimations = false
                 }
