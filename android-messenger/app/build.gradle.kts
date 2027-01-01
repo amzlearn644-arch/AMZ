@@ -5,10 +5,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val signingStoreFilePath = providers.gradleProperty("ROZHINAGRAM_STORE_FILE").orNull
-val signingStorePassword = providers.gradleProperty("ROZHINAGRAM_STORE_PASSWORD").orNull
-val signingKeyAlias = providers.gradleProperty("ROZHINAGRAM_KEY_ALIAS").orNull
-val signingKeyPassword = providers.gradleProperty("ROZHINAGRAM_KEY_PASSWORD").orNull
+// Persistent release signing values may be supplied through local Gradle properties
+// or CI environment variables. Never commit the keystore or passwords to source control.
+val signingStoreFilePath = providers.gradleProperty("ROZHINAGRAM_STORE_FILE")
+    .orElse(providers.environmentVariable("ROZHINAGRAM_STORE_FILE")).orNull
+val signingStorePassword = providers.gradleProperty("ROZHINAGRAM_STORE_PASSWORD")
+    .orElse(providers.environmentVariable("ROZHINAGRAM_STORE_PASSWORD")).orNull
+val signingKeyAlias = providers.gradleProperty("ROZHINAGRAM_KEY_ALIAS")
+    .orElse(providers.environmentVariable("ROZHINAGRAM_KEY_ALIAS")).orNull
+val signingKeyPassword = providers.gradleProperty("ROZHINAGRAM_KEY_PASSWORD")
+    .orElse(providers.environmentVariable("ROZHINAGRAM_KEY_PASSWORD")).orNull
+val releaseSigningConfigured = !signingStoreFilePath.isNullOrBlank() &&
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyAlias.isNullOrBlank() &&
+    !signingKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.amz.messenger"
@@ -33,7 +43,9 @@ android {
 
     buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
         }
     }
