@@ -679,3 +679,40 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 
 ### Verification
 - CI for this native-cell slice is pending. Device comparison and accessibility checks are still required.
+
+## ادامهٔ جایگزینی گستردهٔ رابط با اجزای واقعی Telegram Android — ۲ ژانویهٔ ۲۰۲۷
+
+این برش بعد از تصمیم مالک پروژه برای اولویت‌دادن به تجربهٔ خود Telegram Android انجام شد. هدف، حذف تدریجی UI قبلی است؛ نه تغییر backend یا انتقال حساب‌ها به تلگرام.
+
+### تغییرهای انجام‌شده در این خوشه
+- صفحهٔ تنظیمات اصلی از RecyclerView و کلاس upstream واقعی `TextDetailSettingsCell` استفاده می‌کند؛ جست‌وجوی تنظیمات، گروه‌بندی حساب/چت/حریم خصوصی/اعلان/داده/ظاهر و callbackهای مستقل باقی مانده‌اند.
+- نوار بالای صفحات فرعی با Android View و الگوی ActionBar تلگرام پیاده‌سازی شده است.
+- صفحهٔ پروفایل خود کاربر و پروفایل مخاطب به ساختار Native Android View منتقل شده‌اند؛ گالری عکس و کنترل‌های ویرایش از repository فعلی استفاده می‌کنند.
+- صفحهٔ حریم خصوصی با کنترل‌های Native Android View و ذخیره‌سازی فعلی Supabase جایگزین شده است.
+- نوار ابزار گفتگو Native Android View است و از `ButtonBounce` رسمی تلگرام برای بازخورد لمس استفاده می‌کند.
+- ورودی متن گفتگو اکنون از کلاس upstream واقعی `org.telegram.ui.Components.EditTextBoldCursor` استفاده می‌کند؛ وضعیت متن، selection، محدودیت چندخطی و ارسال همچنان به لایهٔ Rozhinagram متصل است.
+- پنل ایموجی/استیکر/GIF دارای تب‌های مستقل و تاریخچهٔ ایموجی است. ارسال استیکرهای فعلی از مسیر پیام Supabase و انتخاب GIF از مسیر فایل/آپلود موجود استفاده می‌کند.
+
+### مرزهایی که هنوز تکمیل نشده‌اند
+- پنل استیکر فعلی مجموعه‌ای از استیکرهای Unicode/emoji است، نه فروشگاه یا موتور کامل استیکر تلگرام با پک‌های متحرک، نصب پک، استیکرهای ویدیویی و custom emoji.
+- GIF از فایل انتخاب‌شده در دستگاه ارسال می‌شود؛ جست‌وجوی GIF آنلاین تلگرام قابل انتقال مستقیم نیست چون `EmojiView` رسمی به `BaseFragment`, `TLRPC`, `MediaDataController`, `NotificationCenter` و نتایج Bot API/MTProto وابسته است.
+- Timeline از RecyclerView و adapter مدل مستقل Rozhinagram استفاده می‌کند، اما renderer کامل `ChatMessageCell` تلگرام هنوز منتقل نشده؛ آن کلاس به `MessageObject`, `TLRPC`, `MessagesController`, `Theme` و سرویس‌های رسانه/حساب تلگرام وابستگی عمیق دارد.
+- تماس تلگرامی، Bot API، inline bots، مدیریت کامل پک استیکر و بعضی تنظیمات اختصاصی تلگرام در این backend پیاده‌سازی نشده‌اند.
+- تغییر شماره/نام کاربری همچنان باید از مسیر امن و اتمیک backend انجام شود؛ این UI نباید مستقیماً هویت را در دیتابیس تغییر دهد.
+
+### منبع upstream و مجوز
+- Telegram Android revision: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`.
+- اجزای مستقیم فعال در runtime شامل `TextDetailSettingsCell`, `ButtonBounce`, `CubicBezierInterpolator` و اکنون `EditTextBoldCursor` هستند.
+- منبع `EditTextBoldCursor.java`: `TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java`.
+- فایل اتصال Rozhinagram: `android-messenger/app/src/main/java/com/amz/messenger/telegramport/TelegramNativeMessageInput.kt`.
+- انتساب و مجوز GPL-2.0-or-later در `THIRD_PARTY_NOTICES.md` ثبت شده است.
+
+### گیت CI
+- آخرین گیت کامل موفق قبل از ادغام مستقیم `EditTextBoldCursor`: [workflow 53200217728](https://github.com/amzlearn644-arch/AMZ/actions/runs/53200217728).
+- هر دو job یعنی `build-and-test` و `backend-auth-validation` موفق شدند.
+- Artifact آزمایشی: `Rozhinagram-TGPORT-debug`, حجم 29,538,924 بایت؛ SHA-256: `669cf3a8082151363d11525590741dcd5aaed8422d80e3f781162ee4aa099623`.
+- Commit ادغام مستقیم `EditTextBoldCursor`: `79d2810e985675c55b7af8a299db66f3a4a5b850`. نتیجهٔ CI این commit باید جداگانه بررسی شود؛ موفقیت گیت قبلی به این commit تعمیم داده نمی‌شود.
+- تست روی دستگاه واقعی، مقایسهٔ screenshot با Telegram و تست چندحسابی هنوز انجام نشده است.
+
+### وضعیت کلی
+این خوشه build-verified نیست تا CI مربوط به commit `79d2810` سبز شود. مهاجرت کامل کلاینت نیز هنوز تکمیل نشده است؛ مرحلهٔ بعدی باید روی یکپارچگی timeline/message renderer، رفتار context menu و جزئیات composer متمرکز باشد، بدون واردکردن MTProto یا تغییر سرور Supabase.
