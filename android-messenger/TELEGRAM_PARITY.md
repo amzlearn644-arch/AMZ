@@ -91,8 +91,8 @@
 - [x] Imported its upstream dependency `CubicBezierInterpolator.java` into the same package.
 - [x] Wrapped the actual Telegram bounce animator in `TelegramBounceIconButton.kt` and connected it to the main menu, search and compose ActionBar actions.
 - [x] Kept action callbacks and all account/chat data operations on the existing Supabase-backed repositories.
-- [ ] CI compile/unit-test gate for this exact commit.
-- [ ] Device visual/interaction comparison against the pinned Telegram Android client.
+- [x] CI compile/unit-test gate passed in workflow `53190678812` (Android build/tests + backend validation).
+- [ ] Device visual/interaction comparison against the pinned Telegram Android client (not yet performed).
 - [ ] Next port: larger native RecyclerView/dialog-list cluster and Supabase `ConversationItem` mapper.
 
 This is the first direct upstream runtime code integration. It is not a full Telegram ActionBar or DialogCell port.
