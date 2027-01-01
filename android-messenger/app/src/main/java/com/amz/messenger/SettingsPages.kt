@@ -206,7 +206,7 @@ fun MessengerAboutPage(onDismiss: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            textAlign = TextAlign.Center
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
