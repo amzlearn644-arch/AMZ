@@ -84,3 +84,15 @@
 ## تنظیمات بیرونی لازم
 - FCM: مقدارهای Firebase در gradle.properties محلی و Secretهای FCM_PROJECT_ID، FCM_CLIENT_EMAIL و FCM_PRIVATE_KEY در Supabase لازم‌اند.
 - E2EE: پیش از ادعای رمزنگاری سرتاسری، پیاده‌سازی پروتکل استاندارد و ممیزی مستقل لازم است.
+
+## Direct upstream code integration — 2027-01-01
+
+- [x] Imported upstream `ButtonBounce.java` from Telegram Android revision `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7` into `app/src/main/java/org/telegram/ui/Components/`.
+- [x] Imported its upstream dependency `CubicBezierInterpolator.java` into the same package.
+- [x] Wrapped the actual Telegram bounce animator in `TelegramBounceIconButton.kt` and connected it to the main menu, search and compose ActionBar actions.
+- [x] Kept action callbacks and all account/chat data operations on the existing Supabase-backed repositories.
+- [ ] CI compile/unit-test gate for this exact commit.
+- [ ] Device visual/interaction comparison against the pinned Telegram Android client.
+- [ ] Next port: larger native RecyclerView/dialog-list cluster and Supabase `ConversationItem` mapper.
+
+This is the first direct upstream runtime code integration. It is not a full Telegram ActionBar or DialogCell port.
