@@ -18,6 +18,9 @@ env/
 !.env.example
 *.pem
 *.key
+*.jks
+*.keystore
+*.p12
 credentials.json
 
 # Local databases and generated runtime data
