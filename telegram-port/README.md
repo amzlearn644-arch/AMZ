@@ -615,3 +615,27 @@ Telegram Android یک کلاینت یکپارچه و وابسته به MTProto/T
 - برابری بصری/رفتاری نزدیک به Telegram Android، نه صرفاً رنگ/چیدمان الهام‌گرفته.
 - build/test، تست Supabase و Pushy و تست دستگاهی برای هر خوشهٔ انتقال.
 - GPL-2.0-or-later، attribution و انتشار source متناظر برای کدهای مشتق‌شده.
+
+## انتقال مستقیم اولین اجزای کد رسمی تلگرام به Runtime — ۱ ژانویهٔ ۲۰۲۷
+
+این برش برخلاف اقتباس‌های قبلی فقط بازسازی ظاهری نیست؛ دو کلاس واقعی از upstream به سورس اپ وارد شده و در رابط فعلی استفاده می‌شوند.
+
+### فایل‌های منتقل‌شده از upstream
+منبع: `TelegramMessenger/Telegram-Android`، revision پین‌شده `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7`:
+- `TMessagesProj/src/main/java/org/telegram/ui/Components/ButtonBounce.java` → `android-messenger/app/src/main/java/org/telegram/ui/Components/ButtonBounce.java`
+- `TMessagesProj/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java` → `android-messenger/app/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java`
+
+کدها با package اصلی upstream و header انتساب/مجوز وارد شده‌اند. این دو کلاس به MTProto یا Telegram account وابسته نیستند.
+
+### اتصال به رابط Rozhinagram
+- `TelegramBounceIconButton.kt` یک Android View واقعی را داخل Compose میزبانی می‌کند.
+- View مستقیماً از upstream `ButtonBounce` و `CubicBezierInterpolator` برای scale/press/release استفاده می‌کند.
+- دکمه‌های منو، جستجو و ساخت پیام جدید در ActionBar صفحهٔ گفتگوها از این View استفاده می‌کنند.
+- بردارهای منو، جستجو، compose و close در منابع اندروید اضافه شدند.
+- حساب، فهرست گفتگو، جستجو و عملیات همچنان به repositoryهای فعلی Supabase متصل‌اند؛ هیچ مسیر MTProto اضافه نشده است.
+
+### وضعیت این برش
+- سورس upstream به‌صورت مستقیم در مسیر Runtime اپ وارد شده است.
+- تغییر HomeScreen و منابع آیکون ثبت شده است.
+- گیت build/unit-test این تغییر هنوز باید در CI جدید تأیید شود؛ تا قبل از نتیجهٔ موفق، این برش build-verified محسوب نمی‌شود.
+- این یک خوشهٔ کوچک و کم‌وابستگی است، نه انتقال کامل ActionBar یا DialogCell. مرحلهٔ بعد انتقال یک خوشهٔ بزرگ‌تر Android View/RecyclerView از Telegram با adapter داده‌ای Supabase است.
